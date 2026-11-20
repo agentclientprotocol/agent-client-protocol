@@ -208,7 +208,6 @@
               "rfds/end-turn-token-usage",
               "rfds/session-status",
               "rfds/session-archive",
-              "rfds/session-options",
               "rfds/prompt-suggestions",
               "rfds/agent-skills",
               "rfds/session-cursors"
@@ -240,7 +239,8 @@
                 ]
               },
               "rfds/get-auth-state",
-              "rfds/session-set-title"
+              "rfds/session-set-title",
+              "rfds/session-options"
             ]
           },
           {
