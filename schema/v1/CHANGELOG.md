@@ -7,6 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.35.0](https://github.com/agentclientprotocol/agent-client-protocol/compare/schema-v1.34.1...schema-v1.35.0) - 2026-11-23
+
+### Added
+
+- *(unstable)* attribute mcp/message requests to a session and tool call ([#2988](https://github.com/agentclientprotocol/agent-client-protocol/pull/2988))
+
+### Fixed
+
+- *(schema)* reject string payloads for v1 boolean config setters ([#2981](https://github.com/agentclientprotocol/agent-client-protocol/pull/2981))
+
+## [1.34.1](https://github.com/agentclientprotocol/agent-client-protocol/compare/schema-v1.34.0...schema-v1.34.1) - 2026-11-21
+
+### Other
+
+- *(schema)* reorder the protocol pages and rename Cancellation ([#2964](https://github.com/agentclientprotocol/agent-client-protocol/pull/2964))
+
+## [1.34.0](https://github.com/agentclientprotocol/agent-client-protocol/compare/schema-v1.33.0...schema-v1.34.0) - 2026-11-20
+
+### Added
+
+- *(schema)* stabilize subagent sessions ([#2939](https://github.com/agentclientprotocol/agent-client-protocol/pull/2939))
+- *(schema)* stabilize plan operations ([#2898](https://github.com/agentclientprotocol/agent-client-protocol/pull/2898))
+
+### Other
+
+- *(schema)* remove the remaining text on malformed-value handling ([#2946](https://github.com/agentclientprotocol/agent-client-protocol/pull/2946))
+- write requirement keywords in capitals where a rule is meant ([#2901](https://github.com/agentclientprotocol/agent-client-protocol/pull/2901))
+- *(unstable)* describe parent work after the prompt response for subagents ([#2896](https://github.com/agentclientprotocol/agent-client-protocol/pull/2896))
+- *(unstable)* remove malformed-value handling from the spec text ([#2891](https://github.com/agentclientprotocol/agent-client-protocol/pull/2891))
+
 ## [1.33.0](https://github.com/agentclientprotocol/agent-client-protocol/compare/schema-v1.32.0...schema-v1.33.0) - 2026-11-18
 
 ### Added

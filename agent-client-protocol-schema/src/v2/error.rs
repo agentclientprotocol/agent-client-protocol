@@ -38,8 +38,8 @@ pub struct Error {
     /// A number indicating the error type that occurred.
     /// This MUST be an integer as defined in the JSON-RPC specification.
     pub code: ErrorCode,
-    /// A string providing a short description of the error.
-    /// The message SHOULD be limited to a concise single sentence.
+    /// A short, human-readable description of the error, in plain text.
+    /// The sender SHOULD limit the message to a single concise sentence.
     pub message: String,
     /// Optional primitive or structured value that contains additional information about the error.
     /// This may include debugging information or context-specific details.
@@ -81,7 +81,7 @@ pub struct UnsupportedProtocolVersionErrorData {
     pub requested: ProtocolVersion,
     /// The protocol versions the Agent supports.
     pub supported: Vec<ProtocolVersion>,
-    /// The _meta property is reserved by ACP to allow clients and agents to attach additional
+    /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
     /// metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
     /// Implementations MUST NOT assign meaning to keys they do not recognize.
     ///
@@ -124,7 +124,7 @@ impl UnsupportedProtocolVersionErrorData {
 pub struct SessionNotFoundErrorData {
     /// The session ID from the request.
     pub session_id: SessionId,
-    /// The _meta property is reserved by ACP to allow clients and agents to attach additional
+    /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
     /// metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
     /// Implementations MUST NOT assign meaning to keys they do not recognize.
     ///

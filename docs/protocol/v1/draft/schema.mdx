@@ -10,10 +10,10 @@ description: "Schema definitions for the Agent Client Protocol"
 
 ## Agent
 
-Defines the interface that all ACP-compliant agents must implement.
+Defines the requests and notifications that Clients send to Agents. Some are optional.
 
 Agents are programs that use generative AI to autonomously modify code. They handle
-requests from clients and execute tasks using language models and tools.
+requests from Clients and execute tasks using language models and tools.
 
 <a id="auth-status"></a>
 ### <span class="font-mono">auth/status</span>
@@ -1786,7 +1786,7 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/d
 
 ## Client
 
-Defines the interface that ACP-compliant clients must implement.
+Defines the requests and notifications that Agents send to Clients. Some are optional.
 
 Clients are typically code editors (IDEs, text editors) that provide the interface
 between users and AI agents. They manage the environment, handle user interactions,
@@ -2313,6 +2313,14 @@ This capability is not part of the spec yet, and may be removed or changed at an
 
 Request parameters for `mcp/message`.
 
+`sessionId` and `toolCallId` name the session and tool call the request was
+sent for. Both are optional. The provider can use `sessionId` to choose
+which session the request runs for, and `toolCallId` to show the request
+with the tool call that the Agent reports. Neither field grants
+permission to run the request.
+
+See RFD: [MCP-over-ACP](https://agentclientprotocol.com/rfds/mcp-over-acp#session-and-tool-call-attribution)
+
 **Type:** Object
 
 **Properties:**
@@ -2340,6 +2348,27 @@ If omitted or set to `null`, the inner MCP message has no params.
 <ResponseField name="serverId" type={<a href="#mcpserveracpid">McpServerAcpId</a>} required>
   The declared ACP MCP server receiving this request.
 </ResponseField>
+<ResponseField name="sessionId" type={<><span><a href="#sessionid">SessionId</a></span><span> | null</span></>} >
+  The session whose work caused this request. It is the `sessionId` the
+Agent uses on `session/update` for that work. For a child session's work,
+that is the child's ID.
+
+Optional. Omitted and `null` are equivalent and mean the Agent supplied
+no session. The Agent SHOULD include it when it knows the session, and
+MUST NOT send another session's ID when it does not. A provider that
+needs the session to run the request MAY reject a request without it.
+
+</ResponseField>
+<ResponseField name="toolCallId" type={<><span><a href="#toolcallid">ToolCallId</a></span><span> | null</span></>} >
+  The tool call in that session that this request is part of. It is the
+`toolCallId` the Agent uses to report the call in `session/update`. The
+Agent SHOULD report the tool call before it sends the request.
+
+Optional. Omitted and `null` are equivalent and mean the Agent supplied
+no tool call. The Agent MUST NOT send it without `sessionId`. More than
+one request can name the same tool call.
+
+</ResponseField>
 
 #### <span class="font-mono">MessageMcpResponse</span>
 
@@ -2352,7 +2381,7 @@ Outer ACP errors are reserved for binding and runtime failures.
 Both branches require their carrier key. An error MUST be a non-null object.
 Unknown outer fields are ignored. Inner result and error fields are preserved.
 Carrier `_meta` is optional. Omitted and `null` are equivalent.
-Senders must include exactly one outcome. Receivers prefer `result` if both are present.
+Senders MUST include exactly one outcome.
 
 **Type:** Union
 
@@ -2956,9 +2985,9 @@ This capability is not part of the spec yet, and may be removed or changed at an
 
 Result of a `proxy/successor` request: the wrapped request's result, forwarded unchanged.
 
-## Protocol Level
+## Protocol level
 
-Defines the interface that ACP-compliant agents and clients must both implement.
+Defines the notifications that both agents and clients can send.
 
 Notifications whose methods start with '$/' are messages which are protocol
 implementation dependent and might not be implementable in all clients or
@@ -2983,13 +3012,13 @@ Upon receiving this notification, the receiver:
 - Valid response with appropriate data (partial results or cancellation marker)
 - Error response with code `-32800` (Cancelled)
 
-See protocol docs: [Cancellation](https://agentclientprotocol.com/protocol/v1/draft/cancellation)
+See protocol docs: [Request Cancellation](https://agentclientprotocol.com/protocol/v1/draft/cancellation)
 
 #### <span class="font-mono">CancelRequestNotification</span>
 
 Notification to cancel an ongoing request.
 
-See protocol docs: [Cancellation](https://agentclientprotocol.com/protocol/v1/draft/cancellation)
+See protocol docs: [Request Cancellation](https://agentclientprotocol.com/protocol/v1/draft/cancellation)
 
 **Type:** Object
 
@@ -3666,16 +3695,14 @@ session-related extensions.
 
 </ResponseField>
 <ResponseField name="subagents" type={<><span><a href="#subagentcapabilities">SubagentCapabilities</a></span><span> | null</span></>} >
-  **UNSTABLE**
-
-This capability is not part of the spec yet, and may be removed or changed at any point.
-
-Whether the client understands exposed subagent sessions.
+  Whether the client understands exposed subagent sessions.
 
 Optional and nullable. Omitted or `null` both mean the client does not
 advertise support.
 Supplying `\{\}` means the client understands child associations, work-state
 snapshots, session-directed messages, and restricted-session semantics.
+
+See protocol docs: [Subagents](https://agentclientprotocol.com/protocol/v1/draft/subagents)
 
 </ResponseField>
 <ResponseField name="terminal" type={"boolean"} >
@@ -5470,10 +5497,6 @@ range LSP reserves (-32899 to -32800).
 </ResponseField>
 
 ## <span class="font-mono">ErrorStopReason</span>
-
-**UNSTABLE**
-
-This capability is not part of the spec yet, and may be removed or changed at any point.
 
 Details of a failure that ended a child's foreground work.
 
@@ -7491,10 +7514,6 @@ future ACP variants.
 
 ## <span class="font-mono">SessionCancelCapabilities</span>
 
-**UNSTABLE**
-
-This capability is not part of the spec yet, and may be removed or changed at any point.
-
 Capability to cancel work in a subagent session without ending that session.
 
 Supplying `\{\}` advertises support. An omitted or `null` `cancel` does not.
@@ -7786,12 +7805,7 @@ Category names that do not begin with `_` are reserved for the ACP spec.
 </ResponseField>
 
 <ResponseField name="speed" type="string">
-**UNSTABLE**
-
-This capability is not part of the spec yet, and may be removed or changed at any point.
-
-Response speed selector, such as a fast mode toggle.
-
+  Response speed selector, such as a fast mode toggle.
 </ResponseField>
 
 <ResponseField name="thought_level" type="string">
@@ -8083,10 +8097,6 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/d
 
 ## <span class="font-mono">SessionMessage</span>
 
-**UNSTABLE**
-
-This capability is not part of the spec yet, and may be removed or changed at any point.
-
 An upsert for an inter-session message.
 
 **Type:** Object
@@ -8136,10 +8146,6 @@ Omitted leaves the stored value unchanged. `null` clears it. A value replaces it
 </ResponseField>
 
 ## <span class="font-mono">SessionMessageChunk</span>
-
-**UNSTABLE**
-
-This capability is not part of the spec yet, and may be removed or changed at any point.
 
 A streamed content block of an inter-session message.
 
@@ -8245,10 +8251,6 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/d
 </ResponseField>
 
 ## <span class="font-mono">SessionReference</span>
-
-**UNSTABLE**
-
-This capability is not part of the spec yet, and may be removed or changed at any point.
 
 A display-only reference to another session that this tool call operates on,
 such as a subagent it created, delegated to, or is waiting on.
@@ -9054,12 +9056,13 @@ the whole previous value. A new cursor starts with none.
 </ResponseField>
 
 <ResponseField name="subagent_update" type="object">
-**UNSTABLE**
-
-This capability is not part of the spec yet, and may be removed or changed at any point.
-
 Announces a child session created and owned by this session, or updates
 that ownership association's metadata.
+
+Agents MUST only send this update when the Client advertised
+the `subagents` Client capability.
+
+See protocol docs: [Subagents](https://agentclientprotocol.com/protocol/v1/draft/subagents)
 
 <Expandable title="Properties">
 
@@ -9135,12 +9138,13 @@ a fallback presentation.
 </ResponseField>
 
 <ResponseField name="session_message" type="object">
-**UNSTABLE**
-
-This capability is not part of the spec yet, and may be removed or changed at any point.
-
 A message upsert observed in this session's transcript, sent to or
 received from another session.
+
+Agents MUST only send this update when the Client advertised
+the `subagents` Client capability.
+
+See protocol docs: [Session-directed messages](https://agentclientprotocol.com/protocol/v1/draft/prompt-turn#session-directed-messages)
 
 <Expandable title="Properties">
 
@@ -9193,11 +9197,12 @@ Omitted leaves the stored value unchanged. `null` clears it. A value replaces it
 </ResponseField>
 
 <ResponseField name="session_message_chunk" type="object">
-**UNSTABLE**
-
-This capability is not part of the spec yet, and may be removed or changed at any point.
-
 One content block appended to a sent or received session message.
+
+Agents MUST only send this update when the Client advertised
+the `subagents` Client capability.
+
+See protocol docs: [Session-directed messages](https://agentclientprotocol.com/protocol/v1/draft/prompt-turn#session-directed-messages)
 
 <Expandable title="Properties">
 
@@ -9221,10 +9226,6 @@ Implementations MUST NOT make assumptions about values in `_meta`.
 </ResponseField>
 
 ## <span class="font-mono">StateUpdate</span>
-
-**UNSTABLE**
-
-This capability is not part of the spec yet, and may be removed or changed at any point.
 
 Current foreground-work state of a reusable child session.
 
@@ -9602,10 +9603,6 @@ Optional. Omitted and `null` are equivalent and mean no title is provided.
 
 ## <span class="font-mono">SubagentCapabilities</span>
 
-**UNSTABLE**
-
-This capability is not part of the spec yet, and may be removed or changed at any point.
-
 Capability marker for exposing reusable child sessions as restricted ACP sessions.
 
 Supplying `\{\}` advertises support for child association and state updates,
@@ -9624,10 +9621,6 @@ session-directed messages.
 </ResponseField>
 
 ## <span class="font-mono">SubagentSessionCapabilities</span>
-
-**UNSTABLE**
-
-This capability is not part of the spec yet, and may be removed or changed at any point.
 
 Client-initiated session mutations permitted for a specific subagent session.
 
@@ -9650,10 +9643,6 @@ the session. Omitted or `null` means unsupported. An object (including
 </ResponseField>
 
 ## <span class="font-mono">SubagentUpdate</span>
-
-**UNSTABLE**
-
-This capability is not part of the spec yet, and may be removed or changed at any point.
 
 Notification that the enclosing parent session created and owns a child session.
 
@@ -10101,11 +10090,12 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/d
 </ResponseField>
 
 <ResponseField name="session" type="object">
-**UNSTABLE**
-
-This capability is not part of the spec yet, and may be removed or changed at any point.
-
 A display-only reference to another session, such as a subagent.
+
+Agents send it only when the Client advertised the `subagents` Client
+capability.
+
+See protocol docs: [Sessions](https://agentclientprotocol.com/protocol/v1/draft/tool-calls#sessions)
 
 <Expandable title="Properties">
 
@@ -10296,10 +10286,6 @@ See protocol docs: [Creating](https://agentclientprotocol.com/protocol/v1/draft/
 </ResponseField>
 
 ## <span class="font-mono">UnknownStateUpdate</span>
-
-**UNSTABLE**
-
-This capability is not part of the spec yet, and may be removed or changed at any point.
 
 The Agent cannot currently determine foreground activity.
 

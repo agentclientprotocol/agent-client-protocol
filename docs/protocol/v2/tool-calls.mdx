@@ -40,8 +40,8 @@ When the language model requests a tool invocation, the Agent **SHOULD** report 
 
 <ParamField path="title" type="string">
   A human-readable title describing what the tool is doing, as [plain
-  text](/protocol/v2/content#text-content). Agents **SHOULD** include the title
-  the first time they report a `toolCallId`.
+  text](/protocol/v2/content#plain-text-and-markdown). Agents **SHOULD** include
+  the title the first time they report a `toolCallId`.
 </ParamField>
 
 <ParamField path="name" type="string">
@@ -106,7 +106,7 @@ unchanged when omitted, reset the field to its default when `null`, and
 replace the previous value when concrete values are sent. A new `toolCallId`
 starts with every field at its default: `status` is `pending`, `kind` is
 `other`, `content` and `locations` are empty, and `title`, `name`, `rawInput`,
-and `rawOutput` are unset. Clients can show a generic title when `title` is
+`rawOutput`, and `capabilities` are unset. Clients can show a generic title when `title` is
 unset. `content` and `locations` are
 replaced as whole arrays. Send `[]` or `null` to clear them. For `_meta`, omit
 the field to leave it unchanged or set it to `null` to clear it. An object
@@ -220,7 +220,7 @@ The Agent **MAY** request permission from the user before proceeding with an ope
   "params": {
     "sessionId": "sess_abc123def456",
     "title": "Approve file edit?",
-    "description": "Allow the agent to edit src/main.rs?",
+    "description": "Allow the Agent to edit `/home/user/project/src/main.rs`?",
     "subject": {
       "type": "tool_call",
       "toolCall": {
@@ -248,14 +248,16 @@ The Agent **MAY** request permission from the user before proceeding with an ope
 </ParamField>
 
 <ParamField path="title" type="string" required>
-  Title shown with the permission prompt. This text is separate from any
-  `toolCall` update and does not replace the tool-call title.
+  Human-readable title shown with the permission prompt, in plain text. This
+  text is separate from any `toolCall` update and does not replace the tool-call
+  title.
 </ParamField>
 
 <ParamField path="description" type="string">
-  Optional explanation shown with the permission prompt. This text is separate
-  from any `toolCall` update and does not replace tool-call content. Omitted or
-  `null` means no separate permission description was provided.
+  Optional explanation shown with the permission prompt. It may contain
+  Markdown. This text is separate from any `toolCall` update and does not
+  replace tool-call content. Omitted or `null` means no separate permission
+  description was provided.
 </ParamField>
 
 <ParamField path="subject" type="RequestPermissionSubject">
@@ -361,7 +363,7 @@ Each permission option provided to the Client contains:
 </ParamField>
 
 <ParamField path="name" type="string" required>
-  Human-readable label to display to the user
+  Human-readable label for this choice, shown to the user as plain text
 </ParamField>
 
 <ParamField path="kind" type="PermissionOptionKind" required>
@@ -428,7 +430,7 @@ Clients **SHOULD** show `in_progress` as active, `pending` as waiting or schedul
 
 ### Cancelling tool calls
 
-A tool call can advertise that the Client may cancel it on its own, without cancelling the rest of the session's work. `tool_call_update` carries an optional `capabilities` field:
+A tool call can advertise that the Client can cancel it on its own, without cancelling the rest of the session's work. `tool_call_update` carries an optional `capabilities` field:
 
 ```json
 {
@@ -534,7 +536,7 @@ empty.
 - `cwd` is the command's working directory and **MUST** be absolute when
   supplied.
 - `size` is the terminal size the command runs with, in character cells, with
-  required `cols` and `rows`. It is optional. When present, Clients can render output at this size so that column layouts, progress bars, and
+  required `cols` and `rows`, each at least 1. It is optional. When present, Clients can render output at this size so that column layouts, progress bars, and
   cursor-positioned output display as the program wrote them. Without it,
   Clients choose a size.
 - `output` is an authoritative replacement snapshot. Its required `data` is
@@ -547,8 +549,8 @@ empty.
 - A concrete `exitStatus` marks the terminal as exited. Its optional nullable
   `exitCode` and `signal` report known exit information. Its optional nullable
   `_meta` is scoped to that exit information. For all three fields, omission
-  and `null` both mean the value was not provided. Conventional POSIX signal
-  names include `SIGTERM`, `SIGKILL`, and `SIGINT`. Other platforms may use
+  and `null` both mean the value was not provided. Agents **SHOULD** use the
+  conventional platform signal name. POSIX examples include `SIGTERM`, `SIGKILL`, and `SIGINT`. Other platforms may use
   platform-specific names. Terminal exit and tool call status are independent.
 - The top-level `_meta` is terminal-scoped and follows the same patch semantics,
   except that an object patches the stored metadata by top-level key. See
@@ -577,10 +579,8 @@ sequences, so decoders retain parser state across chunks. Optional nullable
 provided. A chunk for a `terminalId` the Client hasn't seen creates the terminal
 with unknown fields and empty output, then appends to it.
 
-Clients **SHOULD** ignore a chunk, or the `output` snapshot of a `terminal_update`,
-whose `data` isn't valid base64, keeping the bytes they already have. The other
-fields of that `terminal_update` still apply. Agents **SHOULD** send all output before a
-concrete `exitStatus`, but Clients still append output that arrives after it.
+Agents **SHOULD** send all output before a concrete `exitStatus`, but Clients
+still append output that arrives after it.
 Clients **MAY** bound how much output they keep, for example by dropping the
 oldest bytes. A later `output` snapshot replaces whatever they kept.
 
@@ -685,10 +685,8 @@ repository root prepended, with Git's quoting applied to the full path. On Windo
 
 Many diff parsers strip one leading path component by default to remove Git's
 `a/` and `b/` prefixes. Don't strip anything from an absolute path, which has no
-such prefix. A Client can still strip a leading `a/` or `b/` from a relative
-path to tolerate Agents that send Git's default output, as long as `changes`
-decides which file a patch belongs to. Take paths from `changes`, or from the
-`---`, `+++`, rename, and copy lines, rather than by splitting the `diff --git`
+such prefix. Take paths from `changes`, or from the `---`, `+++`, rename, and
+copy lines, rather than by splitting the `diff --git`
 header, which is ambiguous when paths contain spaces.
 
 </ParamField>
@@ -794,7 +792,7 @@ can resolve the handle to a known session.
 
 ## Following the Agent
 
-Tool calls can report the file locations they're working with. Clients can use this to follow along, showing which files the Agent is reading or modifying as it works.
+Tool calls can report the file locations they're working with. Clients can use this to show which files the Agent is reading or modifying as it works.
 
 ```json
 {

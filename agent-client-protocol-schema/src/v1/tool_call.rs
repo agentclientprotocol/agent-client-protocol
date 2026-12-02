@@ -12,9 +12,12 @@ use serde_with::{DefaultOnError, VecSkipError, serde_as, skip_serializing_none};
 
 use crate::IntoOption;
 
-#[cfg(feature = "unstable_subagents")]
 use super::SessionId;
 use super::{ContentBlock, Error, Meta, TerminalId};
+
+fn is_default<T: Default + PartialEq>(value: &T) -> bool {
+    *value == T::default()
+}
 
 /// Represents a tool call that the language model has requested.
 ///
@@ -45,12 +48,12 @@ pub struct ToolCall {
     /// Helps clients choose appropriate icons and UI treatment.
     #[serde_as(deserialize_as = "DefaultOnError")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
-    #[serde(default, skip_serializing_if = "ToolKind::is_default")]
+    #[serde(default, skip_serializing_if = "is_default")]
     pub kind: ToolKind,
     /// Current execution status of the tool call.
     #[serde_as(deserialize_as = "DefaultOnError")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
-    #[serde(default, skip_serializing_if = "ToolCallStatus::is_default")]
+    #[serde(default, skip_serializing_if = "is_default")]
     pub status: ToolCallStatus,
     /// Content produced by the tool call.
     #[serde_as(deserialize_as = "DefaultOnError<VecSkipError<_>>")]
@@ -497,13 +500,6 @@ pub enum ToolKind {
     Other,
 }
 
-impl ToolKind {
-    #[expect(clippy::trivially_copy_pass_by_ref, reason = "Required by serde")]
-    fn is_default(&self) -> bool {
-        matches!(self, ToolKind::Other)
-    }
-}
-
 /// Execution status of a tool call.
 ///
 /// Tool calls progress through different statuses during their lifecycle.
@@ -526,13 +522,6 @@ pub enum ToolCallStatus {
     Failed,
 }
 
-impl ToolCallStatus {
-    #[expect(clippy::trivially_copy_pass_by_ref, reason = "Required by serde")]
-    fn is_default(&self) -> bool {
-        matches!(self, ToolCallStatus::Pending)
-    }
-}
-
 /// Content produced by a tool call.
 ///
 /// Tool calls can produce different types of content including
@@ -544,7 +533,13 @@ impl ToolCallStatus {
 #[serde(tag = "type", rename_all = "snake_case")]
 #[cfg_attr(feature = "schemars", schemars(extend("discriminator" = {"propertyName": "type"})))]
 #[non_exhaustive]
-#[expect(clippy::large_enum_variant)]
+#[cfg_attr(
+    target_pointer_width = "64",
+    expect(
+        clippy::large_enum_variant,
+        reason = "TODO(next major): box Content in the v1 enum"
+    )
+)]
 pub enum ToolCallContent {
     /// Standard content block (text, images, resources).
     Content(Content),
@@ -556,12 +551,12 @@ pub enum ToolCallContent {
     ///
     /// See protocol docs: [Terminal](https://agentclientprotocol.com/protocol/v1/terminals)
     Terminal(Terminal),
-    /// **UNSTABLE**
-    ///
-    /// This capability is not part of the spec yet, and may be removed or changed at any point.
-    ///
     /// A display-only reference to another session, such as a subagent.
-    #[cfg(feature = "unstable_subagents")]
+    ///
+    /// Agents send it only when the Client advertised the `subagents` Client
+    /// capability.
+    ///
+    /// See protocol docs: [Sessions](https://agentclientprotocol.com/protocol/v1/tool-calls#sessions)
     Session(SessionReference),
 }
 
@@ -577,10 +572,6 @@ impl From<Diff> for ToolCallContent {
     }
 }
 
-/// **UNSTABLE**
-///
-/// This capability is not part of the spec yet, and may be removed or changed at any point.
-///
 /// A display-only reference to another session that this tool call operates on,
 /// such as a subagent it created, delegated to, or is waiting on.
 ///
@@ -588,7 +579,6 @@ impl From<Diff> for ToolCallContent {
 /// session setup or a `subagent_update` announcement. The reference does not
 /// establish ownership, grant any Client-initiated controls, or report that the
 /// referenced session received or finished any work.
-#[cfg(feature = "unstable_subagents")]
 #[serde_as]
 #[skip_serializing_none]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -610,7 +600,6 @@ pub struct SessionReference {
     pub meta: Option<Meta>,
 }
 
-#[cfg(feature = "unstable_subagents")]
 impl SessionReference {
     /// Builds [`SessionReference`] with the required fields set. Optional fields start unset or empty.
     #[must_use]
@@ -630,7 +619,6 @@ impl SessionReference {
     }
 }
 
-#[cfg(feature = "unstable_subagents")]
 impl From<SessionReference> for ToolCallContent {
     fn from(session: SessionReference) -> Self {
         ToolCallContent::Session(session)
@@ -858,7 +846,6 @@ impl ToolCallLocation {
 #[cfg(test)]
 mod tests {
 
-    #[cfg(feature = "unstable_subagents")]
     #[test]
     fn session_reference_tool_call_content_round_trips() {
         use serde_json::json;

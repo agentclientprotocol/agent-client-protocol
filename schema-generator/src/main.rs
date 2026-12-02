@@ -66,22 +66,20 @@ fn publication_doc_links(text: &str) -> String {
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
 #[schemars(inline)]
-#[allow(clippy::large_enum_variant)]
 enum AgentOutgoingMessage {
-    Request(Request<AgentRequest>),
-    Response(Response<AgentResponse>),
-    Notification(Notification<AgentNotification>),
+    Request(Box<Request<AgentRequest>>),
+    Response(Box<Response<AgentResponse>>),
+    Notification(Box<Notification<AgentNotification>>),
 }
 
 /// All messages that a client can send to an agent.
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
 #[schemars(inline)]
-#[allow(clippy::large_enum_variant)]
 enum ClientOutgoingMessage {
-    Request(Request<ClientRequest>),
-    Response(Response<ClientResponse>),
-    Notification(Notification<ClientNotification>),
+    Request(Box<Request<ClientRequest>>),
+    Response(Box<Response<ClientResponse>>),
+    Notification(Box<Notification<ClientNotification>>),
 }
 
 /// All messages that a conductor and its proxies send each other.
@@ -89,18 +87,16 @@ enum ClientOutgoingMessage {
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
 #[schemars(inline)]
-#[allow(clippy::large_enum_variant)]
 enum ProxyMessage {
-    Request(Request<ProxyRequest>),
-    Response(Response<ProxyResponse>),
-    Notification(Notification<ProxyNotification>),
+    Request(Box<Request<ProxyRequest>>),
+    Response(Box<Response<ProxyResponse>>),
+    Notification(Box<Notification<ProxyNotification>>),
 }
 
 #[expect(dead_code)]
 #[derive(JsonSchema)]
 #[serde(untagged)]
 #[schemars(title = "Agent Client Protocol")]
-#[allow(clippy::large_enum_variant)]
 enum AcpTypes {
     Agent(JsonRpcMessage<AgentOutgoingMessage>),
     Client(JsonRpcMessage<ClientOutgoingMessage>),
@@ -306,6 +302,43 @@ mod schema_annotation_tests {
             def_schema(&schema, "PlanMarkdown")["required"],
             serde_json::json!(["planId", "content"])
         );
+    }
+
+    #[test]
+    fn generated_subagent_schema_keeps_version_specific_negotiation() {
+        let schema = root_schema_value();
+        let updates = def_schema(&schema, "SessionUpdate");
+        for target in ["SubagentUpdate", "SessionMessage", "SessionMessageChunk"] {
+            assert!(schema_contains_ref(updates, &format!("#/$defs/{target}")));
+        }
+        assert!(schema_contains_ref(
+            def_schema(&schema, "ToolCallContent"),
+            "#/$defs/SessionReference"
+        ));
+        assert!(schema_contains_ref(
+            def_schema(&schema, "SubagentUpdate"),
+            "#/$defs/StateUpdate"
+        ));
+        assert_eq!(
+            def_schema(&schema, "SubagentUpdate")["required"],
+            serde_json::json!(["sessionId"])
+        );
+        for name in [
+            "SubagentUpdate",
+            "SubagentSessionCapabilities",
+            "SessionMessage",
+            "SessionMessageChunk",
+            "SessionReference",
+        ] {
+            let description = def_schema(&schema, name)["description"]
+                .as_str()
+                .unwrap_or_else(|| panic!("`{name}` has no description"));
+            assert!(!description.contains("UNSTABLE"), "{name}");
+        }
+        // v1 Clients opt in. v2 Clients handle subagents without a capability.
+        let v1 = !cfg!(feature = "unstable_protocol_v2");
+        let capabilities = def_schema(&schema, "ClientCapabilities");
+        assert_eq!(capabilities["properties"].get("subagents").is_some(), v1);
     }
 
     #[test]
@@ -918,6 +951,32 @@ mod schema_annotation_tests {
         }
     }
 
+    #[cfg(not(feature = "unstable_protocol_v2"))]
+    #[test]
+    fn generated_v1_config_value_id_fallback_excludes_boolean() {
+        let schema = root_schema_value();
+        for name in [
+            "SetSessionConfigOptionRequest",
+            #[cfg(feature = "unstable")]
+            "InitialSessionConfigOption",
+        ] {
+            let fallback = def_schema(&schema, name)["anyOf"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|variant| variant["title"] == "value_id")
+                .unwrap();
+            assert_eq!(
+                fallback["not"],
+                serde_json::json!({
+                    "properties": {"type": {"const": "boolean"}},
+                    "required": ["type"]
+                }),
+                "{name}: exclude the boolean tag, not an omitted type"
+            );
+        }
+    }
+
     #[cfg(feature = "unstable_protocol_v2")]
     #[test]
     fn generated_v2_fallback_schema_rejects_compaction_discriminators() {
@@ -1066,8 +1125,7 @@ mod schema_annotation_tests {
         assert_bool_extension(auth_methods, SKIP_INVALID_ITEMS_EXTENSION);
     }
 
-    /// v1 has the idle snapshot only for unstable subagents; it matches v2's shape.
-    #[cfg(any(feature = "unstable_protocol_v2", feature = "unstable"))]
+    /// v1 has the idle snapshot for subagents. It matches v2's shape.
     #[test]
     fn generated_idle_state_update_ties_error_to_error_stop_reason() {
         let schema = root_schema_value();
@@ -1566,6 +1624,431 @@ mod schema_annotation_tests {
             _ => false,
         }
     }
+
+    /// Checks the `x-state` and `x-scope` hints.
+    ///
+    /// `x-state` lists how a message changes what a Client holds. It maps an
+    /// owner to a list of rules. The `session` rules write to the session of
+    /// the message. The `agent` rules write to what the Client holds about the
+    /// Agent as a whole. An empty map means no change. Each rule has an
+    /// `action` (`upsert`, `append`, `replace`, or `remove`) and names what it
+    /// writes:
+    ///
+    /// - `target` is the part of the session, or of the Agent's state.
+    /// - `id` is the field holding the ID of the target. A target there is only
+    ///   one of has no `id`.
+    /// - `field` is the field of the target to write. Without it the rule writes
+    ///   the whole target.
+    /// - `value` is the field of the message to write. Without it the rule
+    ///   writes the whole update, params, or result.
+    ///
+    /// A field is a dotted path into the schema that has the hint.
+    ///
+    /// No `session` rule names the session, because it is always in
+    /// `sessionId`. A rule on a `session/update` variant writes to the session
+    /// of its notification. A rule on a request writes to the session in its
+    /// `sessionId`. A rule on a response writes to the session in the
+    /// `sessionId` of the result, or of the request's params when the result
+    /// has none.
+    ///
+    /// `x-scope` is on the params of every Agent-to-Client method. It maps each
+    /// kind of thing the message can belong to, such as `session` or
+    /// `elicitation`, to the fields that can hold its ID. The first field the
+    /// message has is used. An empty map means the Agent as a whole.
+    ///
+    /// The ID types cannot replace `x-scope`. `elicitationId` belongs to an
+    /// existing elicitation on `elicitation/complete`, and creates one on
+    /// `elicitation/create`, where no Client holds it yet.
+    #[cfg(feature = "unstable_protocol_v2")]
+    mod state_and_scope {
+        use super::{def_schema, root_schema_value};
+        use serde_json::{Map, Value};
+        use std::collections::{BTreeMap, BTreeSet};
+
+        const STATE: &str = "x-state";
+        const SCOPE: &str = "x-scope";
+        /// Whose state a rule can write.
+        const OWNERS: [&str; 2] = ["session", "agent"];
+        const RULE_KEYS: [&str; 5] = ["action", "target", "id", "field", "value"];
+        /// The unions of what an Agent sends, apart from `session/update`
+        /// variants. Only these can change what a Client holds.
+        const AGENT_MESSAGES: [&str; 3] = ["AgentRequest", "AgentNotification", "AgentResponse"];
+        /// Each kind of thing a message can belong to, with its ID type.
+        const SCOPE_KINDS: [(&str, &str); 5] = [
+            ("session", "SessionId"),
+            ("toolCall", "ToolCallId"),
+            ("request", "RequestId"),
+            ("elicitation", "ElicitationId"),
+            ("mcpServer", "McpServerAcpId"),
+        ];
+
+        #[test]
+        fn every_session_update_has_state_rules() {
+            let schema = root_schema_value();
+            let targets = session_targets(&schema);
+            let mut checked = 0;
+            for variant in update_variants(&schema) {
+                let Some(name) = variant
+                    .pointer("/properties/sessionUpdate/const")
+                    .and_then(Value::as_str)
+                else {
+                    // The custom or future variant has no known effect.
+                    assert!(variant.get(STATE).is_none());
+                    continue;
+                };
+                let state = state(name, variant).unwrap_or_else(|| panic!("{name} has no {STATE}"));
+                assert!(
+                    state.keys().all(|owner| owner == "session"),
+                    "{name}: a session update only changes its session"
+                );
+                assert_state_rules(&schema, "session", &targets, name, variant);
+                checked += 1;
+            }
+            assert!(checked > 0, "expected at least one session update variant");
+        }
+
+        #[test]
+        fn request_and_response_session_rules_match_the_session_updates() {
+            let schema = root_schema_value();
+            let targets = session_targets(&schema);
+            let has_rules = |name: &str, def: &Value| {
+                assert_state_rules(&schema, "session", &targets, name, def)
+            };
+            let session = |name: &str, holder: &Value| {
+                assert_eq!(id_type(&schema, name, holder, "sessionId"), "SessionId");
+            };
+            for (name, def) in method_defs(&schema, &["AgentRequest", "AgentNotification"]) {
+                if has_rules(name, def) {
+                    session(name, def);
+                }
+            }
+            let requests = method_defs(&schema, &["ClientRequest"]);
+            for (name, def) in method_defs(&schema, &["AgentResponse"]) {
+                if !has_rules(name, def) {
+                    continue;
+                }
+                // The session is in the result, or else in the params of the request.
+                let (_, request) = requests
+                    .iter()
+                    .find(|(_, request)| request["x-method"] == def["x-method"])
+                    .unwrap_or_else(|| panic!("{name} has no request"));
+                if field_schemas(&schema, def, "sessionId").is_empty() {
+                    session(name, request);
+                } else {
+                    session(name, def);
+                }
+            }
+        }
+
+        #[test]
+        fn agent_state_rules_match_the_notifications() {
+            let schema = root_schema_value();
+            let notifications = method_defs(&schema, &["AgentNotification"]);
+            let writers: Vec<&Value> = notifications.iter().map(|(_, def)| *def).collect();
+            let targets = targets(&schema, "agent", &writers);
+            for (name, def) in method_defs(&schema, &AGENT_MESSAGES) {
+                assert_state_rules(&schema, "agent", &targets, name, def);
+            }
+        }
+
+        #[test]
+        fn state_is_only_on_session_updates_and_agent_messages() {
+            let schema = root_schema_value();
+            let mut checked = update_variants(&schema)
+                .iter()
+                .filter(|variant| variant.get(STATE).is_some())
+                .count();
+            for (name, def) in method_defs(&schema, &AGENT_MESSAGES) {
+                if let Some(state) = state(name, def) {
+                    // Only a session update has to say that it changes nothing.
+                    assert!(!state.is_empty(), "{name}: {STATE} has no rules");
+                    checked += 1;
+                }
+            }
+            assert_eq!(
+                checked,
+                count_key(&schema, STATE),
+                "{STATE} on a schema these tests do not check"
+            );
+        }
+
+        #[test]
+        fn every_agent_to_client_method_has_a_scope() {
+            let schema = root_schema_value();
+            let params = method_defs(&schema, &["AgentRequest", "AgentNotification"]);
+            assert!(!params.is_empty(), "expected Agent-to-Client methods");
+            for (name, def) in &params {
+                let scope = def[SCOPE]
+                    .as_object()
+                    .unwrap_or_else(|| panic!("{name} has no {SCOPE}"));
+                for (kind, fields) in scope {
+                    let (_, expected) = SCOPE_KINDS
+                        .iter()
+                        .find(|(known, _)| known == kind)
+                        .unwrap_or_else(|| panic!("{name}: unknown kind {kind}"));
+                    let fields = fields.as_array().unwrap();
+                    assert!(!fields.is_empty(), "{name}: {kind} names no field");
+                    for field in fields {
+                        let field = field.as_str().unwrap();
+                        assert_eq!(id_type(&schema, name, def, field), *expected, "{name}");
+                    }
+                }
+            }
+            assert_eq!(
+                params.len(),
+                count_key(&schema, SCOPE),
+                "{SCOPE} on a schema that is not an Agent-to-Client method"
+            );
+        }
+
+        /// What a target looks like, from the message that writes it whole.
+        struct Target<'a> {
+            action: &'a str,
+            id_type: Option<&'a str>,
+            shape: &'a Value,
+        }
+
+        /// The session targets, from the `session/update` variants.
+        fn session_targets(schema: &Value) -> BTreeMap<&str, Target<'_>> {
+            let variants: Vec<&Value> = update_variants(schema).iter().collect();
+            targets(schema, "session", &variants)
+        }
+
+        /// The targets that the `owner` rules on `writers` write whole.
+        fn targets<'a>(
+            schema: &'a Value,
+            owner: &str,
+            writers: &[&'a Value],
+        ) -> BTreeMap<&'a str, Target<'a>> {
+            let mut targets = BTreeMap::new();
+            for &writer in writers {
+                let rules = writer
+                    .get(STATE)
+                    .and_then(|state| state.get(owner))
+                    .and_then(Value::as_array);
+                for rule in rules.into_iter().flatten() {
+                    let get = |key: &str| rule.get(key).and_then(Value::as_str);
+                    let (Some(name), Some(action)) = (get("target"), get("action")) else {
+                        panic!("a rule needs an action and a target: {rule}");
+                    };
+                    if action == "remove" || get("field").is_some() {
+                        continue;
+                    }
+                    let target = Target {
+                        action,
+                        id_type: get("id").map(|id| id_type(schema, name, writer, id)),
+                        shape: get("value")
+                            .map_or(writer, |value| one_field(schema, name, writer, value)),
+                    };
+                    let known = targets.insert(name, target);
+                    assert!(known.is_none(), "two messages write {name} whole");
+                }
+            }
+            targets
+        }
+
+        /// The `x-state` rules of `message` by owner, or `None` when it has no
+        /// hint.
+        fn state<'a>(name: &str, message: &'a Value) -> Option<&'a Map<String, Value>> {
+            let state = message
+                .get(STATE)?
+                .as_object()
+                .unwrap_or_else(|| panic!("{name}: {STATE} must map an owner to its rules"));
+            for (owner, rules) in state {
+                assert!(
+                    OWNERS.contains(&owner.as_str()),
+                    "{name}: unknown {STATE} owner {owner}"
+                );
+                assert!(
+                    rules.as_array().is_some_and(|rules| !rules.is_empty()),
+                    "{name}: {owner} must have a list of rules"
+                );
+            }
+            Some(state)
+        }
+
+        /// Checks the `owner` rules on `message`, the schema their fields are
+        /// read from. Returns whether it has any.
+        fn assert_state_rules(
+            schema: &Value,
+            owner: &str,
+            targets: &BTreeMap<&str, Target<'_>>,
+            name: &str,
+            message: &Value,
+        ) -> bool {
+            let Some(rules) = state(name, message).and_then(|state| state.get(owner)) else {
+                return false;
+            };
+            for rule in rules.as_array().unwrap() {
+                let rule = rule.as_object().unwrap();
+                let get = |key: &str| rule.get(key).map(|value| value.as_str().unwrap());
+                let (Some(action), Some(written)) = (get("action"), get("target")) else {
+                    panic!("{name}: a rule needs an action and a target");
+                };
+                let (field, value) = (get("field"), get("value"));
+                assert!(
+                    rule.keys().all(|key| RULE_KEYS.contains(&key.as_str())),
+                    "{name}: unknown key in a {STATE} rule"
+                );
+                let complete = match action {
+                    "upsert" | "replace" => true,
+                    "append" => field.is_some() && value.is_some(),
+                    "remove" => field.is_none() && value.is_none(),
+                    _ => panic!("{name}: unknown {STATE} action {action}"),
+                };
+                assert!(complete, "{name}: {action} has the wrong keys");
+
+                let target = targets
+                    .get(written)
+                    .unwrap_or_else(|| panic!("{name}: no message writes {owner} {written} whole"));
+                let id = get("id").map(|field| id_type(schema, name, message, field));
+                assert_eq!(id, target.id_type, "{name}: {written} id");
+
+                let value = value.map(|value| one_field(schema, name, message, value));
+                match field.map(|field| one_field(schema, name, target.shape, field)) {
+                    Some(field) if action == "append" => assert!(
+                        appends_to(field, value.unwrap()),
+                        "{name}: the value cannot be appended to the field"
+                    ),
+                    None if action != "remove" => assert_eq!(
+                        action, target.action,
+                        "{name}: {written} is written whole with another action elsewhere"
+                    ),
+                    _ => {}
+                }
+            }
+            true
+        }
+
+        /// Whether a `chunk` can be added to `target`: as one item of a list of
+        /// its type, or as a string in the same encoding.
+        fn appends_to(target: &Value, chunk: &Value) -> bool {
+            match target.get("items") {
+                Some(items) => {
+                    let (items, chunk) = (type_refs(items), type_refs(chunk));
+                    !chunk.is_empty() && items == chunk
+                }
+                None => {
+                    target["type"] == "string"
+                        && chunk["type"] == "string"
+                        && target.get("contentEncoding") == chunk.get("contentEncoding")
+                }
+            }
+        }
+
+        /// The one ID type, such as `ToolCallId`, of the dotted `field` of
+        /// `message`.
+        fn id_type<'a>(schema: &'a Value, name: &str, message: &'a Value, field: &str) -> &'a str {
+            let fields = field_schemas(schema, message, field);
+            assert!(!fields.is_empty(), "{name}: no field {field}");
+            let types: BTreeSet<&str> = fields.into_iter().flat_map(type_refs).collect();
+            match types.into_iter().collect::<Vec<_>>()[..] {
+                [id_type] if id_type.ends_with("Id") => id_type,
+                ref types => panic!("{name}: {field} must have one ID type, not {types:?}"),
+            }
+        }
+
+        /// The definitions `node` refers to directly, apart from `null`.
+        fn type_refs(node: &Value) -> BTreeSet<&str> {
+            let members = ["allOf", "anyOf", "oneOf"]
+                .into_iter()
+                .filter_map(|key| node.get(key).and_then(Value::as_array))
+                .flatten();
+            std::iter::once(node)
+                .chain(members)
+                .filter_map(|node| node.get("$ref").and_then(Value::as_str))
+                .map(|target| target.trim_start_matches("#/$defs/"))
+                .collect()
+        }
+
+        /// The schema of the dotted `field` of `message`, which must have it on
+        /// exactly one branch.
+        fn one_field<'a>(
+            schema: &'a Value,
+            name: &str,
+            message: &'a Value,
+            field: &str,
+        ) -> &'a Value {
+            match field_schemas(schema, message, field)[..] {
+                [field] => field,
+                ref fields => panic!("{name}: {} fields named {field}", fields.len()),
+            }
+        }
+
+        /// The schemas of the dotted `field` on `message`. A field can exist on
+        /// several branches of a union, such as `plan.planId` on `plan_update`.
+        fn field_schemas<'a>(schema: &'a Value, message: &'a Value, field: &str) -> Vec<&'a Value> {
+            field.split('.').fold(vec![message], |nodes, name| {
+                nodes
+                    .into_iter()
+                    .flat_map(|node| property_schemas(schema, node, name))
+                    .collect()
+            })
+        }
+
+        fn property_schemas<'a>(schema: &'a Value, node: &'a Value, name: &str) -> Vec<&'a Value> {
+            let mut found: Vec<&Value> = node
+                .get("properties")
+                .and_then(|properties| properties.get(name))
+                .into_iter()
+                .collect();
+            let target = node
+                .get("$ref")
+                .and_then(Value::as_str)
+                .map(|target| schema.pointer(target.trim_start_matches('#')).unwrap());
+            let members = ["allOf", "anyOf", "oneOf"]
+                .into_iter()
+                .filter_map(|key| node.get(key).and_then(Value::as_array))
+                .flatten();
+            for branch in target.into_iter().chain(members) {
+                found.extend(property_schemas(schema, branch, name));
+            }
+            found
+        }
+
+        fn update_variants(schema: &Value) -> &Vec<Value> {
+            def_schema(schema, "SessionUpdate")["anyOf"]
+                .as_array()
+                .unwrap()
+        }
+
+        /// The definitions with an `x-method` that the `unions` reference, by
+        /// name.
+        fn method_defs<'a>(schema: &'a Value, unions: &[&str]) -> Vec<(&'a str, &'a Value)> {
+            fn collect<'a>(node: &'a Value, refs: &mut BTreeSet<&'a str>) {
+                match node {
+                    Value::Object(object) => {
+                        if let Some(target) = object.get("$ref").and_then(Value::as_str) {
+                            refs.insert(target.trim_start_matches("#/$defs/"));
+                        }
+                        object.values().for_each(|value| collect(value, refs));
+                    }
+                    Value::Array(array) => array.iter().for_each(|value| collect(value, refs)),
+                    _ => {}
+                }
+            }
+            let mut refs = BTreeSet::new();
+            for union in unions {
+                collect(def_schema(schema, union), &mut refs);
+            }
+            refs.into_iter()
+                .map(|name| (name, def_schema(schema, name)))
+                .filter(|(_, def)| def.get("x-method").is_some())
+                .collect()
+        }
+
+        /// How many times `key` appears anywhere in `node`.
+        fn count_key(node: &Value, key: &str) -> usize {
+            match node {
+                Value::Object(object) => object
+                    .iter()
+                    .map(|(name, value)| usize::from(name == key) + count_key(value, key))
+                    .sum(),
+                Value::Array(array) => array.iter().map(|value| count_key(value, key)).sum(),
+                _ => 0,
+            }
+        }
+    }
 }
 
 mod markdown_generator {
@@ -1575,6 +2058,51 @@ mod markdown_generator {
     use std::fs;
     use std::path::{Path, PathBuf};
     use std::process::Command;
+
+    type Methods = BTreeMap<String, Vec<(String, Value)>>;
+
+    #[derive(Default)]
+    struct Sections {
+        agent: Methods,
+        client: Methods,
+        protocol: Methods,
+        proxy: Methods,
+        referenced: Vec<(String, Value)>,
+    }
+
+    impl Sections {
+        fn from_definitions(definitions: &BTreeMap<String, Value>) -> Self {
+            let mut sections = Self::default();
+            for (name, def) in definitions {
+                if def.get("x-docs-ignore").and_then(Value::as_bool) == Some(true) {
+                    continue;
+                }
+                let entry = (name.clone(), def.clone());
+                let Some(side) = def.get("x-side").and_then(Value::as_str) else {
+                    sections.referenced.push(entry);
+                    continue;
+                };
+                let method = def["x-method"].as_str().unwrap();
+                let methods = match side {
+                    "agent" => &mut sections.agent,
+                    "client" => &mut sections.client,
+                    "protocol" => &mut sections.protocol,
+                    "proxy" => &mut sections.proxy,
+                    "both" => {
+                        sections
+                            .agent
+                            .entry(method.to_owned())
+                            .or_default()
+                            .push(entry.clone());
+                        &mut sections.client
+                    }
+                    _ => unimplemented!("Unexpected side {side}"),
+                };
+                methods.entry(method.to_owned()).or_default().push(entry);
+            }
+            sections
+        }
+    }
 
     pub struct MarkdownGenerator {
         definitions: BTreeMap<String, Value>,
@@ -1591,14 +2119,7 @@ mod markdown_generator {
             }
         }
 
-        #[expect(clippy::too_many_lines)]
-        pub fn generate(&mut self, schema: &Value) -> String {
-            // Extract definitions
-            if let Some(defs) = schema.get("$defs").and_then(|v| v.as_object()) {
-                self.definitions = defs.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
-            }
-
-            // Start with title and frontmatter
+        fn write_header(&mut self) {
             writeln!(&mut self.output, "---").unwrap();
             writeln!(&mut self.output, "title: \"Schema\"").unwrap();
             writeln!(
@@ -1625,63 +2146,24 @@ mod markdown_generator {
                 .unwrap();
             }
             writeln!(&mut self.output).unwrap();
+        }
 
-            let mut agent_types: BTreeMap<String, Vec<(String, Value)>> = BTreeMap::new();
-            let mut client_types: BTreeMap<String, Vec<(String, Value)>> = BTreeMap::new();
-            let mut protocol_types: BTreeMap<String, Vec<(String, Value)>> = BTreeMap::new();
-            let mut proxy_types: BTreeMap<String, Vec<(String, Value)>> = BTreeMap::new();
-            let mut referenced_types: Vec<(String, Value)> = Vec::new();
-
-            for (name, def) in &self.definitions {
-                if def
-                    .get("x-docs-ignore")
-                    .and_then(serde_json::Value::as_bool)
-                    .unwrap_or(false)
-                {
-                    continue;
-                }
-
-                if let Some(side) = def.get("x-side").and_then(|v| v.as_str()) {
-                    let method = def.get("x-method").unwrap().as_str().unwrap();
-
-                    let types = match side {
-                        "agent" => &mut agent_types,
-                        "client" => &mut client_types,
-                        "protocol" => &mut protocol_types,
-                        "proxy" => &mut proxy_types,
-                        "both" => {
-                            let entry = (name.clone(), def.clone());
-                            agent_types
-                                .entry(method.to_string())
-                                .or_default()
-                                .push(entry.clone());
-                            client_types
-                                .entry(method.to_string())
-                                .or_default()
-                                .push(entry);
-                            continue;
-                        }
-                        _ => unimplemented!("Unexpected side {side}"),
-                    };
-
-                    types
-                        .entry(method.to_string())
-                        .or_default()
-                        .push((name.clone(), def.clone()));
-                } else {
-                    referenced_types.push((name.clone(), def.clone()));
-                }
+        pub fn generate(&mut self, schema: &Value) -> String {
+            if let Some(defs) = schema.get("$defs").and_then(Value::as_object) {
+                self.definitions = defs.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
             }
+            self.write_header();
 
+            let sections = Sections::from_definitions(&self.definitions);
             let side_docs = extract_side_docs();
             let mut duplicate_methods = BTreeSet::new();
-            for method in agent_types.keys() {
-                if client_types.contains_key(method) || protocol_types.contains_key(method) {
+            for method in sections.agent.keys() {
+                if sections.client.contains_key(method) || sections.protocol.contains_key(method) {
                     duplicate_methods.insert(method.clone());
                 }
             }
-            for method in client_types.keys() {
-                if protocol_types.contains_key(method) {
+            for method in sections.client.keys() {
+                if sections.protocol.contains_key(method) {
                     duplicate_methods.insert(method.clone());
                 }
             }
@@ -1690,15 +2172,15 @@ mod markdown_generator {
             writeln!(&mut self.output).unwrap();
             writeln!(
                 &mut self.output,
-                "Defines the interface that all ACP-compliant agents must implement.
+                "Defines the requests and notifications that Clients send to Agents. Some are optional.
 
 Agents are programs that use generative AI to autonomously modify code. They handle
-requests from clients and execute tasks using language models and tools."
+requests from Clients and execute tasks using language models and tools."
             )
             .unwrap();
             writeln!(&mut self.output).unwrap();
 
-            for (method, types) in agent_types {
+            for (method, types) in sections.agent {
                 let anchor_prefix = duplicate_methods.contains(&method).then_some("agent");
                 self.generate_method(
                     anchor_prefix,
@@ -1712,7 +2194,7 @@ requests from clients and execute tasks using language models and tools."
             writeln!(&mut self.output).unwrap();
             writeln!(
                 &mut self.output,
-                "Defines the interface that ACP-compliant clients must implement.
+                "Defines the requests and notifications that Agents send to Clients. Some are optional.
 
 Clients are typically code editors (IDEs, text editors) that provide the interface
 between users and AI agents. They manage the environment, handle user interactions,
@@ -1720,7 +2202,7 @@ and control access to resources."
             )
             .unwrap();
 
-            for (method, types) in client_types {
+            for (method, types) in sections.client {
                 let anchor_prefix = duplicate_methods.contains(&method).then_some("client");
                 self.generate_method(
                     anchor_prefix,
@@ -1730,7 +2212,7 @@ and control access to resources."
                 );
             }
 
-            if !proxy_types.is_empty() {
+            if !sections.proxy.is_empty() {
                 writeln!(&mut self.output, "## Proxy").unwrap();
                 writeln!(&mut self.output).unwrap();
                 writeln!(
@@ -1744,17 +2226,30 @@ Ordinary clients and agents never send or receive these messages. A conductor se
                 .unwrap();
                 writeln!(&mut self.output).unwrap();
 
-                for (method, types) in proxy_types {
+                for (method, types) in sections.proxy {
                     self.generate_method(None, &method, side_docs.proxy_method_doc(&method), types);
                 }
             }
-            {
-                writeln!(&mut self.output, "## Protocol Level").unwrap();
-                writeln!(&mut self.output).unwrap();
-                #[cfg(not(feature = "unstable_protocol_v2"))]
-                writeln!(
-            &mut self.output,
-            "Defines the interface that ACP-compliant agents and clients must both implement.
+            self.document_protocol_methods(sections.protocol, &side_docs, &duplicate_methods);
+
+            for (name, def) in sections.referenced {
+                self.document_type(2, &name, &def);
+            }
+            self.output.clone()
+        }
+
+        fn document_protocol_methods(
+            &mut self,
+            methods: Methods,
+            side_docs: &SideDocs,
+            duplicate_methods: &BTreeSet<String>,
+        ) {
+            writeln!(&mut self.output, "## Protocol level").unwrap();
+            writeln!(&mut self.output).unwrap();
+            #[cfg(not(feature = "unstable_protocol_v2"))]
+            writeln!(
+                &mut self.output,
+                "Defines the notifications that both agents and clients can send.
 
 Notifications whose methods start with '$/' are messages which are protocol
 implementation dependent and might not be implementable in all clients or
@@ -1762,37 +2257,29 @@ agents. For example if the implementation uses a single threaded synchronous
 programming language then there is little it can do to react to a
 `$/cancel_request` notification. If an agent or client receives notifications
 starting with '$/' it is free to ignore the notification."
-        )
-                .unwrap();
-                #[cfg(feature = "unstable_protocol_v2")]
-                writeln!(
-                    &mut self.output,
-                    "Defines the notifications that both Agents and Clients can send.
+            )
+            .unwrap();
+            #[cfg(feature = "unstable_protocol_v2")]
+            writeln!(
+                &mut self.output,
+                "Defines the notifications that both Agents and Clients can send.
 
 Their methods start with `$/`. Acting on one is optional, because it might not be
 implementable in every Client or Agent. For example, a single-threaded synchronous
 implementation can do little to react to a `$/cancel_request` notification. An Agent
 or Client **MAY** ignore a `$/` notification it cannot act on."
-                )
-                .unwrap();
+            )
+            .unwrap();
 
-                for (method, types) in protocol_types {
-                    let anchor_prefix = duplicate_methods.contains(&method).then_some("protocol");
-                    self.generate_method(
-                        anchor_prefix,
-                        &method,
-                        side_docs.protocol_method_doc(&method),
-                        types,
-                    );
-                }
+            for (method, types) in methods {
+                let anchor_prefix = duplicate_methods.contains(&method).then_some("protocol");
+                self.generate_method(
+                    anchor_prefix,
+                    &method,
+                    side_docs.protocol_method_doc(&method),
+                    types,
+                );
             }
-
-            referenced_types.sort_by_key(|(name, _)| name.clone());
-            for (name, def) in referenced_types {
-                self.document_type(2, &name, &def);
-            }
-
-            self.output.clone()
         }
 
         fn generate_method(
@@ -1949,15 +2436,43 @@ or Client **MAY** ignore a `$/` notification it cannot act on."
             self.document_variant_with_refs(variant, &mut BTreeSet::new());
         }
 
-        #[expect(clippy::too_many_lines)]
         fn document_variant_with_refs(
             &mut self,
             variant: &Value,
             active_references: &mut BTreeSet<String>,
         ) {
-            let enum_values = variant.get("enum").and_then(|v| v.as_array());
-            let merged_variant = self.merge_variant_definition(variant);
+            let enum_values = variant.get("enum").and_then(Value::as_array);
+            self.write_variant_header(variant, enum_values.map(Vec::as_slice));
 
+            let description = Self::get_def_description(variant);
+            if let Some(desc) = &description {
+                writeln!(&mut self.output, "{desc}").unwrap();
+            }
+            if let Some(values) = enum_values {
+                if description.is_some() {
+                    writeln!(&mut self.output).unwrap();
+                }
+                writeln!(
+                    &mut self.output,
+                    "**Values:** {}",
+                    Self::format_enum_values(values)
+                )
+                .unwrap();
+            } else if description.is_none() {
+                writeln!(&mut self.output, "{{\"\"}}").unwrap();
+            }
+
+            self.document_variant_properties(variant);
+            // Traverse the original composition, not the merged properties: each
+            // conjunctive member can introduce its own independent alternatives.
+            // Keep their required fields out of the shared property list.
+            self.document_nested_variants(variant, active_references);
+
+            writeln!(&mut self.output, "</ResponseField>").unwrap();
+            writeln!(&mut self.output).unwrap();
+        }
+
+        fn write_variant_header(&mut self, variant: &Value, enum_values: Option<&[Value]>) {
             write!(&mut self.output, "<ResponseField name=\"").unwrap();
 
             // Get variant name
@@ -2021,27 +2536,9 @@ or Client **MAY** ignore a `$/` notification it cannot act on."
             }
 
             writeln!(&mut self.output, "\">").unwrap();
+        }
 
-            // Get description
-            if let Some(desc) = Self::get_def_description(variant) {
-                writeln!(&mut self.output, "{desc}").unwrap();
-            }
-
-            if let Some(enum_values) = enum_values {
-                if Self::get_def_description(variant).is_some() {
-                    writeln!(&mut self.output).unwrap();
-                }
-                writeln!(
-                    &mut self.output,
-                    "**Values:** {}",
-                    Self::format_enum_values(enum_values)
-                )
-                .unwrap();
-            } else if Self::get_def_description(variant).is_none() {
-                writeln!(&mut self.output, "{{\"\"}}").unwrap();
-            }
-
-            // Collect all properties and required fields
+        fn document_variant_properties(&mut self, variant: &Value) {
             let mut merged_props = serde_json::Map::new();
             let mut merged_required = Vec::new();
 
@@ -2061,9 +2558,8 @@ or Client **MAY** ignore a `$/` notification it cannot act on."
                 }
             };
 
-            // 1. Check for $ref (direct)
-            if let Some(merged_variant) = &merged_variant {
-                merge_from(merged_variant);
+            if let Some(merged_variant) = self.merge_variant_definition(variant) {
+                merge_from(&merged_variant);
             } else {
                 // 1. Check for $ref (direct)
                 if let Some(ref_val) = variant.get("$ref").and_then(|v| v.as_str()) {
@@ -2103,14 +2599,6 @@ or Client **MAY** ignore a `$/` notification it cannot act on."
                 writeln!(&mut self.output).unwrap();
                 writeln!(&mut self.output, "</Expandable>").unwrap();
             }
-
-            // Traverse the original composition, not the merged properties: each
-            // conjunctive member can introduce its own independent alternatives.
-            // Keep their required fields out of the shared property list.
-            self.document_nested_variants(variant, active_references);
-
-            writeln!(&mut self.output, "</ResponseField>").unwrap();
-            writeln!(&mut self.output).unwrap();
         }
 
         fn document_nested_variants(
@@ -2846,7 +3334,6 @@ or Client **MAY** ignore a `$/` notification it cannot act on."
         })
     }
 
-    #[expect(clippy::too_many_lines)]
     fn extract_side_docs() -> SideDocs {
         let output = Command::new("cargo")
             .current_dir(super::repo_root())
@@ -2891,98 +3378,22 @@ or Client **MAY** ignore a `$/` notification it cannot act on."
         let mut side_docs = SideDocs::default();
 
         if let Some(index) = doc["index"].as_object() {
-            for (_, item) in index {
-                if item["name"].as_str() == Some("ClientRequest")
-                    && is_current_protocol_item(item)
+            for item in index.values() {
+                let docs = match item["name"].as_str() {
+                    Some("ClientRequest" | "ClientNotification") => &mut side_docs.agent,
+                    Some("AgentRequest" | "AgentNotification") => &mut side_docs.client,
+                    Some("ProxyRequest" | "ProxyNotification") => &mut side_docs.proxy,
+                    Some("ProtocolLevelNotification") => &mut side_docs.protocol,
+                    _ => continue,
+                };
+                if is_current_protocol_item(item)
                     && let Some(variants) = item["inner"]["enum"]["variants"].as_array()
                 {
                     for variant_id in variants {
-                        if let Some(variant) = doc["index"][variant_id.to_string()].as_object()
+                        if let Some(variant) = index.get(&variant_id.to_string())
                             && let Some(name) = variant["name"].as_str()
                         {
-                            side_docs.agent.insert(
-                                name.to_string(),
-                                variant["docs"].as_str().unwrap_or_default().to_string(),
-                            );
-                        }
-                    }
-                }
-
-                if item["name"].as_str() == Some("ClientNotification")
-                    && is_current_protocol_item(item)
-                    && let Some(variants) = item["inner"]["enum"]["variants"].as_array()
-                {
-                    for variant_id in variants {
-                        if let Some(variant) = doc["index"][variant_id.to_string()].as_object()
-                            && let Some(name) = variant["name"].as_str()
-                        {
-                            side_docs.agent.insert(
-                                name.to_string(),
-                                variant["docs"].as_str().unwrap_or_default().to_string(),
-                            );
-                        }
-                    }
-                }
-
-                if item["name"].as_str() == Some("AgentRequest")
-                    && is_current_protocol_item(item)
-                    && let Some(variants) = item["inner"]["enum"]["variants"].as_array()
-                {
-                    for variant_id in variants {
-                        if let Some(variant) = doc["index"][variant_id.to_string()].as_object()
-                            && let Some(name) = variant["name"].as_str()
-                        {
-                            side_docs.client.insert(
-                                name.to_string(),
-                                variant["docs"].as_str().unwrap_or_default().to_string(),
-                            );
-                        }
-                    }
-                }
-
-                if item["name"].as_str() == Some("AgentNotification")
-                    && is_current_protocol_item(item)
-                    && let Some(variants) = item["inner"]["enum"]["variants"].as_array()
-                {
-                    for variant_id in variants {
-                        if let Some(variant) = doc["index"][variant_id.to_string()].as_object()
-                            && let Some(name) = variant["name"].as_str()
-                        {
-                            side_docs.client.insert(
-                                name.to_string(),
-                                variant["docs"].as_str().unwrap_or_default().to_string(),
-                            );
-                        }
-                    }
-                }
-
-                if matches!(
-                    item["name"].as_str(),
-                    Some("ProxyRequest" | "ProxyNotification")
-                ) && is_current_protocol_item(item)
-                    && let Some(variants) = item["inner"]["enum"]["variants"].as_array()
-                {
-                    for variant_id in variants {
-                        if let Some(variant) = doc["index"][variant_id.to_string()].as_object()
-                            && let Some(name) = variant["name"].as_str()
-                        {
-                            side_docs.proxy.insert(
-                                name.to_string(),
-                                variant["docs"].as_str().unwrap_or_default().to_string(),
-                            );
-                        }
-                    }
-                }
-
-                if item["name"].as_str() == Some("ProtocolLevelNotification")
-                    && is_current_protocol_item(item)
-                    && let Some(variants) = item["inner"]["enum"]["variants"].as_array()
-                {
-                    for variant_id in variants {
-                        if let Some(variant) = doc["index"][variant_id.to_string()].as_object()
-                            && let Some(name) = variant["name"].as_str()
-                        {
-                            side_docs.protocol.insert(
+                            docs.insert(
                                 name.to_string(),
                                 variant["docs"].as_str().unwrap_or_default().to_string(),
                             );
