@@ -206,7 +206,6 @@
               "rfds/custom-llm-endpoint",
               "rfds/streamable-http-websocket-transport",
               "rfds/end-turn-token-usage",
-              "rfds/get-auth-state",
               "rfds/session-status",
               "rfds/session-set-title",
               "rfds/session-archive",
@@ -240,7 +239,8 @@
                   "rfds/v2/session-replay-complete",
                   "rfds/v2/idempotency-keys"
                 ]
-              }
+              },
+              "rfds/get-auth-state"
             ]
           },
           {
