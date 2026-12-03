@@ -20,7 +20,7 @@ An Agent may generate session titles. After `session/set_title` succeeds, the Ag
 
 ACP allows an Agent to report a session title, through `SessionInfo.title` in `session/list` and through the `session_info_update` notification, but provides no operation for a Client to set one. As a result, a title the user chooses in the Client cannot be stored with the session through ACP, and the Agent's next generated title may replace whatever the Client displays.
 
-Agents already support renaming outside ACP. Claude Code has `/rename` and a `renameSession()` SDK function, and the Codex app-server has `thread/name/set`. The claude-agent-acp adapter exposes this through a vendor-specific `_session/rename` extension, so Clients that want renaming today have to target individual adapters.
+Agents already support renaming outside ACP. Claude Code has `/rename` and a `renameSession()` SDK function, and the Codex app-server has `thread/name/set`. Before this proposal, the claude-agent-acp adapter exposed this through a vendor-specific `_session/rename` extension, so Clients that wanted renaming had to target individual adapters.
 
 [Issue #1978](https://github.com/agentclientprotocol/agent-client-protocol/issues/1978) identifies the same missing operation while also proposing semantics for Agent-generated titles and an optional initial title. This RFD addresses only the Client-to-Agent operation.
 
@@ -180,6 +180,12 @@ The response contains the title the Agent persisted:
 - This does not restrict later user-initiated renames through other paths, such as an Agent slash command like `/rename` or another Client calling `session/set_title`. Each successful rename replaces the previous title.
 - Clients **MAY** call `session/set_title` while a prompt turn is in progress. Retitling does not affect the turn.
 
+### Implementations
+
+- The [Rust SDK 5.0.0](https://github.com/agentclientprotocol/rust-sdk/releases/tag/v5.0.0) and [TypeScript SDK 2.3.0](https://github.com/agentclientprotocol/typescript-sdk/releases/tag/v2.3.0) expose `session/set_title` in their unstable APIs for ACP v1 and v2.
+- [`claude-agent-acp` 0.105.0](https://github.com/agentclientprotocol/claude-agent-acp/releases/tag/v0.105.0) and [`codex-acp` 2.6.0](https://github.com/agentclientprotocol/codex-acp/releases/tag/v2.6.0) advertise `title` and serve `session/set_title` on ACP v1 and v2. Both rename sessions that are not loaded, send `session_info_update` for a loaded session, and stop generated titles from replacing the Client's title, including a generation already in progress.
+- The [Zed client PR](https://github.com/zed-industries/zed/pull/67793) sends `session/set_title` behind `acp-beta` when a user renames a thread, and displays the title the Agent returns.
+
 ## Frequently asked questions
 
 > What questions have arisen over the course of authoring this document or during subsequent discussions?
@@ -194,7 +200,7 @@ It matches the existing `session/set_mode` and `session/set_config_option` metho
 
 ### Why does the response include the title?
 
-Agents normalize titles today. claude-agent-acp collapses whitespace and caps titles at 256 characters, and Codex trims names. Returning the persisted title lets the Client display exactly what the Agent stored without waiting for a notification, which may not be sent for sessions that are not loaded.
+Agents normalize titles. claude-agent-acp collapses whitespace and cuts titles to Claude Code's 200-character limit. codex-acp collapses whitespace and caps titles at 256 UTF-16 code units. Returning the persisted title lets the Client display exactly what the Agent stored without waiting for a notification, which might not be sent for sessions that are not loaded.
 
 ### Why doesn't the session need to be loaded?
 
@@ -213,3 +219,4 @@ The main use case is renaming from a session list, where most sessions are not l
 - 2026-08-19: Initial proposal.
 - 2026-10-26: Show v1 and v2 capabilities, return the persisted title in the response, allow normalization, allow retitling sessions that are not loaded, make the notification optional, define errors, and add FAQ.
 - 2026-10-30: Rename the capability from `setTitle` to `title` so later title features can extend the same object.
+- 2026-12-03: Moved to Preview. The capability and method remain unstable. Added implementations and updated the normalization examples to match the adapters.
