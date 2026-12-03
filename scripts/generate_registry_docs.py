@@ -69,9 +69,9 @@ def _escape_text(text: str) -> str:
 
 def _sanitize_svg(svg: str) -> str:
     """Sanitize SVG for JSX embedding with currentColor support."""
-    svg = svg.strip()
-    # Remove XML declaration
-    svg = re.sub(r"<\?xml[^?]*\?>\s*", "", svg)
+    # JSX takes the SVG element, without the XML prolog, doctype, or comments.
+    svg = re.sub(r"<!--.*?-->", "", svg, flags=re.DOTALL)
+    svg = svg[svg.index("<svg") :].strip()
     # Remove non-SVG elements (e.g. Inkscape metadata)
     svg = re.sub(r"<(defs|sodipodi:\w+|inkscape:\w+)\b[^>]*/>", "", svg)
     svg = re.sub(r"<(defs|sodipodi:\w+|inkscape:\w+)\b[^>]*>.*?</\1>", "", svg, flags=re.DOTALL)
@@ -92,8 +92,6 @@ def _sanitize_svg(svg: str) -> str:
         svg,
         count=1,
     )
-    # Remove HTML/XML comments (they break MDX/JSX parsing)
-    svg = re.sub(r"<!--.*?-->", "", svg, flags=re.DOTALL)
     # Convert hyphenated attributes to camelCase for JSX
     for old, new in SVG_ATTR_REPLACEMENTS.items():
         svg = svg.replace(f"{old}=", f"{new}=")
