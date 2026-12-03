@@ -1,61 +1,85 @@
 ---
 title: "Agents"
-description: "Agents implementing the Agent Client Protocol."
+description: "Find a coding Agent and connect it to your ACP Client."
 ---
 
-The following agents can be used with an ACP Client:
+An Agent can edit files and run commands for you. Your [Client](/get-started/clients) is where you give it a task and review its changes.
 
-- [a13n Harness UI](https://a13n.dev/docs/a13n-harness-ui/agent-client-protocol/) (`a13n-harness-ui acp`)
-- [acp-llm-adapter](https://github.com/euri10/acp-llm-adapter) (DeepSeek, GLM, Groq)
-- [AgentPool](https://phil65.github.io/agentpool/advanced/acp-integration/)
-- [Augment Code](https://docs.augmentcode.com/cli/acp)
-- [AutoDev](https://github.com/phodal/auto-dev)
-- [Blackbox AI](https://docs.blackbox.ai/features/blackbox-cli/introduction)
-- [Bub](https://github.com/bubbuild/bub) (via [bub-acp-server](https://github.com/bubbuild/bub-contrib/tree/main/packages/bub-acp-server))
-- [Claude Agent](https://platform.claude.com/docs/en/agent-sdk/overview) (via [Zed's SDK adapter](https://github.com/zed-industries/claude-agent-acp))
-- [Claw Orchestrator](https://github.com/Enderfga/claw-orchestrator/blob/main/skills/references/acp.md)
-- [Cline](https://cline.bot/)
-- [Codex CLI](https://developers.openai.com/codex/cli) (via [ACP's adapter](https://github.com/agentclientprotocol/codex-acp))
-- [Code Assistant](https://github.com/stippi/code-assistant?tab=readme-ov-file#configuration)
-- [Command Code](https://commandcode.ai/docs/acp)
-- [Construct](https://github.com/construct-worlds/construct#acp-agent-client-protocol-server)
-- [crow-cli](https://crow-ai.dev)
-- [Crumb](https://github.com/elixpo/crumb.elixpo#in-your-editor-agent-client-protocol)
-- [CUGA](https://github.com/cuga-project/cuga-agent/tree/main/docs/examples/acp_stdio) (`cuga-acp`)
-- [Cursor](https://cursor.com/docs/cli/acp) ([Grok Build](https://grok.com/build))
-- [Docker's cagent](https://github.com/docker/cagent)
-- [fast-agent](https://fast-agent.ai/acp)
-- [Factory Droid](https://factory.ai/)
-- [fount](https://github.com/steve02081504/fount)
-- [Gemini CLI](https://github.com/google-gemini/gemini-cli)
-- [GitHub Copilot](https://github.com/features/copilot) (in [public preview](https://github.blog/changelog/2026-01-28-acp-support-in-copilot-cli-is-now-in-public-preview/))
-- [Goose](https://block.github.io/goose/docs/guides/acp-clients)
-- [Hermes Agent](https://hermes-agent.nousresearch.com/docs/user-guide/features/acp)
-- [Imagera Code](https://imagera.ai/code) (`imagera-code acp`)
-- [Inferpal](https://github.com/EstaxNet/Inferpal/blob/master/docs/acp.md) (`Inferpal.Host --acp`)
-- [Junie by JetBrains](https://junie.jetbrains.com)
-- [Kaagum](https://git.systemreboot.net/kaagum/about/)
-- [Kimi CLI](https://github.com/MoonshotAI/kimi-cli)
-- [Kiro CLI](https://kiro.dev/docs/cli/acp/)
-- [localharness](https://github.com/compusophy/localharness#quickstart)
-- [Mercury CLI](https://github.com/Whq02/MercuryCLI/blob/main/docs/AUTOMATION.md) (`mercury acp`)
-- [Minion Code](https://github.com/femto/minion-code)
-- [Mistral Vibe](https://github.com/mistralai/mistral-vibe)
-- [Muse Spark Code](https://github.com/RandyNorthrup/muse-spark-code/blob/main/docs/acp.md) (unofficial agent for Meta's Muse Spark)
-- [Octomind](https://github.com/muvon/octomind/blob/master/doc/integration/02-acp-protocol.md) (`octomind acp`)
-- [OpenClaw](https://docs.openclaw.ai/cli/acp)
-- [OpenCode](https://github.com/sst/opencode)
-- [OpenHands](https://docs.openhands.dev/openhands/usage/run-openhands/acp)
-- [Pi](https://github.com/badlogic/pi-mono/tree/main/packages/coding-agent) (via [pi-acp adapter](https://github.com/svkozak/pi-acp))
-- [Poolside](https://github.com/poolsideai/pool)
-- [Qoder CLI](https://docs.qoder.com/cli/acp)
-- [Qwen Code](https://github.com/QwenLM/qwen-code)
-- [Raven](https://evermind-ai.github.io/Raven/agent-protocols/) (`raven acp`)
-- [Raxol](https://github.com/DROOdotFOO/raxol/blob/master/docs/features/CODING_AGENT.md) (`raxol acp`)
-- [siGit Code](https://github.com/getsigit/sigit)
-- [Stakpak](https://github.com/stakpak/agent?tab=readme-ov-file#agent-client-protocol-acp)
-- [stdio Bus](https://github.com/stdiobus/stdiobus)
-- [VT Code](https://github.com/vinhnx/vtcode/blob/main/README.md#zed-ide-integration-agent-client-protocol)
-- [WrongStack](https://github.com/WrongStack/WrongStack/blob/main/docs/acp-editor-integration.md) (`wstack acp`)
-- [ZenCODE](https://github.com/gerardogrisolini/ZenCODE/blob/main/Docs/xcode.md) (`zen --acp`)
-- [zycode](https://zycode.dev) (`pi-agent-cli-lc`)
+<CardGroup cols={2}>
+  <Card
+    title="Install from the registry"
+    icon="box-open"
+    href="/get-started/registry"
+  >
+    Choose an Agent from the catalog in a Client that supports the ACP Registry.
+  </Card>
+  <Card title="Configure a custom Agent" icon="terminal" href="#manual-setup">
+    Find the launch command or adapter for an Agent you want to run locally.
+  </Card>
+</CardGroup>
+
+## Manual setup
+
+Install the Agent or its ACP adapter, then give your Client the command that starts it. For example, to launch `opencode acp` in a Client with separate fields, enter `opencode` as the executable and `acp` as its argument.
+
+| Agent                                                                      | Command or setup instructions                                                                                                                                                                                              |
+| -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| a13n Harness UI                                                            | [`a13n-harness-ui acp`](https://a13n.dev/docs/a13n-harness-ui/agent-client-protocol/)                                                                                                                                      |
+| acp-llm-adapter                                                            | [Adapter for DeepSeek, GLM, and Groq](https://github.com/euri10/acp-llm-adapter)                                                                                                                                           |
+| AgentPool                                                                  | [ACP integration guide](https://phil65.github.io/agentpool/advanced/acp-integration/)                                                                                                                                      |
+| Augment Code                                                               | [`auggie --acp`](https://docs.augmentcode.com/cli/acp)                                                                                                                                                                     |
+| AutoDev                                                                    | [Project repository](https://github.com/phodal/auto-dev)                                                                                                                                                                   |
+| Blackbox AI                                                                | [CLI guide](https://docs.blackbox.ai/features/blackbox-cli/introduction)                                                                                                                                                   |
+| [Bub](https://github.com/bubbuild/bub)                                     | [bub-acp-server adapter](https://github.com/bubbuild/bub-contrib/tree/main/packages/bub-acp-server)                                                                                                                        |
+| [Claude Agent SDK](https://platform.claude.com/docs/en/agent-sdk/overview) | [claude-agent-acp adapter](https://github.com/zed-industries/claude-agent-acp)                                                                                                                                             |
+| Claw Orchestrator                                                          | [ACP guide](https://github.com/Enderfga/claw-orchestrator/blob/main/skills/references/acp.md)                                                                                                                              |
+| [Cline](https://cline.bot/)                                                | [CLI setup](https://cline.bot/cli)                                                                                                                                                                                         |
+| Code Assistant                                                             | [Configuration guide](https://github.com/stippi/code-assistant?tab=readme-ov-file#configuration)                                                                                                                           |
+| [Codex CLI](https://developers.openai.com/codex/cli)                       | [codex-acp adapter](https://github.com/agentclientprotocol/codex-acp)                                                                                                                                                      |
+| Command Code                                                               | [`cmd acp`](https://commandcode.ai/docs/acp)                                                                                                                                                                               |
+| Construct                                                                  | [ACP server setup](https://github.com/construct-worlds/construct#acp-agent-client-protocol-server)                                                                                                                         |
+| crow-cli                                                                   | [Project website](https://crow-ai.dev)                                                                                                                                                                                     |
+| Crumb                                                                      | [Editor setup](https://github.com/elixpo/crumb.elixpo#in-your-editor-agent-client-protocol)                                                                                                                                |
+| CUGA                                                                       | [`cuga-acp`](https://github.com/cuga-project/cuga-agent/tree/main/docs/examples/acp_stdio)                                                                                                                                 |
+| Cursor                                                                     | [CLI integration guide](https://cursor.com/docs/cli/acp)                                                                                                                                                                   |
+| [Docker Agent (cagent)](https://github.com/docker/cagent)                  | [Serve an Agent configuration over ACP](https://docs.docker.com/ai/docker-agent/features/acp/)                                                                                                                             |
+| [Factory Droid](https://factory.ai/)                                       | [Droid CLI](https://factory.ai/product/cli)                                                                                                                                                                                |
+| fast-agent                                                                 | [ACP setup](https://fast-agent.ai/acp)                                                                                                                                                                                     |
+| fount                                                                      | [Project repository](https://github.com/steve02081504/fount)                                                                                                                                                               |
+| [Gemini CLI](https://github.com/google-gemini/gemini-cli)                  | [`gemini --acp`](https://geminicli.com/docs/cli/acp-mode/)                                                                                                                                                                 |
+| [GitHub Copilot CLI](https://github.com/features/copilot)                  | [`copilot --acp --stdio`](https://docs.github.com/en/copilot/reference/copilot-cli-reference/acp-server) ([public preview](https://github.blog/changelog/2026-01-28-acp-support-in-copilot-cli-is-now-in-public-preview/)) |
+| Goose                                                                      | [ACP Client setup](https://block.github.io/goose/docs/guides/acp-clients)                                                                                                                                                  |
+| [Grok Build](https://grok.com/build)                                       | [`grok agent stdio`](https://docs.grok.com/build/cli/headless-scripting#acp)                                                                                                                                               |
+| Hermes Agent                                                               | [`hermes acp`](https://hermes-agent.nousresearch.com/docs/user-guide/features/acp)                                                                                                                                         |
+| Imagera Code                                                               | [`imagera-code acp`](https://imagera.ai/code)                                                                                                                                                                              |
+| Inferpal                                                                   | [`Inferpal.Host --acp`](https://github.com/EstaxNet/Inferpal/blob/master/docs/acp.md)                                                                                                                                      |
+| [Junie by JetBrains](https://junie.jetbrains.com)                          | [`junie --acp true`](https://junie.jetbrains.com/docs/junie-cli-acp.html)                                                                                                                                                  |
+| Kaagum                                                                     | [Project guide](https://git.systemreboot.net/kaagum/about/)                                                                                                                                                                |
+| [Kimi CLI](https://github.com/MoonshotAI/kimi-cli)                         | [`kimi acp`](https://moonshotai.github.io/kimi-code/en/reference/kimi-acp.html)                                                                                                                                            |
+| Kiro CLI                                                                   | [`kiro-cli acp`](https://kiro.dev/docs/cli/acp/)                                                                                                                                                                           |
+| localharness                                                               | [Quickstart](https://github.com/compusophy/localharness#quickstart)                                                                                                                                                        |
+| Mercury CLI                                                                | [`mercury acp`](https://github.com/Whq02/MercuryCLI/blob/main/docs/AUTOMATION.md)                                                                                                                                          |
+| Minion Code                                                                | [`mcode acp`](https://github.com/femto/minion-code)                                                                                                                                                                        |
+| [Mistral Vibe](https://github.com/mistralai/mistral-vibe)                  | [`vibe-acp`](https://docs.mistral.ai/vibe/code/use-vibe-in-other-ides)                                                                                                                                                     |
+| Muse Spark Code                                                            | [ACP guide for this unofficial Muse Spark Agent](https://github.com/RandyNorthrup/muse-spark-code/blob/main/docs/acp.md)                                                                                                   |
+| Octomind                                                                   | [`octomind acp`](https://github.com/muvon/octomind/blob/master/doc/integration/02-acp-protocol.md)                                                                                                                         |
+| OpenClaw                                                                   | [`openclaw acp` gateway bridge](https://docs.openclaw.ai/cli/acp)                                                                                                                                                          |
+| [OpenCode](https://github.com/sst/opencode)                                | [`opencode acp`](https://opencode.ai/docs/cli/acp/)                                                                                                                                                                        |
+| OpenHands                                                                  | [`openhands acp`](https://docs.openhands.dev/openhands/usage/run-openhands/acp)                                                                                                                                            |
+| [Pi](https://github.com/badlogic/pi-mono/tree/main/packages/coding-agent)  | [pi-acp adapter](https://github.com/svkozak/pi-acp)                                                                                                                                                                        |
+| Poolside                                                                   | [`pool acp`](https://github.com/poolsideai/pool)                                                                                                                                                                           |
+| Qoder CLI                                                                  | [`qoder --acp`](https://docs.qoder.com/cli/acp)                                                                                                                                                                            |
+| [Qwen Code](https://github.com/QwenLM/qwen-code)                           | [Editor setup](https://qwenlm.github.io/qwen-code-docs/en/users/integration-zed/)                                                                                                                                          |
+| Raven                                                                      | [`raven acp`](https://evermind-ai.github.io/Raven/agent-protocols/)                                                                                                                                                        |
+| Raxol                                                                      | [`raxol acp`](https://github.com/DROOdotFOO/raxol/blob/master/docs/features/CODING_AGENT.md)                                                                                                                               |
+| siGit Code                                                                 | [Start the CLI with `--acp`](https://github.com/getsigit/sigit)                                                                                                                                                            |
+| Stakpak                                                                    | [ACP setup](https://github.com/stakpak/agent?tab=readme-ov-file#agent-client-protocol-acp)                                                                                                                                 |
+| stdio Bus                                                                  | [Project repository](https://github.com/stdiobus/stdiobus)                                                                                                                                                                 |
+| VT Code                                                                    | [Editor setup](https://github.com/vinhnx/vtcode/blob/main/README.md#zed-ide-integration-agent-client-protocol)                                                                                                             |
+| WrongStack                                                                 | [`wstack acp`](https://github.com/WrongStack/WrongStack/blob/main/docs/acp-editor-integration.md)                                                                                                                          |
+| ZenCODE                                                                    | [`zen --acp`](https://github.com/gerardogrisolini/ZenCODE/blob/main/Docs/xcode.md)                                                                                                                                         |
+| zycode                                                                     | [`pi-agent-cli-lc`](https://zycode.dev)                                                                                                                                                                                    |
+
+## Add an Agent
+
+[Edit this directory](https://github.com/agentclientprotocol/agent-client-protocol/edit/main/docs/get-started/agents.mdx) to add a project in alphabetical order with its ACP command, setup guide, or adapter. To make an Agent installable from Clients, [submit it to the ACP Registry](/get-started/registry#submit-your-agent).
