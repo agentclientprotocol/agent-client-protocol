@@ -79,7 +79,13 @@ def _sanitize_svg(svg: str) -> str:
     svg = re.sub(r'\s+xmlns:\w+="[^"]*"', "", svg)
     svg = re.sub(r'\s+(sodipodi|inkscape):\w+="[^"]*"', "", svg)
     # Remove existing width/height/class attributes
-    svg = re.sub(r'\s(width|height)="[^"]*"', "", svg)
+    # Size the outer icon without stripping dimensions from its shapes.
+    svg = re.sub(
+        r"<svg\b[^>]*>",
+        lambda m: re.sub(r'\s(width|height)="[^"]*"', "", m.group()),
+        svg,
+        count=1,
+    )
     svg = re.sub(r'\sclass="[^"]*"', "", svg)
     # Add JSX-compatible attributes
     svg = re.sub(
