@@ -211,7 +211,8 @@
               "rfds/session-options",
               "rfds/prompt-suggestions",
               "rfds/agent-skills",
-              "rfds/session-cursors"
+              "rfds/session-cursors",
+              "rfds/elicitation-custom-answers"
             ]
           },
           {

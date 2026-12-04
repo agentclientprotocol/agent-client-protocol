@@ -1,0 +1,205 @@
+---
+title: "Elicitation Custom Answers"
+---
+
+- Author(s): [@Rizzen](https://github.com/Rizzen)
+- Champion: TBD
+
+## Elevator pitch
+
+> What are you proposing to change?
+
+Standardize free text next to choices in v2 form elicitation. A text property declares which choice property it belongs to and what its text may mean. Clients advertise support with a capability. Choice properties keep only declared option values, and the text always goes under the text property's own key.
+
+## Status quo
+
+> How do things work today and what problems does this cause? Why would we change things?
+
+Agents that ask the user to pick an option often also want to accept an own answer ("Other") or a note about the picked option. A form schema can't express this, so Agents send a choice property plus a separate text property and mark the pair with vendor `_meta` keys:
+
+```json
+"properties": {
+  "question_0": {
+    "type": "string",
+    "oneOf": [
+      { "const": "postgres", "title": "PostgreSQL" },
+      { "const": "sqlite", "title": "SQLite" }
+    ]
+  },
+  "question_0_custom": {
+    "type": "string",
+    "title": "Other",
+    "_meta": { "vendor": { "customAnswer": { "questionId": "question_0" } } }
+  }
+}
+```
+
+This causes several problems:
+
+- Each Agent uses its own marker, so Clients support each Agent separately.
+- Clients that don't know the marker pair fields by position or name. `properties` is an object, and implementations that sort keys break positional pairing.
+- The form doesn't say whether the text replaces the choice or adds a note to it. Users can't tell either.
+- Some Clients put the free text into the choice property. That value isn't in the enum, so the response doesn't conform to the schema.
+- A form can't say "pick an option or type an answer". `required` on the choice blocks text-only answers, and no `required` allows an empty answer.
+
+## What we propose to do about it
+
+> What are you proposing to improve the situation?
+
+### Schema
+
+Add an optional `customAnswer` keyword to text properties (`type: "string"` without `enum` or `oneOf`):
+
+```json
+"properties": {
+  "database": {
+    "type": "string",
+    "title": "Database",
+    "oneOf": [
+      { "const": "postgres", "title": "PostgreSQL" },
+      { "const": "sqlite", "title": "SQLite" }
+    ]
+  },
+  "database_custom": {
+    "type": "string",
+    "title": "Other",
+    "customAnswer": {
+      "for": "database",
+      "accepts": ["other", "note"],
+      "answerRequired": true
+    }
+  }
+}
+```
+
+| Field            | Type     | Meaning                                                                                                                   |
+| ---------------- | -------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `for`            | string   | Required. Name of the single-select or multi-select property this text belongs to.                                        |
+| `accepts`        | string[] | Optional. What the text may be: `other` (an answer instead of a choice), `note` (a note on the choice). Defaults to both. |
+| `answerRequired` | boolean  | Optional. When `true`, the user must pick an option or enter non-empty text. Defaults to `false`.                         |
+
+`accepts` is an open list. Clients ignore values they don't know.
+
+### Capability
+
+```json
+{
+  "capabilities": {
+    "elicitation": {
+      "form": { "customAnswers": {} }
+    }
+  }
+}
+```
+
+Agents **MAY** send `customAnswer` to any Client. Only a Client that advertises `customAnswers` guarantees the rules below.
+
+### Responses
+
+The text never goes into the choice property. For the schema above:
+
+```json
+// Picked an option
+{ "action": "accept", "content": { "database": "postgres" } }
+
+// Typed an own answer
+{ "action": "accept", "content": { "database_custom": "DuckDB" } }
+
+// Picked an option and added a note
+{ "action": "accept", "content": { "database": "postgres", "database_custom": "Keep the old schema" } }
+```
+
+With a multi-select, the text is one more answer next to the picked options:
+
+```json
+// Request
+"checks": {
+  "type": "array",
+  "items": { "anyOf": [
+    { "const": "lint", "title": "Lint" },
+    { "const": "unit", "title": "Unit tests" }
+  ] }
+},
+"checks_custom": {
+  "type": "string",
+  "title": "Other",
+  "customAnswer": { "for": "checks", "accepts": ["other"] }
+}
+
+// Response
+{ "action": "accept", "content": { "checks": ["lint"], "checks_custom": "Run e2e" } }
+```
+
+### Rules
+
+For Clients that advertise `customAnswers`:
+
+1. Clients pair the text property with its choice only by `for`. Property order and names carry no meaning.
+2. The choice property holds only declared option values. The text goes only under the text property's key. Clients omit empty text. When no option is picked, Clients omit the choice property. The exception is a multi-select listed in `required`, which Clients send as `[]`. An empty multi-select (`[]` or omitted) means no option is picked for the rules below.
+3. Text without a choice is the answer. Clients allow it only when `accepts` contains `other`.
+4. Text with a single-select choice is a note. Clients allow it only when `accepts` contains `note`.
+5. Text with a multi-select choice is always an additional answer, never a note. Clients allow it only when `accepts` contains `other`. `note` has no effect on a multi-select.
+6. With `answerRequired: true`, Clients don't accept the form until the user picks an option or enters text. Agents **SHOULD NOT** list either property in `required`. `required` keeps its JSON Schema meaning: the property must be present. For a single-select this means an option is picked. For a multi-select it says nothing about how many options are picked. `minItems` sets that.
+7. `minItems` and `maxItems` count only the picked options of a multi-select, not the text. An Agent that accepts text-only answers uses `answerRequired` and doesn't set `minItems`.
+8. Agents **MUST NOT** set `default` on a choice property whose text property's `accepts` contains `other`. A pre-selected option would turn an own answer into a note.
+9. A link is invalid when `for` names a missing or non-choice property, when two text properties name the same choice, or when the text property sets `enum`, `oneOf`, `format`, or `default`. Clients render a text property with an invalid link as a plain text property.
+10. Clients **MUST NOT** add free text to a choice that no text property links to.
+
+### Clients without the capability
+
+A Client that doesn't know `customAnswer` ignores it and renders two plain fields. That is what such Clients show today. Agents keep their current fallbacks for these Clients: they don't rely on `answerRequired`, they handle an empty answer, and they keep accepting a non-option value in the choice property as free text.
+
+## Shiny future
+
+> How will things will play out once this feature exists?
+
+Every Agent marks free text the same way and every Client renders it the same way: an "Other" row in the option list, a note editor under the picked option, or both. Responses always conform to the schema. Agents drop vendor markers and per-Client branches.
+
+## Implementation details and plan
+
+> Tell me more about your implementation. What is your detailed implementation plan?
+
+1. Add `customAnswer` to v2 `StringPropertySchema` and `customAnswers` to v2 `ElicitationFormCapabilities` behind an `unstable_elicitation_custom_answers` feature. Omitted and `null` are equivalent for both.
+2. Update `docs/protocol/v2/draft/elicitation.mdx`.
+3. Regenerate the schema and SDKs.
+4. Agents emit `customAnswer` next to their existing markers and remove the markers once Clients they support advertise the capability.
+
+## Frequently asked questions
+
+> What questions have arisen over the course of authoring this document or during subsequent discussions?
+
+### Why not put the free text into the choice property, with an `allowCustom` flag on the enum?
+
+The value would not be in the enum, so the response would not conform to the schema and generic validators would reject it. A Client that doesn't know the flag would show only the options, with nowhere to type. A note on a picked option still needs a separate property. The separate text property works on every Client today.
+
+### Why not use `_meta`?
+
+`_meta` keys carry no shared meaning, and implementations **MUST NOT** assign meaning to keys they don't recognize. Pairing is behavior every Client needs, so it belongs in the schema.
+
+### Why put the link on the text property and not on the choice?
+
+The text property is the optional addition. A Client that ignores the keyword still renders a working choice. It also matches how Agents already mark these fields.
+
+### Why `answerRequired` and not `required`?
+
+`required` lists properties that must each have a value. "A choice or text" spans two properties, and the restricted schema has no `anyOf` at form level. A local flag keeps the rule on one question.
+
+### What about an "Other" option declared by the Agent?
+
+Agents may keep sending one for Clients without the capability. Clients that advertise `customAnswers` render the text property as the "Other" row instead, so Agents should leave the option out for them.
+
+### Can a Client offer free text on every choice by default?
+
+No. An Agent may not handle text it didn't ask for, for example a form forwarded from an MCP server.
+
+### Why v2 only?
+
+v2 is where Agents and Clients add new elicitation behavior. v1 is stable, and v1 Clients keep their current behavior.
+
+### Why one text property and not separate `other` and `note` properties?
+
+Agents already send one text property per choice, so they only replace their marker. A Client without the capability shows a choice and one text field, which users understand. Three unlinked fields don't say where to type. Whether the text is an own answer or a note follows from whether an option is picked, and `accepts` narrows it. An own answer that needs a note can carry it in the same text. A `role` field can be added later without breaking this format.
+
+## Revision history
+
+- 2026-11-11: Initial draft.
