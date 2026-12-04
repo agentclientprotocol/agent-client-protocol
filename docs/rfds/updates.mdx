@@ -6,6 +6,13 @@ rss: true
 
 This page tracks lifecycle changes for ACP Requests for Dialog. For broader ACP announcements, see [Updates](/updates).
 
+<Update label="December 4, 2026" tags={["Draft"]}>
+## Quotas and Limits RFD moves to Draft stage
+
+The RFD for reporting account quota and limits has moved to Draft. Agents that advertise the `quota` capability return a snapshot of quota pools and their meters from `quota/read`, and send a `quota/update` notification when it changes. A `Quota exceeded` error names the limit that was reached and when it resets. Please review the [RFD](/rfds/quotas-and-limits) and provide feedback.
+
+</Update>
+
 <Update label="December 3, 2026" tags={["Preview"]}>
 ## Client-Set Session Titles RFD moves to Preview stage
 
