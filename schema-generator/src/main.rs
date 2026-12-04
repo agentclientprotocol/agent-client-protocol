@@ -7,11 +7,19 @@ use agent_client_protocol_schema::v1::{
     ClientNotification, ClientRequest, ClientResponse, JsonRpcMessage, Notification,
     PROTOCOL_LEVEL_METHOD_NAMES, ProtocolLevelNotification, Request, Response,
 };
+#[cfg(all(feature = "unstable", not(feature = "unstable_protocol_v2")))]
+use agent_client_protocol_schema::v1::{
+    PROXY_METHOD_NAMES, ProxyNotification, ProxyRequest, ProxyResponse,
+};
 #[cfg(feature = "unstable_protocol_v2")]
 use agent_client_protocol_schema::v2::{
     AGENT_METHOD_NAMES, AgentNotification, AgentRequest, AgentResponse, CLIENT_METHOD_NAMES,
-    ClientNotification, ClientRequest, ClientResponse, JsonRpcBatch, JsonRpcMessage, Notification,
+    ClientNotification, ClientRequest, ClientResponse, JsonRpcMessage, Notification,
     PROTOCOL_LEVEL_METHOD_NAMES, ProtocolLevelNotification, Request, Response,
+};
+#[cfg(all(feature = "unstable", feature = "unstable_protocol_v2"))]
+use agent_client_protocol_schema::v2::{
+    PROXY_METHOD_NAMES, ProxyNotification, ProxyRequest, ProxyResponse,
 };
 use schemars::{
     JsonSchema,
@@ -27,91 +35,74 @@ use std::{
 use markdown_generator::MarkdownGenerator;
 
 #[cfg(feature = "unstable_protocol_v2")]
+mod wire;
+
 const PROTOCOL_DOC_BASE: &str = "https://agentclientprotocol.com/protocol";
 
-#[cfg(feature = "unstable_protocol_v2")]
-const VERSIONED_PROTOCOL_DOC_PATHS: &[&str] = &[
-    "agent-plan",
-    "authentication",
-    "cancellation",
-    "content",
-    "elicitation",
-    "error",
-    "extensibility",
-    "initialization",
-    "prompt-lifecycle",
-    "session-config-options",
-    "session-delete",
-    "session-list",
-    "session-setup",
-    "slash-commands",
-    "tool-calls",
-    "transports",
-];
+/// Protocol version directory the schema's doc links point into.
+const PROTOCOL_VERSION_DIR: &str = if cfg!(feature = "unstable_protocol_v2") {
+    "v2"
+} else {
+    "v1"
+};
+
+/// Rewrites stable doc links to the draft pages when generating the unstable schema.
+///
+/// Source doc comments link to the stable versioned pages
+/// (`https://agentclientprotocol.com/protocol/v2/...`). The unstable schema documents draft
+/// features, so its links point at the matching `draft/` pages instead.
+fn publication_doc_links(text: &str) -> String {
+    if cfg!(feature = "unstable") {
+        text.replace(
+            &format!("{PROTOCOL_DOC_BASE}/{PROTOCOL_VERSION_DIR}/"),
+            &format!("{PROTOCOL_DOC_BASE}/{PROTOCOL_VERSION_DIR}/draft/"),
+        )
+    } else {
+        text.to_string()
+    }
+}
 
 /// All messages that an agent can send to a client.
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
 #[schemars(inline)]
-#[allow(clippy::large_enum_variant)]
 enum AgentOutgoingMessage {
-    Request(Request<AgentRequest>),
-    Response(Response<AgentResponse>),
-    Notification(Notification<AgentNotification>),
+    Request(Box<Request<AgentRequest>>),
+    Response(Box<Response<AgentResponse>>),
+    Notification(Box<Notification<AgentNotification>>),
 }
 
 /// All messages that a client can send to an agent.
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
 #[schemars(inline)]
-#[allow(clippy::large_enum_variant)]
 enum ClientOutgoingMessage {
-    Request(Request<ClientRequest>),
-    Response(Response<ClientResponse>),
-    Notification(Notification<ClientNotification>),
+    Request(Box<Request<ClientRequest>>),
+    Response(Box<Response<ClientResponse>>),
+    Notification(Box<Notification<ClientNotification>>),
 }
 
-/// Messages that an agent can include in a JSON-RPC batch call to a client.
-#[cfg(feature = "unstable_protocol_v2")]
+/// All messages that a conductor and its proxies send each other.
+#[cfg(feature = "unstable")]
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
 #[schemars(inline)]
-#[allow(clippy::large_enum_variant)]
-enum AgentBatchCallMessage {
-    Request(Request<AgentRequest>),
-    Notification(Notification<AgentNotification>),
-    ProtocolLevelNotification(Notification<ProtocolLevelNotification>),
-}
-
-/// Messages that a client can include in a JSON-RPC batch call to an agent.
-#[cfg(feature = "unstable_protocol_v2")]
-#[derive(Serialize, Deserialize, JsonSchema)]
-#[serde(untagged)]
-#[schemars(inline)]
-#[allow(clippy::large_enum_variant)]
-enum ClientBatchCallMessage {
-    Request(Request<ClientRequest>),
-    Notification(Notification<ClientNotification>),
-    ProtocolLevelNotification(Notification<ProtocolLevelNotification>),
+enum ProxyMessage {
+    Request(Box<Request<ProxyRequest>>),
+    Response(Box<Response<ProxyResponse>>),
+    Notification(Box<Notification<ProxyNotification>>),
 }
 
 #[expect(dead_code)]
 #[derive(JsonSchema)]
 #[serde(untagged)]
 #[schemars(title = "Agent Client Protocol")]
-#[allow(clippy::large_enum_variant)]
 enum AcpTypes {
     Agent(JsonRpcMessage<AgentOutgoingMessage>),
     Client(JsonRpcMessage<ClientOutgoingMessage>),
-    #[cfg(feature = "unstable_protocol_v2")]
-    AgentBatchCall(JsonRpcBatch<AgentBatchCallMessage>),
-    #[cfg(feature = "unstable_protocol_v2")]
-    AgentBatchResponse(JsonRpcBatch<Response<AgentResponse>>),
-    #[cfg(feature = "unstable_protocol_v2")]
-    ClientBatchCall(JsonRpcBatch<ClientBatchCallMessage>),
-    #[cfg(feature = "unstable_protocol_v2")]
-    ClientBatchResponse(JsonRpcBatch<Response<ClientResponse>>),
     ProtocolLevel(JsonRpcMessage<Notification<ProtocolLevelNotification>>),
+    #[cfg(feature = "unstable")]
+    Proxy(JsonRpcMessage<ProxyMessage>),
 }
 
 fn main() {
@@ -197,12 +188,17 @@ fn write_schema(schema_value: &serde_json::Value, schema_dir: &Path, docs_protoc
     let schema_protocol_version = ProtocolVersion::V1;
 
     // Create a combined metadata object
-    let metadata = serde_json::json!({
+    #[cfg_attr(not(feature = "unstable"), expect(unused_mut))]
+    let mut metadata = serde_json::json!({
         "version": schema_protocol_version,
         "agentMethods": AGENT_METHOD_NAMES,
         "clientMethods": CLIENT_METHOD_NAMES,
         "protocolMethods": PROTOCOL_LEVEL_METHOD_NAMES,
     });
+    #[cfg(feature = "unstable")]
+    {
+        metadata["proxyMethods"] = serde_json::to_value(PROXY_METHOD_NAMES).unwrap();
+    }
 
     let meta_file: &str = match (
         cfg!(feature = "unstable_protocol_v2"),
@@ -232,19 +228,7 @@ fn write_schema(schema_value: &serde_json::Value, schema_dir: &Path, docs_protoc
     let mut markdown_gen = MarkdownGenerator::new(schema_file);
     let mut markdown_doc = markdown_gen.generate(schema_value);
 
-    let protocol_doc_base = match (
-        cfg!(feature = "unstable_protocol_v2"),
-        cfg!(feature = "unstable"),
-    ) {
-        (true, true) => "https://agentclientprotocol.com/protocol/v2/draft/",
-        (true, false) => "https://agentclientprotocol.com/protocol/v2/",
-        (false, true) => "https://agentclientprotocol.com/protocol/v1/draft/",
-        (false, false) => "https://agentclientprotocol.com/protocol/v1/",
-    };
-    markdown_doc = markdown_doc.replace(
-        "https://agentclientprotocol.com/protocol/",
-        protocol_doc_base,
-    );
+    markdown_doc = publication_doc_links(&markdown_doc);
 
     let doc_file: &str = match (
         cfg!(feature = "unstable_protocol_v2"),
@@ -270,61 +254,751 @@ fn write_schema(schema_value: &serde_json::Value, schema_dir: &Path, docs_protoc
 }
 
 fn schema_value_for_publication(schema_value: &serde_json::Value) -> serde_json::Value {
+    let mut schema_value = schema_value.clone();
     #[cfg(feature = "unstable_protocol_v2")]
-    {
-        let mut schema_value = schema_value.clone();
-        let protocol_doc_base = if cfg!(feature = "unstable") {
-            format!("{PROTOCOL_DOC_BASE}/v2/draft")
-        } else {
-            format!("{PROTOCOL_DOC_BASE}/v2")
-        };
-
-        for path in VERSIONED_PROTOCOL_DOC_PATHS {
-            replace_string_values(
-                &mut schema_value,
-                &format!("{PROTOCOL_DOC_BASE}/{path}"),
-                &format!("{protocol_doc_base}/{path}"),
-            );
-        }
-        schema_value
-    }
-
-    #[cfg(not(feature = "unstable_protocol_v2"))]
-    {
-        schema_value.clone()
-    }
+    wire::add_contract(&mut schema_value);
+    replace_string_values(&mut schema_value);
+    schema_value
 }
 
-#[cfg(feature = "unstable_protocol_v2")]
-fn replace_string_values(value: &mut serde_json::Value, from: &str, to: &str) {
+fn replace_string_values(value: &mut serde_json::Value) {
     match value {
-        serde_json::Value::String(string) => {
-            *string = string.replace(from, to);
-        }
-        serde_json::Value::Array(array) => {
-            for value in array {
-                replace_string_values(value, from, to);
-            }
-        }
-        serde_json::Value::Object(object) => {
-            for value in object.values_mut() {
-                replace_string_values(value, from, to);
-            }
-        }
+        serde_json::Value::String(string) => *string = publication_doc_links(string),
+        serde_json::Value::Array(array) => array.iter_mut().for_each(replace_string_values),
+        serde_json::Value::Object(object) => object.values_mut().for_each(replace_string_values),
         serde_json::Value::Null | serde_json::Value::Bool(_) | serde_json::Value::Number(_) => {}
     }
 }
 
 #[cfg(test)]
 mod schema_annotation_tests {
-    #[cfg(feature = "unstable_protocol_v2")]
-    use super::{PROTOCOL_DOC_BASE, VERSIONED_PROTOCOL_DOC_PATHS, schema_value_for_publication};
+    use super::{PROTOCOL_DOC_BASE, PROTOCOL_VERSION_DIR, schema_value_for_publication};
     use super::{root_schema_value, schema_crate_dir};
     use serde_json::Value;
     use std::fs;
 
     const DEFAULT_ON_ERROR_EXTENSION: &str = "x-deserialize-default-on-error";
     const SKIP_INVALID_ITEMS_EXTENSION: &str = "x-deserialize-skip-invalid-items";
+    const DEFAULT_ON_NULL_EXTENSION: &str = "x-deserialize-default-on-null";
+
+    #[test]
+    fn generated_plan_schema_keeps_version_specific_negotiation() {
+        let schema = root_schema_value();
+        let updates = def_schema(&schema, "SessionUpdate");
+        let content = def_schema(&schema, "PlanUpdateContent");
+        for (union, target) in [
+            (updates, "PlanUpdate"),
+            (updates, "PlanRemoved"),
+            (content, "PlanItems"),
+            (content, "PlanMarkdown"),
+        ] {
+            assert!(schema_contains_ref(union, &format!("#/$defs/{target}")));
+        }
+        let v1 = !cfg!(feature = "unstable_protocol_v2");
+        assert_eq!(schema_contains_ref(updates, "#/$defs/Plan"), v1);
+        let capabilities = def_schema(&schema, "ClientCapabilities");
+        assert_eq!(capabilities["properties"].get("plan").is_some(), v1);
+        assert_eq!(
+            def_schema(&schema, "PlanMarkdown")["required"],
+            serde_json::json!(["planId", "content"])
+        );
+    }
+
+    #[test]
+    fn generated_subagent_schema_keeps_version_specific_negotiation() {
+        let schema = root_schema_value();
+        let updates = def_schema(&schema, "SessionUpdate");
+        for target in ["SubagentUpdate", "SessionMessage", "SessionMessageChunk"] {
+            assert!(schema_contains_ref(updates, &format!("#/$defs/{target}")));
+        }
+        assert!(schema_contains_ref(
+            def_schema(&schema, "ToolCallContent"),
+            "#/$defs/SessionReference"
+        ));
+        assert!(schema_contains_ref(
+            def_schema(&schema, "SubagentUpdate"),
+            "#/$defs/StateUpdate"
+        ));
+        assert_eq!(
+            def_schema(&schema, "SubagentUpdate")["required"],
+            serde_json::json!(["sessionId"])
+        );
+        for name in [
+            "SubagentUpdate",
+            "SubagentSessionCapabilities",
+            "SessionMessage",
+            "SessionMessageChunk",
+            "SessionReference",
+        ] {
+            let description = def_schema(&schema, name)["description"]
+                .as_str()
+                .unwrap_or_else(|| panic!("`{name}` has no description"));
+            assert!(!description.contains("UNSTABLE"), "{name}");
+        }
+        // v1 Clients opt in. v2 Clients handle subagents without a capability.
+        let v1 = !cfg!(feature = "unstable_protocol_v2");
+        let capabilities = def_schema(&schema, "ClientCapabilities");
+        assert_eq!(capabilities["properties"].get("subagents").is_some(), v1);
+    }
+
+    #[test]
+    fn generated_notice_schema_is_available_without_unstable_features() {
+        let schema = root_schema_value();
+        let notice = def_schema(&schema, "Notice");
+        assert_eq!(notice["required"], serde_json::json!(["severity", "title"]));
+        assert!(!notice["description"].as_str().unwrap().contains("UNSTABLE"));
+        let title = property_schema(&schema, "Notice", "title");
+        assert_eq!(title["type"], "string");
+        assert_eq!(title["minLength"], 1);
+        assert_no_extension(title, DEFAULT_ON_ERROR_EXTENSION);
+        for (field, types) in [
+            ("description", serde_json::json!(["string", "null"])),
+            ("_meta", serde_json::json!(["object", "null"])),
+        ] {
+            let property = property_schema(&schema, "Notice", field);
+            assert_eq!(property["type"], types);
+            assert_bool_extension(property, DEFAULT_ON_ERROR_EXTENSION);
+        }
+
+        let severities = def_schema(&schema, "NoticeSeverity")["anyOf"]
+            .as_array()
+            .unwrap();
+        for severity in ["info", "warning", "error"] {
+            assert!(
+                severities
+                    .iter()
+                    .any(|variant| variant["const"] == severity)
+            );
+        }
+        let other = severities
+            .iter()
+            .find(|variant| variant["title"] == "other")
+            .unwrap();
+        assert_eq!(other["type"], "string");
+        for constraint in ["const", "enum", "pattern", "not"] {
+            assert!(other.get(constraint).is_none());
+        }
+        assert!(severities.iter().all(|variant| variant["type"] == "string"));
+
+        let updates = def_schema(&schema, "SessionUpdate");
+        let variants = updates
+            .get("oneOf")
+            .or_else(|| updates.get("anyOf"))
+            .and_then(Value::as_array)
+            .unwrap();
+        let variant = variants
+            .iter()
+            .find(|variant| {
+                variant.pointer("/properties/sessionUpdate/const") == Some(&Value::from("notice"))
+            })
+            .expect("notice must be a standard session update");
+        assert!(schema_contains_ref(variant, "#/$defs/Notice"));
+        assert!(
+            !variant["description"]
+                .as_str()
+                .unwrap()
+                .contains("UNSTABLE")
+        );
+
+        #[cfg(not(feature = "unstable_protocol_v2"))]
+        {
+            let capability = property_schema(&schema, "ClientSessionCapabilities", "notices");
+            assert!(schema_contains_ref(
+                capability,
+                "#/$defs/NoticeCapabilities"
+            ));
+            assert!(
+                capability["anyOf"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|variant| variant["type"] == "null")
+            );
+            assert!(
+                !def_schema(&schema, "ClientSessionCapabilities")["required"]
+                    .as_array()
+                    .is_some_and(|fields| fields.contains(&Value::from("notices")))
+            );
+        }
+        #[cfg(feature = "unstable_protocol_v2")]
+        {
+            assert!(schema["$defs"].get("NoticeCapabilities").is_none());
+            let fallback = variants
+                .iter()
+                .find(|variant| variant["title"] == "other")
+                .unwrap();
+            assert!(
+                fallback["not"]["anyOf"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|variant| {
+                        variant.pointer("/properties/sessionUpdate/const")
+                            == Some(&Value::from("notice"))
+                    })
+            );
+        }
+    }
+
+    #[test]
+    fn generated_system_prompt_schema_is_available_without_unstable_features() {
+        let schema = root_schema_value();
+        for definition in [
+            "SystemPrompt",
+            "SystemPromptMode",
+            "SessionSystemPromptCapabilities",
+            "SessionSystemPromptModeCapabilities",
+            "SessionSystemPromptOverrideCapabilities",
+        ] {
+            assert!(
+                !def_schema(&schema, definition)["description"]
+                    .as_str()
+                    .unwrap()
+                    .contains("UNSTABLE"),
+                "{definition} must be stable"
+            );
+        }
+
+        let prompt = def_schema(&schema, "SystemPrompt");
+        assert_eq!(prompt["required"], serde_json::json!(["mode", "content"]));
+        for field in ["mode", "content"] {
+            assert_no_extension(
+                property_schema(&schema, "SystemPrompt", field),
+                DEFAULT_ON_ERROR_EXTENSION,
+            );
+        }
+
+        let modes = def_schema(&schema, "SystemPromptMode")["anyOf"]
+            .as_array()
+            .unwrap();
+        for mode in ["append", "override"] {
+            assert!(modes.iter().any(|variant| variant["const"] == mode));
+        }
+        assert!(modes.iter().any(|variant| variant["title"] == "other"));
+
+        // Receivers act on the prompt, so the request field stays strict.
+        #[cfg(not(feature = "unstable_protocol_v2"))]
+        let requests = [
+            "NewSessionRequest",
+            "LoadSessionRequest",
+            "ResumeSessionRequest",
+        ];
+        #[cfg(feature = "unstable_protocol_v2")]
+        let requests = ["NewSessionRequest", "ResumeSessionRequest"];
+        for request in requests {
+            let property = property_schema(&schema, request, "systemPrompt");
+            assert!(schema_contains_ref(property, "#/$defs/SystemPrompt"));
+            assert!(
+                !def_schema(&schema, request)["required"]
+                    .as_array()
+                    .is_some_and(|fields| fields.contains(&Value::from("systemPrompt")))
+            );
+            assert_no_extension(property, DEFAULT_ON_ERROR_EXTENSION);
+            assert!(
+                !property["description"]
+                    .as_str()
+                    .unwrap()
+                    .contains("UNSTABLE")
+            );
+        }
+
+        let capability = property_schema(&schema, "SessionCapabilities", "systemPrompt");
+        assert!(schema_contains_ref(
+            capability,
+            "#/$defs/SessionSystemPromptCapabilities"
+        ));
+        assert_bool_extension(capability, DEFAULT_ON_ERROR_EXTENSION);
+        let override_ = property_schema(&schema, "SessionSystemPromptModeCapabilities", "override");
+        assert!(schema_contains_ref(
+            override_,
+            "#/$defs/SessionSystemPromptOverrideCapabilities"
+        ));
+    }
+
+    type RequiredFieldsCase = (&'static str, Value, Vec<(&'static str, &'static str)>);
+
+    // v1 requires `status` on every `compaction_update`. In v2 it is a patch field.
+    #[cfg(not(feature = "unstable_protocol_v2"))]
+    fn compaction_update_case() -> RequiredFieldsCase {
+        (
+            "CompactionUpdate",
+            serde_json::json!(["compactionId", "status"]),
+            vec![
+                ("compactionId", "CompactionId"),
+                ("status", "CompactionStatus"),
+            ],
+        )
+    }
+
+    #[cfg(feature = "unstable_protocol_v2")]
+    fn compaction_update_case() -> RequiredFieldsCase {
+        (
+            "CompactionUpdate",
+            serde_json::json!(["compactionId"]),
+            vec![("compactionId", "CompactionId")],
+        )
+    }
+
+    #[cfg(feature = "unstable_protocol_v2")]
+    #[test]
+    fn generated_compaction_status_is_a_patch_field() {
+        let schema = root_schema_value();
+        let status = property_schema(&schema, "CompactionUpdate", "status");
+        assert_eq!(
+            status["anyOf"],
+            serde_json::json!([{"$ref": "#/$defs/CompactionStatus"}, {"type": "null"}])
+        );
+        assert_bool_extension(status, DEFAULT_ON_ERROR_EXTENSION);
+    }
+
+    #[test]
+    fn generated_compaction_schema_is_available_without_unstable_features() {
+        let schema = root_schema_value();
+        assert_eq!(def_schema(&schema, "CompactionId")["type"], "string");
+        for (definition, required, referenced_fields) in [
+            compaction_update_case(),
+            (
+                "CompactionSummaryChunk",
+                serde_json::json!(["compactionId", "content"]),
+                vec![
+                    ("compactionId", "CompactionId"),
+                    ("content", "ContentBlock"),
+                ],
+            ),
+        ] {
+            let def = def_schema(&schema, definition);
+            assert_eq!(def["required"], required);
+            assert!(!def["description"].as_str().unwrap().contains("UNSTABLE"));
+            for (field, target) in referenced_fields {
+                let property = property_schema(&schema, definition, field);
+                // Required fields reference the non-null type directly, not a
+                // nullable alternative, and have no deserialization default.
+                assert_eq!(
+                    property["allOf"],
+                    serde_json::json!([{"$ref": format!("#/$defs/{target}")}])
+                );
+                assert!(property.get("anyOf").is_none());
+                assert!(property.get("type").is_none());
+                assert_no_extension(property, DEFAULT_ON_ERROR_EXTENSION);
+            }
+        }
+        for (definition, field, types) in [
+            (
+                "CompactionUpdate",
+                "summary",
+                serde_json::json!(["array", "null"]),
+            ),
+            (
+                "CompactionUpdate",
+                "error",
+                serde_json::json!(["string", "null"]),
+            ),
+            (
+                "CompactionUpdate",
+                "_meta",
+                serde_json::json!(["object", "null"]),
+            ),
+            (
+                "CompactionSummaryChunk",
+                "_meta",
+                serde_json::json!(["object", "null"]),
+            ),
+        ] {
+            let property = property_schema(&schema, definition, field);
+            assert_eq!(property["type"], types);
+            assert!(
+                !def_schema(&schema, definition)["required"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|required| required == field),
+                "{definition}.{field} must remain optional"
+            );
+            assert_bool_extension(property, DEFAULT_ON_ERROR_EXTENSION);
+        }
+        let summary = property_schema(&schema, "CompactionUpdate", "summary");
+        assert!(schema_contains_ref(summary, "#/$defs/ContentBlock"));
+        assert_bool_extension(summary, SKIP_INVALID_ITEMS_EXTENSION);
+
+        let updates = def_schema(&schema, "SessionUpdate");
+        let variants = updates
+            .get("oneOf")
+            .or_else(|| updates.get("anyOf"))
+            .and_then(Value::as_array)
+            .unwrap();
+        for (discriminator, definition) in [
+            ("compaction_update", "CompactionUpdate"),
+            ("compaction_summary_chunk", "CompactionSummaryChunk"),
+        ] {
+            let variant = variants
+                .iter()
+                .find(|variant| {
+                    variant.pointer("/properties/sessionUpdate/const")
+                        == Some(&Value::from(discriminator))
+                })
+                .unwrap_or_else(|| panic!("missing {discriminator} variant"));
+            assert!(schema_contains_ref(
+                variant,
+                &format!("#/$defs/{definition}")
+            ));
+            assert_eq!(variant["required"], serde_json::json!(["sessionUpdate"]));
+            assert!(
+                !variant["description"]
+                    .as_str()
+                    .unwrap()
+                    .contains("UNSTABLE")
+            );
+        }
+    }
+
+    #[test]
+    fn generated_compaction_status_is_an_open_non_null_string() {
+        let schema = root_schema_value();
+        let variants = def_schema(&schema, "CompactionStatus")["anyOf"]
+            .as_array()
+            .unwrap();
+        for status in ["in_progress", "completed", "failed", "cancelled"] {
+            assert!(
+                variants
+                    .iter()
+                    .any(|variant| { variant["type"] == "string" && variant["const"] == status }),
+                "missing known compaction status {status}"
+            );
+        }
+        let other = variants
+            .iter()
+            .find(|variant| variant["title"] == "other")
+            .unwrap();
+        assert_eq!(other["type"], "string");
+        for constraint in ["const", "enum", "pattern", "not"] {
+            assert!(
+                other.get(constraint).is_none(),
+                "status must accept future and extension strings"
+            );
+        }
+        assert!(variants.iter().all(|variant| variant["type"] == "string"));
+    }
+
+    #[cfg(feature = "unstable_protocol_v2")]
+    #[test]
+    fn generated_v2_replay_complete_is_a_standard_session_update() {
+        let schema = root_schema_value();
+        let marker = def_schema(&schema, "ReplayComplete");
+        assert!(marker.get("required").is_none());
+        assert!(!marker["description"].as_str().unwrap().contains("UNSTABLE"));
+        let meta = property_schema(&schema, "ReplayComplete", "_meta");
+        assert_eq!(meta["type"], serde_json::json!(["object", "null"]));
+        assert_bool_extension(meta, DEFAULT_ON_ERROR_EXTENSION);
+
+        let updates = def_schema(&schema, "SessionUpdate");
+        let variants = updates
+            .get("oneOf")
+            .or_else(|| updates.get("anyOf"))
+            .and_then(Value::as_array)
+            .unwrap();
+        let variant = variants
+            .iter()
+            .find(|variant| {
+                variant.pointer("/properties/sessionUpdate/const")
+                    == Some(&Value::from("replay_complete"))
+            })
+            .expect("replay_complete must be a standard session update");
+        assert!(schema_contains_ref(variant, "#/$defs/ReplayComplete"));
+        assert_eq!(variant["required"], serde_json::json!(["sessionUpdate"]));
+        assert!(
+            !variant["description"]
+                .as_str()
+                .unwrap()
+                .contains("UNSTABLE")
+        );
+
+        let fallback = variants
+            .iter()
+            .find(|variant| variant["title"] == "other")
+            .unwrap();
+        assert!(
+            fallback["not"]["anyOf"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|variant| {
+                    variant.pointer("/properties/sessionUpdate/const")
+                        == Some(&Value::from("replay_complete"))
+                })
+        );
+    }
+
+    #[cfg(feature = "unstable")]
+    #[test]
+    fn generated_unstable_prompt_suggestions_update_is_lenient_per_suggestion_only() {
+        let schema = root_schema_value();
+
+        let update = def_schema(&schema, "PromptSuggestionsUpdate");
+        assert_eq!(update["required"], serde_json::json!(["suggestions"]));
+        assert!(update["description"].as_str().unwrap().contains("UNSTABLE"));
+        let suggestions = property_schema(&schema, "PromptSuggestionsUpdate", "suggestions");
+        assert!(schema_contains_ref(suggestions, "#/$defs/PromptSuggestion"));
+        assert_bool_extension(suggestions, SKIP_INVALID_ITEMS_EXTENSION);
+        // v1 and v2 share one shape. The list is required, and only its
+        // entries are lenient.
+        assert_no_extension(suggestions, DEFAULT_ON_ERROR_EXTENSION);
+
+        // A malformed block fails its whole suggestion. The prompt list itself
+        // must not skip or default, or a Client would offer a partial prompt.
+        let suggestion = def_schema(&schema, "PromptSuggestion");
+        assert_eq!(suggestion["required"], serde_json::json!(["prompt"]));
+        let prompt = property_schema(&schema, "PromptSuggestion", "prompt");
+        assert!(schema_contains_ref(prompt, "#/$defs/ContentBlock"));
+        assert_eq!(prompt["minItems"], 1);
+        assert_no_extension(prompt, SKIP_INVALID_ITEMS_EXTENSION);
+        assert_no_extension(prompt, DEFAULT_ON_ERROR_EXTENSION);
+
+        let updates = def_schema(&schema, "SessionUpdate");
+        let variants = updates
+            .get("oneOf")
+            .or_else(|| updates.get("anyOf"))
+            .and_then(Value::as_array)
+            .unwrap();
+        let variant = variants
+            .iter()
+            .find(|variant| {
+                variant.pointer("/properties/sessionUpdate/const")
+                    == Some(&Value::from("prompt_suggestions_update"))
+            })
+            .expect("missing prompt_suggestions_update variant");
+        assert!(schema_contains_ref(
+            variant,
+            "#/$defs/PromptSuggestionsUpdate"
+        ));
+        assert_eq!(variant["required"], serde_json::json!(["sessionUpdate"]));
+        assert!(
+            variant["description"]
+                .as_str()
+                .unwrap()
+                .contains("UNSTABLE")
+        );
+
+        let capability = property_schema(&schema, "ClientSessionCapabilities", "promptSuggestions");
+        assert!(schema_contains_ref(
+            capability,
+            "#/$defs/PromptSuggestionsCapabilities"
+        ));
+        assert_bool_extension(capability, DEFAULT_ON_ERROR_EXTENSION);
+        assert!(
+            def_schema(&schema, "PromptSuggestionsCapabilities")
+                .get("required")
+                .is_none()
+        );
+        for field in ["image", "audio", "embeddedContext"] {
+            assert_bool_extension(
+                property_schema(&schema, "PromptSuggestionsCapabilities", field),
+                DEFAULT_ON_ERROR_EXTENSION,
+            );
+        }
+
+        #[cfg(feature = "unstable_protocol_v2")]
+        {
+            let session = property_schema(&schema, "ClientCapabilities", "session");
+            assert!(schema_contains_ref(
+                session,
+                "#/$defs/ClientSessionCapabilities"
+            ));
+            assert_bool_extension(session, DEFAULT_ON_ERROR_EXTENSION);
+
+            let fallback = variants
+                .iter()
+                .find(|variant| variant["title"] == "other")
+                .unwrap();
+            assert!(
+                fallback["not"]["anyOf"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|variant| {
+                        variant.pointer("/properties/sessionUpdate/const")
+                            == Some(&Value::from("prompt_suggestions_update"))
+                    })
+            );
+        }
+    }
+
+    #[cfg(feature = "unstable")]
+    #[test]
+    fn generated_unstable_cursor_update_is_lenient_for_capabilities_and_strict_for_the_anchor() {
+        let schema = root_schema_value();
+
+        let update = def_schema(&schema, "CursorUpdate");
+        assert_eq!(update["required"], serde_json::json!(["cursorId"]));
+        assert!(update["description"].as_str().unwrap().contains("UNSTABLE"));
+
+        // A malformed capability is dropped, so the Client never passes a cursor
+        // to a method the Agent did not advertise.
+        let capabilities = property_schema(&schema, "CursorUpdate", "capabilities");
+        assert!(schema_contains_ref(
+            capabilities,
+            "#/$defs/CursorCapabilities"
+        ));
+        assert_bool_extension(capabilities, DEFAULT_ON_ERROR_EXTENSION);
+        assert_bool_extension(
+            property_schema(&schema, "CursorCapabilities", "fork"),
+            DEFAULT_ON_ERROR_EXTENSION,
+        );
+
+        // A malformed anchor fails the update. A default would place the cursor
+        // somewhere else.
+        let anchor = property_schema(&schema, "CursorUpdate", "anchor");
+        assert!(schema_contains_ref(anchor, "#/$defs/CursorAnchor"));
+        assert_no_extension(anchor, DEFAULT_ON_ERROR_EXTENSION);
+
+        // A malformed cursor ID fails `session/fork`. It never forks the whole session.
+        let cursor_id = property_schema(&schema, "ForkSessionRequest", "cursorId");
+        assert!(schema_contains_ref(cursor_id, "#/$defs/CursorId"));
+        assert_no_extension(cursor_id, DEFAULT_ON_ERROR_EXTENSION);
+        assert!(
+            !def_schema(&schema, "ForkSessionRequest")["required"]
+                .as_array()
+                .unwrap()
+                .contains(&Value::from("cursorId"))
+        );
+
+        let updates = def_schema(&schema, "SessionUpdate");
+        let variants = updates
+            .get("oneOf")
+            .or_else(|| updates.get("anyOf"))
+            .and_then(Value::as_array)
+            .unwrap();
+        let variant = variants
+            .iter()
+            .find(|variant| {
+                variant.pointer("/properties/sessionUpdate/const")
+                    == Some(&Value::from("cursor_update"))
+            })
+            .expect("missing cursor_update variant");
+        assert!(schema_contains_ref(variant, "#/$defs/CursorUpdate"));
+        assert!(
+            variant["description"]
+                .as_str()
+                .unwrap()
+                .contains("UNSTABLE")
+        );
+
+        // Only v1 needs a Client capability. The v2 union is open.
+        #[cfg(not(feature = "unstable_protocol_v2"))]
+        {
+            let capability = property_schema(&schema, "ClientSessionCapabilities", "cursors");
+            assert!(schema_contains_ref(
+                capability,
+                "#/$defs/SessionCursorsCapabilities"
+            ));
+            assert_bool_extension(capability, DEFAULT_ON_ERROR_EXTENSION);
+        }
+
+        #[cfg(feature = "unstable_protocol_v2")]
+        {
+            let fallback = variants
+                .iter()
+                .find(|variant| variant["title"] == "other")
+                .unwrap();
+            assert!(
+                fallback["not"]["anyOf"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|variant| {
+                        variant.pointer("/properties/sessionUpdate/const")
+                            == Some(&Value::from("cursor_update"))
+                    })
+            );
+        }
+    }
+
+    #[cfg(not(feature = "unstable_protocol_v2"))]
+    #[test]
+    fn generated_v1_compaction_capability_is_optional_nullable_and_stable() {
+        let schema = root_schema_value();
+        assert_eq!(
+            def_schema(&schema, "CompactionCapabilities")["type"],
+            "object"
+        );
+        for (definition, field, target) in [
+            ("ClientCapabilities", "session", "ClientSessionCapabilities"),
+            (
+                "ClientSessionCapabilities",
+                "compaction",
+                "CompactionCapabilities",
+            ),
+        ] {
+            let property = property_schema(&schema, definition, field);
+            assert!(schema_contains_ref(property, &format!("#/$defs/{target}")));
+            assert!(
+                property["anyOf"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|variant| variant["type"] == "null")
+            );
+            assert!(
+                !def_schema(&schema, definition)["required"]
+                    .as_array()
+                    .is_some_and(|fields| fields.iter().any(|required| required == field))
+            );
+            assert!(
+                !property["description"]
+                    .as_str()
+                    .unwrap()
+                    .contains("UNSTABLE")
+            );
+        }
+    }
+
+    #[cfg(not(feature = "unstable_protocol_v2"))]
+    #[test]
+    fn generated_v1_config_value_id_fallback_excludes_boolean() {
+        let schema = root_schema_value();
+        for name in [
+            "SetSessionConfigOptionRequest",
+            #[cfg(feature = "unstable")]
+            "InitialSessionConfigOption",
+        ] {
+            let fallback = def_schema(&schema, name)["anyOf"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|variant| variant["title"] == "value_id")
+                .unwrap();
+            assert_eq!(
+                fallback["not"],
+                serde_json::json!({
+                    "properties": {"type": {"const": "boolean"}},
+                    "required": ["type"]
+                }),
+                "{name}: exclude the boolean tag, not an omitted type"
+            );
+        }
+    }
+
+    #[cfg(feature = "unstable_protocol_v2")]
+    #[test]
+    fn generated_v2_fallback_schema_rejects_compaction_discriminators() {
+        let schema = root_schema_value();
+        let fallback = def_schema(&schema, "SessionUpdate")["anyOf"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|variant| variant["title"] == "other")
+            .unwrap();
+        let exclusions = fallback["not"]["anyOf"].as_array().unwrap();
+        for discriminator in ["compaction_update", "compaction_summary_chunk"] {
+            assert!(
+                exclusions.contains(&serde_json::json!({
+                    "type": "object",
+                    "properties": {"sessionUpdate": {"type": "string", "const": discriminator}},
+                    "required": ["sessionUpdate"]
+                })),
+                "the fallback must reject {discriminator} regardless of payload fields"
+            );
+        }
+    }
 
     #[test]
     fn generated_prompt_response_matches_protocol_version() {
@@ -350,6 +1024,39 @@ mod schema_annotation_tests {
         let request = def_schema(&schema, "PromptRequest");
         assert!(request.pointer("/properties/messageId").is_none());
         assert!(request.pointer("/properties/promptId").is_none());
+    }
+
+    #[test]
+    fn generated_prompt_request_idempotency_key_matches_protocol_version() {
+        let schema = root_schema_value();
+        let request = def_schema(&schema, "PromptRequest");
+
+        #[cfg(feature = "unstable_protocol_v2")]
+        {
+            assert_eq!(
+                request["required"],
+                serde_json::json!(["sessionId", "prompt"])
+            );
+            let idempotency_key = property_schema(&schema, "PromptRequest", "idempotencyKey");
+            assert!(schema_contains_ref(
+                idempotency_key,
+                "#/$defs/IdempotencyKey"
+            ));
+            // The Agent acts on the key, so a malformed value must fail the
+            // request instead of falling back to no key.
+            assert_no_extension(idempotency_key, DEFAULT_ON_ERROR_EXTENSION);
+
+            let key = def_schema(&schema, "IdempotencyKey");
+            assert_eq!(key["type"], "string");
+            assert_eq!(key["minLength"], 1);
+            assert_eq!(key["maxLength"], 255);
+        }
+
+        #[cfg(not(feature = "unstable_protocol_v2"))]
+        {
+            assert!(request.pointer("/properties/idempotencyKey").is_none());
+            assert!(schema.pointer("/$defs/IdempotencyKey").is_none());
+        }
     }
 
     #[test]
@@ -418,8 +1125,7 @@ mod schema_annotation_tests {
         assert_bool_extension(auth_methods, SKIP_INVALID_ITEMS_EXTENSION);
     }
 
-    /// v1 has the idle snapshot only for unstable subagents; it matches v2's shape.
-    #[cfg(any(feature = "unstable_protocol_v2", feature = "unstable"))]
+    /// v1 has the idle snapshot for subagents. It matches v2's shape.
     #[test]
     fn generated_idle_state_update_ties_error_to_error_stop_reason() {
         let schema = root_schema_value();
@@ -502,31 +1208,93 @@ mod schema_annotation_tests {
 
     #[cfg(feature = "unstable_protocol_v2")]
     #[test]
-    fn generated_v2_schema_includes_json_rpc_batch_messages() {
+    fn generated_v2_error_response_id_is_required_and_nullable() {
         let schema = root_schema_value();
+        for definition in ["AgentResponse", "ClientResponse"] {
+            let error = def_schema(&schema, definition)
+                .get("anyOf")
+                .and_then(Value::as_array)
+                .and_then(|variants| {
+                    variants
+                        .iter()
+                        .find(|variant| variant.pointer("/properties/error").is_some())
+                })
+                .unwrap_or_else(|| panic!("missing error variant in {definition}"));
+            assert!(
+                error
+                    .pointer("/properties/id/anyOf")
+                    .and_then(Value::as_array)
+                    .is_some_and(|variants| variants.iter().any(|v| v["type"] == "null")),
+                "{definition} error id must accept null"
+            );
+            assert!(
+                error
+                    .get("required")
+                    .and_then(Value::as_array)
+                    .is_some_and(|required| required.iter().any(|field| field == "id")),
+                "{definition} error id must be required"
+            );
+        }
+    }
+
+    #[cfg(feature = "unstable")]
+    #[test]
+    fn generated_unstable_schema_has_separate_proxy_side() {
+        let schema = root_schema_value();
+        let proxy = root_variant_schema(&schema, "Proxy");
+        for (union, members) in [
+            (
+                "ProxyRequest",
+                &["InitializeProxyRequest", "ProxySuccessorRequest"][..],
+            ),
+            (
+                "ProxyResponse",
+                &["InitializeProxyResponse", "ProxySuccessorResponse"][..],
+            ),
+            ("ProxyNotification", &["ProxySuccessorNotification"][..]),
+        ] {
+            assert!(
+                schema_contains_ref(proxy, &format!("#/$defs/{union}")),
+                "missing {union} in Proxy"
+            );
+            for member in members {
+                assert!(
+                    schema_contains_ref(def_schema(&schema, union), &format!("#/$defs/{member}")),
+                    "missing {member} in {union}"
+                );
+                assert_eq!(
+                    def_schema(&schema, member)["x-side"].as_str(),
+                    Some("proxy"),
+                    "{member} must be on the proxy side"
+                );
+            }
+        }
+        for union in ["ClientRequest", "AgentRequest"] {
+            assert!(
+                !schema_contains_ref(def_schema(&schema, union), "#/$defs/ProxySuccessorRequest"),
+                "{union} must not include proxy messages"
+            );
+        }
+    }
+
+    #[cfg(feature = "unstable_protocol_v2")]
+    #[test]
+    fn generated_v2_schema_excludes_json_rpc_batch_messages() {
+        let schema = root_schema_value();
+        let titles: Vec<&str> = schema
+            .get("anyOf")
+            .and_then(Value::as_array)
+            .unwrap()
+            .iter()
+            .filter_map(|variant| variant.get("title").and_then(Value::as_str))
+            .collect();
         for title in [
             "AgentBatchCall",
             "AgentBatchResponse",
             "ClientBatchCall",
             "ClientBatchResponse",
         ] {
-            let batch_schema = root_variant_schema(&schema, title);
-            assert_eq!(
-                batch_schema.get("type").and_then(Value::as_str),
-                Some("array")
-            );
-            assert_eq!(
-                batch_schema.get("minItems").and_then(Value::as_u64),
-                Some(1)
-            );
-        }
-
-        for title in ["AgentBatchCall", "ClientBatchCall"] {
-            let batch_schema = root_variant_schema(&schema, title);
-            assert!(
-                schema_contains_ref(batch_schema, "#/$defs/ProtocolLevelNotification"),
-                "missing ProtocolLevelNotification in {title}"
-            );
+            assert!(!titles.contains(&title), "unexpected {title}");
         }
 
         {
@@ -544,22 +1312,9 @@ mod schema_annotation_tests {
                 Some("string")
             );
 
-            let protocol_notification = def_schema(&schema, "ProtocolLevelNotification");
-            assert_eq!(
-                protocol_notification
-                    .pointer("/properties/method/type")
-                    .and_then(Value::as_str),
-                Some("string")
-            );
             assert!(
-                protocol_notification
-                    .pointer("/required")
-                    .and_then(Value::as_array)
-                    .is_some_and(|required| required.iter().any(|field| field == "method"))
-            );
-            assert!(
-                schema_contains_ref(protocol_notification, "#/$defs/CancelRequestNotification"),
-                "missing CancelRequestNotification in ProtocolLevelNotification"
+                schema_contains_ref(protocol_level, "#/$defs/CancelRequestNotification"),
+                "missing CancelRequestNotification in ProtocolLevel"
             );
         }
     }
@@ -649,34 +1404,33 @@ mod schema_annotation_tests {
         }
     }
 
-    #[cfg(feature = "unstable_protocol_v2")]
     #[test]
-    fn published_v2_schema_links_to_versioned_v2_protocol_docs() {
+    fn published_schema_links_to_its_own_versioned_protocol_docs() {
         let schema = schema_value_for_publication(&root_schema_value());
         let schema_json = serde_json::to_string(&schema).unwrap();
 
-        let protocol_doc_base = if cfg!(feature = "unstable") {
-            format!("{PROTOCOL_DOC_BASE}/v2/draft")
+        let expected = if cfg!(feature = "unstable") {
+            format!("{PROTOCOL_DOC_BASE}/{PROTOCOL_VERSION_DIR}/draft/")
         } else {
-            format!("{PROTOCOL_DOC_BASE}/v2")
+            format!("{PROTOCOL_DOC_BASE}/{PROTOCOL_VERSION_DIR}/")
         };
+        let links: Vec<&str> = schema_json
+            .match_indices(PROTOCOL_DOC_BASE)
+            .map(|(i, _)| &schema_json[i..])
+            .collect();
 
-        assert!(schema_json.contains(&format!("{protocol_doc_base}/prompt-lifecycle")));
-        assert!(schema_json.contains(&format!("{protocol_doc_base}/tool-calls")));
-        assert!(schema_json.contains(&format!("{protocol_doc_base}/initialization")));
-        assert!(schema_json.contains(&format!("{protocol_doc_base}/elicitation")));
-
-        for path in VERSIONED_PROTOCOL_DOC_PATHS {
+        assert!(!links.is_empty(), "schema should link to the protocol docs");
+        for link in links {
             assert!(
-                !schema_json.contains(&format!("{PROTOCOL_DOC_BASE}/{path}")),
-                "found unversioned v2 schema docs link for {path}"
+                link.starts_with(&expected),
+                "doc link should start with {expected}: {}",
+                &link[..link.len().min(80)]
+            );
+            assert!(
+                !link.starts_with(&format!("{expected}draft/")),
+                "doc link should not be double-drafted"
             );
         }
-
-        assert!(
-            !schema_json.contains(&format!("{PROTOCOL_DOC_BASE}/v2/v2/")),
-            "v2 docs links should not be double-versioned"
-        );
     }
 
     #[test]
@@ -712,6 +1466,35 @@ mod schema_annotation_tests {
                             line_index + 1
                         );
                     }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn source_default_on_null_fields_are_schema_annotated() {
+        let root = schema_crate_dir();
+        for module_dir in ["src/v1", "src/v2"] {
+            for entry in fs::read_dir(root.join(module_dir)).unwrap() {
+                let path = entry.unwrap().path();
+                if path.extension().and_then(|ext| ext.to_str()) != Some("rs") {
+                    continue;
+                }
+
+                let source = fs::read_to_string(&path).unwrap();
+                let lines: Vec<_> = source.lines().collect();
+                for (line_index, line) in lines.iter().enumerate() {
+                    if !line.contains(r#"#[serde_as(deserialize_as = "DefaultOnNull"#) {
+                        continue;
+                    }
+
+                    let annotation = lines.get(line_index + 1).copied().unwrap_or_default();
+                    assert!(
+                        annotation.contains(r#""x-deserialize-default-on-null" = true"#),
+                        "{}:{} missing {DEFAULT_ON_NULL_EXTENSION}",
+                        path.display(),
+                        line_index + 1
+                    );
                 }
             }
         }
@@ -778,7 +1561,7 @@ mod schema_annotation_tests {
             .unwrap_or_else(|| panic!("missing schema definition {def_name}"))
     }
 
-    #[cfg(feature = "unstable_protocol_v2")]
+    #[cfg(any(feature = "unstable", feature = "unstable_protocol_v2"))]
     fn root_variant_schema<'a>(schema: &'a Value, title: &str) -> &'a Value {
         schema
             .get("anyOf")
@@ -829,7 +1612,6 @@ mod schema_annotation_tests {
         );
     }
 
-    #[cfg(any(feature = "unstable_protocol_v2", feature = "unstable"))]
     fn schema_contains_ref(schema: &Value, ref_path: &str) -> bool {
         match schema {
             Value::Object(object) => object.iter().any(|(key, value)| {
@@ -842,6 +1624,431 @@ mod schema_annotation_tests {
             _ => false,
         }
     }
+
+    /// Checks the `x-state` and `x-scope` hints.
+    ///
+    /// `x-state` lists how a message changes what a Client holds. It maps an
+    /// owner to a list of rules. The `session` rules write to the session of
+    /// the message. The `agent` rules write to what the Client holds about the
+    /// Agent as a whole. An empty map means no change. Each rule has an
+    /// `action` (`upsert`, `append`, `replace`, or `remove`) and names what it
+    /// writes:
+    ///
+    /// - `target` is the part of the session, or of the Agent's state.
+    /// - `id` is the field holding the ID of the target. A target there is only
+    ///   one of has no `id`.
+    /// - `field` is the field of the target to write. Without it the rule writes
+    ///   the whole target.
+    /// - `value` is the field of the message to write. Without it the rule
+    ///   writes the whole update, params, or result.
+    ///
+    /// A field is a dotted path into the schema that has the hint.
+    ///
+    /// No `session` rule names the session, because it is always in
+    /// `sessionId`. A rule on a `session/update` variant writes to the session
+    /// of its notification. A rule on a request writes to the session in its
+    /// `sessionId`. A rule on a response writes to the session in the
+    /// `sessionId` of the result, or of the request's params when the result
+    /// has none.
+    ///
+    /// `x-scope` is on the params of every Agent-to-Client method. It maps each
+    /// kind of thing the message can belong to, such as `session` or
+    /// `elicitation`, to the fields that can hold its ID. The first field the
+    /// message has is used. An empty map means the Agent as a whole.
+    ///
+    /// The ID types cannot replace `x-scope`. `elicitationId` belongs to an
+    /// existing elicitation on `elicitation/complete`, and creates one on
+    /// `elicitation/create`, where no Client holds it yet.
+    #[cfg(feature = "unstable_protocol_v2")]
+    mod state_and_scope {
+        use super::{def_schema, root_schema_value};
+        use serde_json::{Map, Value};
+        use std::collections::{BTreeMap, BTreeSet};
+
+        const STATE: &str = "x-state";
+        const SCOPE: &str = "x-scope";
+        /// Whose state a rule can write.
+        const OWNERS: [&str; 2] = ["session", "agent"];
+        const RULE_KEYS: [&str; 5] = ["action", "target", "id", "field", "value"];
+        /// The unions of what an Agent sends, apart from `session/update`
+        /// variants. Only these can change what a Client holds.
+        const AGENT_MESSAGES: [&str; 3] = ["AgentRequest", "AgentNotification", "AgentResponse"];
+        /// Each kind of thing a message can belong to, with its ID type.
+        const SCOPE_KINDS: [(&str, &str); 5] = [
+            ("session", "SessionId"),
+            ("toolCall", "ToolCallId"),
+            ("request", "RequestId"),
+            ("elicitation", "ElicitationId"),
+            ("mcpServer", "McpServerAcpId"),
+        ];
+
+        #[test]
+        fn every_session_update_has_state_rules() {
+            let schema = root_schema_value();
+            let targets = session_targets(&schema);
+            let mut checked = 0;
+            for variant in update_variants(&schema) {
+                let Some(name) = variant
+                    .pointer("/properties/sessionUpdate/const")
+                    .and_then(Value::as_str)
+                else {
+                    // The custom or future variant has no known effect.
+                    assert!(variant.get(STATE).is_none());
+                    continue;
+                };
+                let state = state(name, variant).unwrap_or_else(|| panic!("{name} has no {STATE}"));
+                assert!(
+                    state.keys().all(|owner| owner == "session"),
+                    "{name}: a session update only changes its session"
+                );
+                assert_state_rules(&schema, "session", &targets, name, variant);
+                checked += 1;
+            }
+            assert!(checked > 0, "expected at least one session update variant");
+        }
+
+        #[test]
+        fn request_and_response_session_rules_match_the_session_updates() {
+            let schema = root_schema_value();
+            let targets = session_targets(&schema);
+            let has_rules = |name: &str, def: &Value| {
+                assert_state_rules(&schema, "session", &targets, name, def)
+            };
+            let session = |name: &str, holder: &Value| {
+                assert_eq!(id_type(&schema, name, holder, "sessionId"), "SessionId");
+            };
+            for (name, def) in method_defs(&schema, &["AgentRequest", "AgentNotification"]) {
+                if has_rules(name, def) {
+                    session(name, def);
+                }
+            }
+            let requests = method_defs(&schema, &["ClientRequest"]);
+            for (name, def) in method_defs(&schema, &["AgentResponse"]) {
+                if !has_rules(name, def) {
+                    continue;
+                }
+                // The session is in the result, or else in the params of the request.
+                let (_, request) = requests
+                    .iter()
+                    .find(|(_, request)| request["x-method"] == def["x-method"])
+                    .unwrap_or_else(|| panic!("{name} has no request"));
+                if field_schemas(&schema, def, "sessionId").is_empty() {
+                    session(name, request);
+                } else {
+                    session(name, def);
+                }
+            }
+        }
+
+        #[test]
+        fn agent_state_rules_match_the_notifications() {
+            let schema = root_schema_value();
+            let notifications = method_defs(&schema, &["AgentNotification"]);
+            let writers: Vec<&Value> = notifications.iter().map(|(_, def)| *def).collect();
+            let targets = targets(&schema, "agent", &writers);
+            for (name, def) in method_defs(&schema, &AGENT_MESSAGES) {
+                assert_state_rules(&schema, "agent", &targets, name, def);
+            }
+        }
+
+        #[test]
+        fn state_is_only_on_session_updates_and_agent_messages() {
+            let schema = root_schema_value();
+            let mut checked = update_variants(&schema)
+                .iter()
+                .filter(|variant| variant.get(STATE).is_some())
+                .count();
+            for (name, def) in method_defs(&schema, &AGENT_MESSAGES) {
+                if let Some(state) = state(name, def) {
+                    // Only a session update has to say that it changes nothing.
+                    assert!(!state.is_empty(), "{name}: {STATE} has no rules");
+                    checked += 1;
+                }
+            }
+            assert_eq!(
+                checked,
+                count_key(&schema, STATE),
+                "{STATE} on a schema these tests do not check"
+            );
+        }
+
+        #[test]
+        fn every_agent_to_client_method_has_a_scope() {
+            let schema = root_schema_value();
+            let params = method_defs(&schema, &["AgentRequest", "AgentNotification"]);
+            assert!(!params.is_empty(), "expected Agent-to-Client methods");
+            for (name, def) in &params {
+                let scope = def[SCOPE]
+                    .as_object()
+                    .unwrap_or_else(|| panic!("{name} has no {SCOPE}"));
+                for (kind, fields) in scope {
+                    let (_, expected) = SCOPE_KINDS
+                        .iter()
+                        .find(|(known, _)| known == kind)
+                        .unwrap_or_else(|| panic!("{name}: unknown kind {kind}"));
+                    let fields = fields.as_array().unwrap();
+                    assert!(!fields.is_empty(), "{name}: {kind} names no field");
+                    for field in fields {
+                        let field = field.as_str().unwrap();
+                        assert_eq!(id_type(&schema, name, def, field), *expected, "{name}");
+                    }
+                }
+            }
+            assert_eq!(
+                params.len(),
+                count_key(&schema, SCOPE),
+                "{SCOPE} on a schema that is not an Agent-to-Client method"
+            );
+        }
+
+        /// What a target looks like, from the message that writes it whole.
+        struct Target<'a> {
+            action: &'a str,
+            id_type: Option<&'a str>,
+            shape: &'a Value,
+        }
+
+        /// The session targets, from the `session/update` variants.
+        fn session_targets(schema: &Value) -> BTreeMap<&str, Target<'_>> {
+            let variants: Vec<&Value> = update_variants(schema).iter().collect();
+            targets(schema, "session", &variants)
+        }
+
+        /// The targets that the `owner` rules on `writers` write whole.
+        fn targets<'a>(
+            schema: &'a Value,
+            owner: &str,
+            writers: &[&'a Value],
+        ) -> BTreeMap<&'a str, Target<'a>> {
+            let mut targets = BTreeMap::new();
+            for &writer in writers {
+                let rules = writer
+                    .get(STATE)
+                    .and_then(|state| state.get(owner))
+                    .and_then(Value::as_array);
+                for rule in rules.into_iter().flatten() {
+                    let get = |key: &str| rule.get(key).and_then(Value::as_str);
+                    let (Some(name), Some(action)) = (get("target"), get("action")) else {
+                        panic!("a rule needs an action and a target: {rule}");
+                    };
+                    if action == "remove" || get("field").is_some() {
+                        continue;
+                    }
+                    let target = Target {
+                        action,
+                        id_type: get("id").map(|id| id_type(schema, name, writer, id)),
+                        shape: get("value")
+                            .map_or(writer, |value| one_field(schema, name, writer, value)),
+                    };
+                    let known = targets.insert(name, target);
+                    assert!(known.is_none(), "two messages write {name} whole");
+                }
+            }
+            targets
+        }
+
+        /// The `x-state` rules of `message` by owner, or `None` when it has no
+        /// hint.
+        fn state<'a>(name: &str, message: &'a Value) -> Option<&'a Map<String, Value>> {
+            let state = message
+                .get(STATE)?
+                .as_object()
+                .unwrap_or_else(|| panic!("{name}: {STATE} must map an owner to its rules"));
+            for (owner, rules) in state {
+                assert!(
+                    OWNERS.contains(&owner.as_str()),
+                    "{name}: unknown {STATE} owner {owner}"
+                );
+                assert!(
+                    rules.as_array().is_some_and(|rules| !rules.is_empty()),
+                    "{name}: {owner} must have a list of rules"
+                );
+            }
+            Some(state)
+        }
+
+        /// Checks the `owner` rules on `message`, the schema their fields are
+        /// read from. Returns whether it has any.
+        fn assert_state_rules(
+            schema: &Value,
+            owner: &str,
+            targets: &BTreeMap<&str, Target<'_>>,
+            name: &str,
+            message: &Value,
+        ) -> bool {
+            let Some(rules) = state(name, message).and_then(|state| state.get(owner)) else {
+                return false;
+            };
+            for rule in rules.as_array().unwrap() {
+                let rule = rule.as_object().unwrap();
+                let get = |key: &str| rule.get(key).map(|value| value.as_str().unwrap());
+                let (Some(action), Some(written)) = (get("action"), get("target")) else {
+                    panic!("{name}: a rule needs an action and a target");
+                };
+                let (field, value) = (get("field"), get("value"));
+                assert!(
+                    rule.keys().all(|key| RULE_KEYS.contains(&key.as_str())),
+                    "{name}: unknown key in a {STATE} rule"
+                );
+                let complete = match action {
+                    "upsert" | "replace" => true,
+                    "append" => field.is_some() && value.is_some(),
+                    "remove" => field.is_none() && value.is_none(),
+                    _ => panic!("{name}: unknown {STATE} action {action}"),
+                };
+                assert!(complete, "{name}: {action} has the wrong keys");
+
+                let target = targets
+                    .get(written)
+                    .unwrap_or_else(|| panic!("{name}: no message writes {owner} {written} whole"));
+                let id = get("id").map(|field| id_type(schema, name, message, field));
+                assert_eq!(id, target.id_type, "{name}: {written} id");
+
+                let value = value.map(|value| one_field(schema, name, message, value));
+                match field.map(|field| one_field(schema, name, target.shape, field)) {
+                    Some(field) if action == "append" => assert!(
+                        appends_to(field, value.unwrap()),
+                        "{name}: the value cannot be appended to the field"
+                    ),
+                    None if action != "remove" => assert_eq!(
+                        action, target.action,
+                        "{name}: {written} is written whole with another action elsewhere"
+                    ),
+                    _ => {}
+                }
+            }
+            true
+        }
+
+        /// Whether a `chunk` can be added to `target`: as one item of a list of
+        /// its type, or as a string in the same encoding.
+        fn appends_to(target: &Value, chunk: &Value) -> bool {
+            match target.get("items") {
+                Some(items) => {
+                    let (items, chunk) = (type_refs(items), type_refs(chunk));
+                    !chunk.is_empty() && items == chunk
+                }
+                None => {
+                    target["type"] == "string"
+                        && chunk["type"] == "string"
+                        && target.get("contentEncoding") == chunk.get("contentEncoding")
+                }
+            }
+        }
+
+        /// The one ID type, such as `ToolCallId`, of the dotted `field` of
+        /// `message`.
+        fn id_type<'a>(schema: &'a Value, name: &str, message: &'a Value, field: &str) -> &'a str {
+            let fields = field_schemas(schema, message, field);
+            assert!(!fields.is_empty(), "{name}: no field {field}");
+            let types: BTreeSet<&str> = fields.into_iter().flat_map(type_refs).collect();
+            match types.into_iter().collect::<Vec<_>>()[..] {
+                [id_type] if id_type.ends_with("Id") => id_type,
+                ref types => panic!("{name}: {field} must have one ID type, not {types:?}"),
+            }
+        }
+
+        /// The definitions `node` refers to directly, apart from `null`.
+        fn type_refs(node: &Value) -> BTreeSet<&str> {
+            let members = ["allOf", "anyOf", "oneOf"]
+                .into_iter()
+                .filter_map(|key| node.get(key).and_then(Value::as_array))
+                .flatten();
+            std::iter::once(node)
+                .chain(members)
+                .filter_map(|node| node.get("$ref").and_then(Value::as_str))
+                .map(|target| target.trim_start_matches("#/$defs/"))
+                .collect()
+        }
+
+        /// The schema of the dotted `field` of `message`, which must have it on
+        /// exactly one branch.
+        fn one_field<'a>(
+            schema: &'a Value,
+            name: &str,
+            message: &'a Value,
+            field: &str,
+        ) -> &'a Value {
+            match field_schemas(schema, message, field)[..] {
+                [field] => field,
+                ref fields => panic!("{name}: {} fields named {field}", fields.len()),
+            }
+        }
+
+        /// The schemas of the dotted `field` on `message`. A field can exist on
+        /// several branches of a union, such as `plan.planId` on `plan_update`.
+        fn field_schemas<'a>(schema: &'a Value, message: &'a Value, field: &str) -> Vec<&'a Value> {
+            field.split('.').fold(vec![message], |nodes, name| {
+                nodes
+                    .into_iter()
+                    .flat_map(|node| property_schemas(schema, node, name))
+                    .collect()
+            })
+        }
+
+        fn property_schemas<'a>(schema: &'a Value, node: &'a Value, name: &str) -> Vec<&'a Value> {
+            let mut found: Vec<&Value> = node
+                .get("properties")
+                .and_then(|properties| properties.get(name))
+                .into_iter()
+                .collect();
+            let target = node
+                .get("$ref")
+                .and_then(Value::as_str)
+                .map(|target| schema.pointer(target.trim_start_matches('#')).unwrap());
+            let members = ["allOf", "anyOf", "oneOf"]
+                .into_iter()
+                .filter_map(|key| node.get(key).and_then(Value::as_array))
+                .flatten();
+            for branch in target.into_iter().chain(members) {
+                found.extend(property_schemas(schema, branch, name));
+            }
+            found
+        }
+
+        fn update_variants(schema: &Value) -> &Vec<Value> {
+            def_schema(schema, "SessionUpdate")["anyOf"]
+                .as_array()
+                .unwrap()
+        }
+
+        /// The definitions with an `x-method` that the `unions` reference, by
+        /// name.
+        fn method_defs<'a>(schema: &'a Value, unions: &[&str]) -> Vec<(&'a str, &'a Value)> {
+            fn collect<'a>(node: &'a Value, refs: &mut BTreeSet<&'a str>) {
+                match node {
+                    Value::Object(object) => {
+                        if let Some(target) = object.get("$ref").and_then(Value::as_str) {
+                            refs.insert(target.trim_start_matches("#/$defs/"));
+                        }
+                        object.values().for_each(|value| collect(value, refs));
+                    }
+                    Value::Array(array) => array.iter().for_each(|value| collect(value, refs)),
+                    _ => {}
+                }
+            }
+            let mut refs = BTreeSet::new();
+            for union in unions {
+                collect(def_schema(schema, union), &mut refs);
+            }
+            refs.into_iter()
+                .map(|name| (name, def_schema(schema, name)))
+                .filter(|(_, def)| def.get("x-method").is_some())
+                .collect()
+        }
+
+        /// How many times `key` appears anywhere in `node`.
+        fn count_key(node: &Value, key: &str) -> usize {
+            match node {
+                Value::Object(object) => object
+                    .iter()
+                    .map(|(name, value)| usize::from(name == key) + count_key(value, key))
+                    .sum(),
+                Value::Array(array) => array.iter().map(|value| count_key(value, key)).sum(),
+                _ => 0,
+            }
+        }
+    }
 }
 
 mod markdown_generator {
@@ -849,7 +2056,53 @@ mod markdown_generator {
     use std::collections::{BTreeMap, BTreeSet, HashMap};
     use std::fmt::Write;
     use std::fs;
+    use std::path::{Path, PathBuf};
     use std::process::Command;
+
+    type Methods = BTreeMap<String, Vec<(String, Value)>>;
+
+    #[derive(Default)]
+    struct Sections {
+        agent: Methods,
+        client: Methods,
+        protocol: Methods,
+        proxy: Methods,
+        referenced: Vec<(String, Value)>,
+    }
+
+    impl Sections {
+        fn from_definitions(definitions: &BTreeMap<String, Value>) -> Self {
+            let mut sections = Self::default();
+            for (name, def) in definitions {
+                if def.get("x-docs-ignore").and_then(Value::as_bool) == Some(true) {
+                    continue;
+                }
+                let entry = (name.clone(), def.clone());
+                let Some(side) = def.get("x-side").and_then(Value::as_str) else {
+                    sections.referenced.push(entry);
+                    continue;
+                };
+                let method = def["x-method"].as_str().unwrap();
+                let methods = match side {
+                    "agent" => &mut sections.agent,
+                    "client" => &mut sections.client,
+                    "protocol" => &mut sections.protocol,
+                    "proxy" => &mut sections.proxy,
+                    "both" => {
+                        sections
+                            .agent
+                            .entry(method.to_owned())
+                            .or_default()
+                            .push(entry.clone());
+                        &mut sections.client
+                    }
+                    _ => unimplemented!("Unexpected side {side}"),
+                };
+                methods.entry(method.to_owned()).or_default().push(entry);
+            }
+            sections
+        }
+    }
 
     pub struct MarkdownGenerator {
         definitions: BTreeMap<String, Value>,
@@ -866,14 +2119,7 @@ mod markdown_generator {
             }
         }
 
-        #[expect(clippy::too_many_lines)]
-        pub fn generate(&mut self, schema: &Value) -> String {
-            // Extract definitions
-            if let Some(defs) = schema.get("$defs").and_then(|v| v.as_object()) {
-                self.definitions = defs.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
-            }
-
-            // Start with title and frontmatter
+        fn write_header(&mut self) {
             writeln!(&mut self.output, "---").unwrap();
             writeln!(&mut self.output, "title: \"Schema\"").unwrap();
             writeln!(
@@ -884,14 +2130,15 @@ mod markdown_generator {
             writeln!(&mut self.output, "---").unwrap();
             writeln!(&mut self.output).unwrap();
             let schema_file = self.schema_file;
+            let download_file = schema_file.rsplit('/').next().unwrap_or(schema_file);
             if schema_file.starts_with("v2/") {
+                // `releases/latest` resolves to the v1 schema release, so link the v2 releases.
                 writeln!(
                     &mut self.output,
-                    "<Note>This schema file is generated in this repository at [`schema/{schema_file}`](https://github.com/agentclientprotocol/agent-client-protocol/blob/main/schema/{schema_file}). GitHub releases for this schema are not published yet.</Note>"
+                    "<Note>This schema file is generated in this repository at [`schema/{schema_file}`](https://github.com/agentclientprotocol/agent-client-protocol/blob/main/schema/{schema_file}). Each [`schema-v2` release](https://github.com/agentclientprotocol/agent-client-protocol/releases?q=schema-v2) has it as the `{download_file}` download.</Note>"
                 )
                 .unwrap();
             } else {
-                let download_file = schema_file.rsplit('/').next().unwrap_or(schema_file);
                 writeln!(
                     &mut self.output,
                     "<Note>The schema file can be downloaded directly from the [latest GitHub release](https://github.com/agentclientprotocol/agent-client-protocol/releases/latest/download/{download_file}).</Note>"
@@ -899,61 +2146,24 @@ mod markdown_generator {
                 .unwrap();
             }
             writeln!(&mut self.output).unwrap();
+        }
 
-            let mut agent_types: BTreeMap<String, Vec<(String, Value)>> = BTreeMap::new();
-            let mut client_types: BTreeMap<String, Vec<(String, Value)>> = BTreeMap::new();
-            let mut protocol_types: BTreeMap<String, Vec<(String, Value)>> = BTreeMap::new();
-            let mut referenced_types: Vec<(String, Value)> = Vec::new();
-
-            for (name, def) in &self.definitions {
-                if def
-                    .get("x-docs-ignore")
-                    .and_then(serde_json::Value::as_bool)
-                    .unwrap_or(false)
-                {
-                    continue;
-                }
-
-                if let Some(side) = def.get("x-side").and_then(|v| v.as_str()) {
-                    let method = def.get("x-method").unwrap().as_str().unwrap();
-
-                    let types = match side {
-                        "agent" => &mut agent_types,
-                        "client" => &mut client_types,
-                        "protocol" => &mut protocol_types,
-                        "both" => {
-                            let entry = (name.clone(), def.clone());
-                            agent_types
-                                .entry(method.to_string())
-                                .or_default()
-                                .push(entry.clone());
-                            client_types
-                                .entry(method.to_string())
-                                .or_default()
-                                .push(entry);
-                            continue;
-                        }
-                        _ => unimplemented!("Unexpected side {side}"),
-                    };
-
-                    types
-                        .entry(method.to_string())
-                        .or_default()
-                        .push((name.clone(), def.clone()));
-                } else {
-                    referenced_types.push((name.clone(), def.clone()));
-                }
+        pub fn generate(&mut self, schema: &Value) -> String {
+            if let Some(defs) = schema.get("$defs").and_then(Value::as_object) {
+                self.definitions = defs.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
             }
+            self.write_header();
 
+            let sections = Sections::from_definitions(&self.definitions);
             let side_docs = extract_side_docs();
             let mut duplicate_methods = BTreeSet::new();
-            for method in agent_types.keys() {
-                if client_types.contains_key(method) || protocol_types.contains_key(method) {
+            for method in sections.agent.keys() {
+                if sections.client.contains_key(method) || sections.protocol.contains_key(method) {
                     duplicate_methods.insert(method.clone());
                 }
             }
-            for method in client_types.keys() {
-                if protocol_types.contains_key(method) {
+            for method in sections.client.keys() {
+                if sections.protocol.contains_key(method) {
                     duplicate_methods.insert(method.clone());
                 }
             }
@@ -962,15 +2172,15 @@ mod markdown_generator {
             writeln!(&mut self.output).unwrap();
             writeln!(
                 &mut self.output,
-                "Defines the interface that all ACP-compliant agents must implement.
+                "Defines the requests and notifications that Clients send to Agents. Some are optional.
 
 Agents are programs that use generative AI to autonomously modify code. They handle
-requests from clients and execute tasks using language models and tools."
+requests from Clients and execute tasks using language models and tools."
             )
             .unwrap();
             writeln!(&mut self.output).unwrap();
 
-            for (method, types) in agent_types {
+            for (method, types) in sections.agent {
                 let anchor_prefix = duplicate_methods.contains(&method).then_some("agent");
                 self.generate_method(
                     anchor_prefix,
@@ -984,7 +2194,7 @@ requests from clients and execute tasks using language models and tools."
             writeln!(&mut self.output).unwrap();
             writeln!(
                 &mut self.output,
-                "Defines the interface that ACP-compliant clients must implement.
+                "Defines the requests and notifications that Agents send to Clients. Some are optional.
 
 Clients are typically code editors (IDEs, text editors) that provide the interface
 between users and AI agents. They manage the environment, handle user interactions,
@@ -992,7 +2202,7 @@ and control access to resources."
             )
             .unwrap();
 
-            for (method, types) in client_types {
+            for (method, types) in sections.client {
                 let anchor_prefix = duplicate_methods.contains(&method).then_some("client");
                 self.generate_method(
                     anchor_prefix,
@@ -1001,12 +2211,45 @@ and control access to resources."
                     types,
                 );
             }
-            {
-                writeln!(&mut self.output, "## Protocol Level").unwrap();
+
+            if !sections.proxy.is_empty() {
+                writeln!(&mut self.output, "## Proxy").unwrap();
                 writeln!(&mut self.output).unwrap();
                 writeln!(
-            &mut self.output,
-            "Defines the interface that ACP-compliant agents and clients must both implement.
+                    &mut self.output,
+                    "Defines the messages that a conductor and the proxies it manages send each other.
+
+Ordinary clients and agents never send or receive these messages. A conductor sends
+`proxy/initialize` to each proxy and forwards messages between proxies with
+`proxy/successor`."
+                )
+                .unwrap();
+                writeln!(&mut self.output).unwrap();
+
+                for (method, types) in sections.proxy {
+                    self.generate_method(None, &method, side_docs.proxy_method_doc(&method), types);
+                }
+            }
+            self.document_protocol_methods(sections.protocol, &side_docs, &duplicate_methods);
+
+            for (name, def) in sections.referenced {
+                self.document_type(2, &name, &def);
+            }
+            self.output.clone()
+        }
+
+        fn document_protocol_methods(
+            &mut self,
+            methods: Methods,
+            side_docs: &SideDocs,
+            duplicate_methods: &BTreeSet<String>,
+        ) {
+            writeln!(&mut self.output, "## Protocol level").unwrap();
+            writeln!(&mut self.output).unwrap();
+            #[cfg(not(feature = "unstable_protocol_v2"))]
+            writeln!(
+                &mut self.output,
+                "Defines the notifications that both agents and clients can send.
 
 Notifications whose methods start with '$/' are messages which are protocol
 implementation dependent and might not be implementable in all clients or
@@ -1014,26 +2257,29 @@ agents. For example if the implementation uses a single threaded synchronous
 programming language then there is little it can do to react to a
 `$/cancel_request` notification. If an agent or client receives notifications
 starting with '$/' it is free to ignore the notification."
-        )
-                .unwrap();
+            )
+            .unwrap();
+            #[cfg(feature = "unstable_protocol_v2")]
+            writeln!(
+                &mut self.output,
+                "Defines the notifications that both Agents and Clients can send.
 
-                for (method, types) in protocol_types {
-                    let anchor_prefix = duplicate_methods.contains(&method).then_some("protocol");
-                    self.generate_method(
-                        anchor_prefix,
-                        &method,
-                        side_docs.protocol_method_doc(&method),
-                        types,
-                    );
-                }
+Their methods start with `$/`. Acting on one is optional, because it might not be
+implementable in every Client or Agent. For example, a single-threaded synchronous
+implementation can do little to react to a `$/cancel_request` notification. An Agent
+or Client **MAY** ignore a `$/` notification it cannot act on."
+            )
+            .unwrap();
+
+            for (method, types) in methods {
+                let anchor_prefix = duplicate_methods.contains(&method).then_some("protocol");
+                self.generate_method(
+                    anchor_prefix,
+                    &method,
+                    side_docs.protocol_method_doc(&method),
+                    types,
+                );
             }
-
-            referenced_types.sort_by_key(|(name, _)| name.clone());
-            for (name, def) in referenced_types {
-                self.document_type(2, &name, &def);
-            }
-
-            self.output.clone()
         }
 
         fn generate_method(
@@ -1190,15 +2436,43 @@ starting with '$/' it is free to ignore the notification."
             self.document_variant_with_refs(variant, &mut BTreeSet::new());
         }
 
-        #[expect(clippy::too_many_lines)]
         fn document_variant_with_refs(
             &mut self,
             variant: &Value,
             active_references: &mut BTreeSet<String>,
         ) {
-            let enum_values = variant.get("enum").and_then(|v| v.as_array());
-            let merged_variant = self.merge_variant_definition(variant);
+            let enum_values = variant.get("enum").and_then(Value::as_array);
+            self.write_variant_header(variant, enum_values.map(Vec::as_slice));
 
+            let description = Self::get_def_description(variant);
+            if let Some(desc) = &description {
+                writeln!(&mut self.output, "{desc}").unwrap();
+            }
+            if let Some(values) = enum_values {
+                if description.is_some() {
+                    writeln!(&mut self.output).unwrap();
+                }
+                writeln!(
+                    &mut self.output,
+                    "**Values:** {}",
+                    Self::format_enum_values(values)
+                )
+                .unwrap();
+            } else if description.is_none() {
+                writeln!(&mut self.output, "{{\"\"}}").unwrap();
+            }
+
+            self.document_variant_properties(variant);
+            // Traverse the original composition, not the merged properties: each
+            // conjunctive member can introduce its own independent alternatives.
+            // Keep their required fields out of the shared property list.
+            self.document_nested_variants(variant, active_references);
+
+            writeln!(&mut self.output, "</ResponseField>").unwrap();
+            writeln!(&mut self.output).unwrap();
+        }
+
+        fn write_variant_header(&mut self, variant: &Value, enum_values: Option<&[Value]>) {
             write!(&mut self.output, "<ResponseField name=\"").unwrap();
 
             // Get variant name
@@ -1262,27 +2536,9 @@ starting with '$/' it is free to ignore the notification."
             }
 
             writeln!(&mut self.output, "\">").unwrap();
+        }
 
-            // Get description
-            if let Some(desc) = Self::get_def_description(variant) {
-                writeln!(&mut self.output, "{desc}").unwrap();
-            }
-
-            if let Some(enum_values) = enum_values {
-                if Self::get_def_description(variant).is_some() {
-                    writeln!(&mut self.output).unwrap();
-                }
-                writeln!(
-                    &mut self.output,
-                    "**Values:** {}",
-                    Self::format_enum_values(enum_values)
-                )
-                .unwrap();
-            } else if Self::get_def_description(variant).is_none() {
-                writeln!(&mut self.output, "{{\"\"}}").unwrap();
-            }
-
-            // Collect all properties and required fields
+        fn document_variant_properties(&mut self, variant: &Value) {
             let mut merged_props = serde_json::Map::new();
             let mut merged_required = Vec::new();
 
@@ -1302,9 +2558,8 @@ starting with '$/' it is free to ignore the notification."
                 }
             };
 
-            // 1. Check for $ref (direct)
-            if let Some(merged_variant) = &merged_variant {
-                merge_from(merged_variant);
+            if let Some(merged_variant) = self.merge_variant_definition(variant) {
+                merge_from(&merged_variant);
             } else {
                 // 1. Check for $ref (direct)
                 if let Some(ref_val) = variant.get("$ref").and_then(|v| v.as_str()) {
@@ -1344,14 +2599,6 @@ starting with '$/' it is free to ignore the notification."
                 writeln!(&mut self.output).unwrap();
                 writeln!(&mut self.output, "</Expandable>").unwrap();
             }
-
-            // Traverse the original composition, not the merged properties: each
-            // conjunctive member can introduce its own independent alternatives.
-            // Keep their required fields out of the shared property list.
-            self.document_nested_variants(variant, active_references);
-
-            writeln!(&mut self.output, "</ResponseField>").unwrap();
-            writeln!(&mut self.output).unwrap();
         }
 
         fn document_nested_variants(
@@ -1982,6 +3229,7 @@ starting with '$/' it is free to ignore the notification."
         agent: HashMap<String, String>,
         client: HashMap<String, String>,
         protocol: HashMap<String, String>,
+        proxy: HashMap<String, String>,
     }
 
     impl SideDocs {
@@ -1998,6 +3246,11 @@ starting with '$/' it is free to ignore the notification."
                 "session/list" => self.agent.get("ListSessionsRequest").unwrap(),
                 "session/delete" => self.agent.get("DeleteSessionRequest").unwrap(),
                 "session/fork" => self.agent.get("ForkSessionRequest").unwrap(),
+                "session/archive" => self.agent.get("ArchiveSessionRequest").unwrap(),
+                "session/unarchive" => self.agent.get("UnarchiveSessionRequest").unwrap(),
+                "session/status" => self.agent.get("SessionStatusRequest").unwrap(),
+                "session/options" => self.agent.get("SessionOptionsRequest").unwrap(),
+                "session/set_title" => self.agent.get("SetSessionTitleRequest").unwrap(),
                 "session/resume" => self.agent.get("ResumeSessionRequest").unwrap(),
                 "session/set_mode" => self.agent.get("SetSessionModeRequest").unwrap(),
                 "session/set_config_option" => {
@@ -2010,18 +3263,11 @@ starting with '$/' it is free to ignore the notification."
                     .or_else(|| self.agent.get("CancelNotification"))
                     .unwrap(),
                 "session/close" => self.agent.get("CloseSessionRequest").unwrap(),
+                "tool_call/cancel" => self.agent.get("CancelToolCallRequest").unwrap(),
+                "terminal/cancel" => self.agent.get("CancelTerminalRequest").unwrap(),
                 "logout" => self.agent.get("LogoutRequest").unwrap(),
                 "auth/logout" => self.agent.get("LogoutAuthRequest").unwrap(),
-                "nes/start" => self.agent.get("StartNesRequest").unwrap(),
-                "nes/suggest" => self.agent.get("SuggestNesRequest").unwrap(),
-                "nes/close" => self.agent.get("CloseNesRequest").unwrap(),
-                "nes/accept" => self.agent.get("AcceptNesNotification").unwrap(),
-                "nes/reject" => self.agent.get("RejectNesNotification").unwrap(),
-                "document/didOpen" => self.agent.get("DidOpenDocumentNotification").unwrap(),
-                "document/didChange" => self.agent.get("DidChangeDocumentNotification").unwrap(),
-                "document/didClose" => self.agent.get("DidCloseDocumentNotification").unwrap(),
-                "document/didSave" => self.agent.get("DidSaveDocumentNotification").unwrap(),
-                "document/didFocus" => self.agent.get("DidFocusDocumentNotification").unwrap(),
+                "auth/status" => self.agent.get("AuthStatusRequest").unwrap(),
                 "mcp/message" => self.agent.get("MessageMcpNotification").unwrap(),
                 _ => panic!("Introduced a method? Add it here :)"),
             }
@@ -2048,7 +3294,16 @@ starting with '$/' it is free to ignore the notification."
                 "elicitation/complete" => {
                     self.client.get("CompleteElicitationNotification").unwrap()
                 }
+                "auth/status_update" => self.client.get("AuthStatusUpdateNotification").unwrap(),
                 "mcp/message" => self.client.get("MessageMcpRequest").unwrap(),
+                _ => panic!("Introduced a method? Add it here :)"),
+            }
+        }
+
+        fn proxy_method_doc(&self, method_name: &str) -> &String {
+            match method_name {
+                "proxy/initialize" => self.proxy.get("InitializeProxyRequest").unwrap(),
+                "proxy/successor" => self.proxy.get("ProxySuccessorRequest").unwrap(),
                 _ => panic!("Introduced a method? Add it here :)"),
             }
         }
@@ -2061,11 +3316,27 @@ starting with '$/' it is free to ignore the notification."
         }
     }
 
-    #[expect(clippy::too_many_lines)]
+    fn schema_rustdoc_path(messages: &[u8]) -> Option<PathBuf> {
+        messages.split(|&b| b == b'\n').find_map(|line| {
+            let message: Value = serde_json::from_slice(line).ok()?;
+            if message["reason"] != "compiler-artifact"
+                || message["target"]["name"] != "agent_client_protocol_schema"
+            {
+                return None;
+            }
+            message["filenames"]
+                .as_array()?
+                .iter()
+                .filter_map(Value::as_str)
+                .map(Path::new)
+                .find(|path| path.extension().is_some_and(|ext| ext == "json"))
+                .map(Path::to_path_buf)
+        })
+    }
+
     fn extract_side_docs() -> SideDocs {
-        let root = super::repo_root();
         let output = Command::new("cargo")
-            .current_dir(&root)
+            .current_dir(super::repo_root())
             .args([
                 "+nightly",
                 "rustdoc",
@@ -2073,14 +3344,14 @@ starting with '$/' it is free to ignore the notification."
                 "agent-client-protocol-schema",
                 "--lib",
                 "--all-features",
-                "--",
+                // Ask Cargo, not just rustdoc, for JSON so it reports the artifact path.
                 "-Z",
                 "unstable-options",
-                "--output-format",
-                "json",
+                "--output-format=json",
+                "--message-format=json-render-diagnostics",
             ])
             .output()
-            .unwrap();
+            .expect("failed to run cargo +nightly rustdoc");
 
         assert!(
             output.status.success(),
@@ -2088,88 +3359,41 @@ starting with '$/' it is free to ignore the notification."
             String::from_utf8_lossy(&output.stderr)
         );
 
-        // Parse the JSON output
-        let json_path = root.join("target/doc/agent_client_protocol_schema.json");
-        let json_content = fs::read_to_string(json_path).unwrap();
-        let doc: Value = serde_json::from_str(&json_content).unwrap();
+        let json_path = schema_rustdoc_path(&output.stdout).expect(
+            "cargo rustdoc did not report a JSON artifact for agent-client-protocol-schema",
+        );
+        let json_content = fs::read_to_string(&json_path).unwrap_or_else(|error| {
+            panic!(
+                "failed to read rustdoc JSON at {}: {error}",
+                json_path.display()
+            )
+        });
+        let doc: Value = serde_json::from_str(&json_content).unwrap_or_else(|error| {
+            panic!(
+                "rustdoc JSON at {} is not valid JSON: {error}",
+                json_path.display()
+            )
+        });
 
         let mut side_docs = SideDocs::default();
 
         if let Some(index) = doc["index"].as_object() {
-            for (_, item) in index {
-                if item["name"].as_str() == Some("ClientRequest")
-                    && is_current_protocol_item(item)
+            for item in index.values() {
+                let docs = match item["name"].as_str() {
+                    Some("ClientRequest" | "ClientNotification") => &mut side_docs.agent,
+                    Some("AgentRequest" | "AgentNotification") => &mut side_docs.client,
+                    Some("ProxyRequest" | "ProxyNotification") => &mut side_docs.proxy,
+                    Some("ProtocolLevelNotification") => &mut side_docs.protocol,
+                    _ => continue,
+                };
+                if is_current_protocol_item(item)
                     && let Some(variants) = item["inner"]["enum"]["variants"].as_array()
                 {
                     for variant_id in variants {
-                        if let Some(variant) = doc["index"][variant_id.to_string()].as_object()
+                        if let Some(variant) = index.get(&variant_id.to_string())
                             && let Some(name) = variant["name"].as_str()
                         {
-                            side_docs.agent.insert(
-                                name.to_string(),
-                                variant["docs"].as_str().unwrap_or_default().to_string(),
-                            );
-                        }
-                    }
-                }
-
-                if item["name"].as_str() == Some("ClientNotification")
-                    && is_current_protocol_item(item)
-                    && let Some(variants) = item["inner"]["enum"]["variants"].as_array()
-                {
-                    for variant_id in variants {
-                        if let Some(variant) = doc["index"][variant_id.to_string()].as_object()
-                            && let Some(name) = variant["name"].as_str()
-                        {
-                            side_docs.agent.insert(
-                                name.to_string(),
-                                variant["docs"].as_str().unwrap_or_default().to_string(),
-                            );
-                        }
-                    }
-                }
-
-                if item["name"].as_str() == Some("AgentRequest")
-                    && is_current_protocol_item(item)
-                    && let Some(variants) = item["inner"]["enum"]["variants"].as_array()
-                {
-                    for variant_id in variants {
-                        if let Some(variant) = doc["index"][variant_id.to_string()].as_object()
-                            && let Some(name) = variant["name"].as_str()
-                        {
-                            side_docs.client.insert(
-                                name.to_string(),
-                                variant["docs"].as_str().unwrap_or_default().to_string(),
-                            );
-                        }
-                    }
-                }
-
-                if item["name"].as_str() == Some("AgentNotification")
-                    && is_current_protocol_item(item)
-                    && let Some(variants) = item["inner"]["enum"]["variants"].as_array()
-                {
-                    for variant_id in variants {
-                        if let Some(variant) = doc["index"][variant_id.to_string()].as_object()
-                            && let Some(name) = variant["name"].as_str()
-                        {
-                            side_docs.client.insert(
-                                name.to_string(),
-                                variant["docs"].as_str().unwrap_or_default().to_string(),
-                            );
-                        }
-                    }
-                }
-
-                if item["name"].as_str() == Some("ProtocolLevelNotification")
-                    && is_current_protocol_item(item)
-                    && let Some(variants) = item["inner"]["enum"]["variants"].as_array()
-                {
-                    for variant_id in variants {
-                        if let Some(variant) = doc["index"][variant_id.to_string()].as_object()
-                            && let Some(name) = variant["name"].as_str()
-                        {
-                            side_docs.protocol.insert(
+                            docs.insert(
                                 name.to_string(),
                                 variant["docs"].as_str().unwrap_or_default().to_string(),
                             );
@@ -2198,8 +3422,31 @@ starting with '$/' it is free to ignore the notification."
 
     #[cfg(test)]
     mod tests {
-        use super::MarkdownGenerator;
+        use super::{MarkdownGenerator, schema_rustdoc_path};
         use serde_json::json;
+        use std::path::Path;
+
+        #[test]
+        fn reads_schema_rustdoc_path_from_cargo_artifacts() {
+            let messages = br#"{"reason":"compiler-artifact","target":{"name":"other"},"filenames":["/cache/doc/other.json"]}
+{"reason":"compiler-artifact","target":{"name":"agent_client_protocol_schema"},"filenames":["/cache/debug/deps/libagent_client_protocol_schema.rmeta"]}
+{"reason":"compiler-artifact","target":{"name":"agent_client_protocol_schema"},"filenames":["/shared cache/aarch64-apple-darwin/doc/agent_client_protocol_schema.json"],"fresh":true}
+{"reason":"build-finished","success":true}"#;
+            assert_eq!(
+                schema_rustdoc_path(messages).as_deref(),
+                Some(Path::new(
+                    "/shared cache/aarch64-apple-darwin/doc/agent_client_protocol_schema.json"
+                ))
+            );
+        }
+
+        #[test]
+        fn missing_rustdoc_artifact_has_no_fallback_path() {
+            assert_eq!(
+                schema_rustdoc_path(br#"{"reason":"build-finished","success":true}"#),
+                None
+            );
+        }
 
         #[test]
         fn unconstrained_json_schema_renders_any_value() {
@@ -2672,8 +3919,14 @@ starting with '$/' it is free to ignore the notification."
             let (url, other) = url
                 .split_once("<ResponseField name=\"other\" type=\"object\">")
                 .unwrap();
+            // v2 requires exactly one scope; v1 still accepts either.
+            let keyword = if cfg!(feature = "unstable_protocol_v2") {
+                "oneOf"
+            } else {
+                "anyOf"
+            };
             for mode in [form, url, other] {
-                assert_scope_alternatives(mode, "anyOf");
+                assert_scope_alternatives(mode, keyword);
                 assert_eq!(mode.matches("name=\"toolCallId\"").count(), 1);
             }
         }

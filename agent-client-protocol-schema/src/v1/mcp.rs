@@ -9,23 +9,23 @@ use serde_with::{DefaultOnError, serde_as, skip_serializing_none};
 
 use crate::{IntoOption, MaybeUndefined};
 
-use super::{McpServerAcpId, Meta};
+use super::{McpServerAcpId, Meta, SessionId, ToolCallId};
 
 /// **UNSTABLE**
 ///
 /// An inner MCP error, distinct from an outer ACP binding or runtime error.
 ///
-/// `code` and `message` are required and non-null. `data` is optional;
-/// explicit `null` is preserved separately from an omitted key.
+/// `code` and `message` are required and non-null. `data` is optional.
+/// Explicit `null` is preserved separately from an omitted key.
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct McpError {
-    /// Inner MCP error code; never an ACP error code.
+    /// Inner MCP error code. Never an ACP error code.
     pub code: i32,
     /// Inner MCP error message.
     pub message: String,
-    /// Optional error data; explicit null is retained.
+    /// Optional error data. Explicit null is retained.
     #[serde(default, skip_serializing_if = "MaybeUndefined::is_undefined")]
     pub data: MaybeUndefined<Value>,
     /// Additional fields on the inner MCP error object.
@@ -63,13 +63,13 @@ impl McpError {
 /// inner MCP outcome: an opaque result (including JSON null), or an MCP error.
 /// Outer ACP errors are reserved for binding and runtime failures.
 ///
-/// Both branches require their carrier key. An error must be a non-null object.
-/// Unknown outer fields are ignored; inner result and error fields are preserved.
-/// Carrier `_meta` is optional; null or invalid values are treated as absent.
-/// Senders must include exactly one outcome; receivers prefer `result` if both are present.
+/// Both branches require their carrier key. An error MUST be a non-null object.
+/// Unknown outer fields are ignored. Inner result and error fields are preserved.
+/// Carrier `_meta` is optional. Omitted and `null` are equivalent.
+/// Senders MUST include exactly one outcome.
 #[serde_as]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(untagged)]
 #[cfg_attr(feature = "schemars", schemars(extend("x-side" = "client", "x-method" = "mcp/message")))]
 #[non_exhaustive]
@@ -150,12 +150,24 @@ impl McpRequestId {
 /// This capability is not part of the spec yet, and may be removed or changed at any point.
 ///
 /// Request parameters for `mcp/message`.
+///
+/// `sessionId` and `toolCallId` name the session and tool call the request was
+/// sent for. Both are optional. The provider can use `sessionId` to choose
+/// which session the request runs for, and `toolCallId` to show the request
+/// with the tool call that the Agent reports. Neither field grants
+/// permission to run the request.
+///
+/// See RFD: [MCP-over-ACP](https://agentclientprotocol.com/rfds/mcp-over-acp#session-and-tool-call-attribution)
 #[serde_as]
 #[skip_serializing_none]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "schemars", schemars(extend("x-side" = "client", "x-method" = MCP_MESSAGE_METHOD_NAME)))]
+#[cfg_attr(feature = "schemars", schemars(extend(
+    "if" = {"required": ["toolCallId"], "properties": {"toolCallId": {"type": "string"}}},
+    "then" = {"required": ["sessionId"], "properties": {"sessionId": {"type": "string"}}}
+)))]
 #[non_exhaustive]
 pub struct MessageMcpRequest {
     /// The declared ACP MCP server receiving this request.
@@ -169,11 +181,32 @@ pub struct MessageMcpRequest {
     /// If omitted or set to `null`, the inner MCP message has no params.
     #[serde(default)]
     pub params: Option<serde_json::Map<String, serde_json::Value>>,
+    /// The session whose work caused this request. It is the `sessionId` the
+    /// Agent uses on `session/update` for that work. For a child session's work,
+    /// that is the child's ID.
+    ///
+    /// Optional. Omitted and `null` are equivalent and mean the Agent supplied
+    /// no session. The Agent SHOULD include it when it knows the session, and
+    /// MUST NOT send another session's ID when it does not. A provider that
+    /// needs the session to run the request MAY reject a request without it.
+    #[serde(default)]
+    pub session_id: Option<SessionId>,
+    /// The tool call in that session that this request is part of. It is the
+    /// `toolCallId` the Agent uses to report the call in `session/update`. The
+    /// Agent SHOULD report the tool call before it sends the request.
+    ///
+    /// Optional. Omitted and `null` are equivalent and mean the Agent supplied
+    /// no tool call. The Agent MUST NOT send it without `sessionId`. More than
+    /// one request can name the same tool call.
+    #[serde_as(deserialize_as = "DefaultOnError")]
+    #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
+    #[serde(default)]
+    pub tool_call_id: Option<ToolCallId>,
     /// The _meta property is reserved by ACP to allow clients and agents to attach additional
     /// metadata to their interactions. Implementations MUST NOT make assumptions about values at
     /// these keys.
     ///
-    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/extensibility)
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/extensibility)
     #[serde_as(deserialize_as = "DefaultOnError")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
@@ -182,7 +215,7 @@ pub struct MessageMcpRequest {
 }
 
 impl MessageMcpRequest {
-    /// Builds [`MessageMcpRequest`] with the required request fields set; optional fields start unset or empty.
+    /// Builds [`MessageMcpRequest`] with the required request fields set. Optional fields start unset or empty.
     #[must_use]
     pub fn new(
         server_id: impl Into<McpServerAcpId>,
@@ -194,6 +227,8 @@ impl MessageMcpRequest {
             request_id: request_id.into(),
             method: method.into(),
             params: None,
+            session_id: None,
+            tool_call_id: None,
             meta: None,
         }
     }
@@ -210,11 +245,31 @@ impl MessageMcpRequest {
         self
     }
 
+    /// The session whose work caused this request.
+    ///
+    /// Optional. Omitted and `null` are equivalent and mean the Agent supplied
+    /// no session.
+    #[must_use]
+    pub fn session_id(mut self, session_id: impl IntoOption<SessionId>) -> Self {
+        self.session_id = session_id.into_option();
+        self
+    }
+
+    /// The tool call in that session that this request is part of.
+    ///
+    /// Optional. Omitted and `null` are equivalent and mean the Agent supplied
+    /// no tool call. The Agent MUST NOT send it without `sessionId`.
+    #[must_use]
+    pub fn tool_call_id(mut self, tool_call_id: impl IntoOption<ToolCallId>) -> Self {
+        self.tool_call_id = tool_call_id.into_option();
+        self
+    }
+
     /// The _meta property is reserved by ACP to allow clients and agents to attach additional
     /// metadata to their interactions. Implementations MUST NOT make assumptions about values at
     /// these keys.
     ///
-    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/extensibility)
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/extensibility)
     #[must_use]
     pub fn meta(mut self, meta: impl IntoOption<Meta>) -> Self {
         self.meta = meta.into_option();
@@ -229,11 +284,11 @@ impl MessageMcpRequest {
 /// Notification parameters for `mcp/message`.
 ///
 /// Sent by the provider to the consumer for an active request (including
-/// subscription acknowledgements and updates); the outer envelope has no `id`.
+/// subscription acknowledgements and updates). The outer envelope has no `id`.
 #[serde_as]
 #[skip_serializing_none]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "schemars", schemars(extend("x-side" = "agent", "x-method" = MCP_MESSAGE_METHOD_NAME)))]
 #[non_exhaustive]
@@ -253,7 +308,7 @@ pub struct MessageMcpNotification {
     /// metadata to their interactions. Implementations MUST NOT make assumptions about values at
     /// these keys.
     ///
-    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/extensibility)
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/extensibility)
     #[serde_as(deserialize_as = "DefaultOnError")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
@@ -262,7 +317,7 @@ pub struct MessageMcpNotification {
 }
 
 impl MessageMcpNotification {
-    /// Builds [`MessageMcpNotification`] with the required notification fields set; optional fields start unset or empty.
+    /// Builds [`MessageMcpNotification`] with the required notification fields set. Optional fields start unset or empty.
     #[must_use]
     pub fn new(
         server_id: impl Into<McpServerAcpId>,
@@ -294,7 +349,7 @@ impl MessageMcpNotification {
     /// metadata to their interactions. Implementations MUST NOT make assumptions about values at
     /// these keys.
     ///
-    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/extensibility)
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/extensibility)
     #[must_use]
     pub fn meta(mut self, meta: impl IntoOption<Meta>) -> Self {
         self.meta = meta.into_option();
@@ -309,7 +364,7 @@ pub(crate) const MCP_MESSAGE_METHOD_NAME: &str = "mcp/message";
 mod tests {
     use serde_json::{Value, json};
 
-    use super::{McpError, MessageMcpResponse};
+    use super::{McpError, MessageMcpRequest, MessageMcpResponse, SessionId, ToolCallId};
     use crate::MaybeUndefined;
 
     #[test]
@@ -451,6 +506,60 @@ mod tests {
             serde_json::to_value(response).unwrap(),
             json!({"result": {"_meta": {"inner": true}}, "_meta": meta})
         );
+    }
+
+    #[test]
+    fn request_attribution_is_optional_and_null_means_omitted() {
+        let plain = MessageMcpRequest::new("s", "r", "tools/call");
+        let session = plain.clone().session_id(SessionId::new("child"));
+        for (attribution, expected) in [
+            (json!({}), plain.clone()),
+            (json!({"sessionId": null, "toolCallId": null}), plain),
+            (json!({"sessionId": "child"}), session.clone()),
+            (
+                json!({"sessionId": "child", "toolCallId": "call"}),
+                session.tool_call_id(ToolCallId::new("call")),
+            ),
+        ] {
+            let mut wire = json!({"serverId": "s", "requestId": "r", "method": "tools/call"});
+            wire.as_object_mut()
+                .unwrap()
+                .extend(attribution.as_object().unwrap().clone());
+            let parsed: MessageMcpRequest = serde_json::from_value(wire.clone()).unwrap();
+            assert_eq!(parsed, expected, "{wire}");
+            // Unset fields are left out, so a request without them is unchanged.
+            wire.as_object_mut().unwrap().retain(|_, v| !v.is_null());
+            assert_eq!(serde_json::to_value(&parsed).unwrap(), wire);
+        }
+    }
+
+    #[test]
+    fn request_rejects_a_malformed_session_id() {
+        for session_id in [json!(42), json!({}), json!(["child"])] {
+            let wire = json!({
+                "serverId": "s",
+                "requestId": "r",
+                "method": "tools/call",
+                "sessionId": session_id,
+                "toolCallId": "call",
+            });
+            assert!(
+                serde_json::from_value::<MessageMcpRequest>(wire.clone()).is_err(),
+                "accepted {wire}"
+            );
+        }
+    }
+
+    #[cfg(feature = "schemars")]
+    #[test]
+    fn request_schema_requires_a_session_for_a_tool_call() {
+        let schema = serde_json::to_value(schemars::schema_for!(MessageMcpRequest)).unwrap();
+        assert_eq!(
+            schema["required"],
+            json!(["serverId", "requestId", "method"])
+        );
+        assert_eq!(schema["if"]["required"], json!(["toolCallId"]));
+        assert_eq!(schema["then"]["required"], json!(["sessionId"]));
     }
 
     #[cfg(feature = "schemars")]

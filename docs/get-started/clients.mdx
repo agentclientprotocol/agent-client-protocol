@@ -1,177 +1,282 @@
 ---
 title: "Clients"
-description: "Clients, frameworks, connectors, and related tools around the Agent Client Protocol."
+description: "Find an editor, app, or chat service for working with an ACP Agent."
 ---
 
-The following projects implement ACP directly, connect ACP agents to other environments, or support adjacent coding-agent workflows.
+A Client sends your prompts to an [Agent](/get-started/agents) and shows its replies, tool calls, and permission requests.
 
-## Editors and IDEs
+## Find a Client
 
-- [Anycode](https://github.com/anycode-ade/anycode) — web-based IDE with Rust backend and React frontend
-- [Chrome ACP](https://github.com/Areo-Joe/chrome-acp) (Chrome extension / PWA)
-- [ACP Sidebar](https://github.com/aganhui/acp-sidepanel) (Chrome extension) — side-panel chat with your local Claude Code, with one-click quoting of selections and full pages
-- Emacs via [agent-shell.el](https://github.com/xenodium/agent-shell)
-- [Exo for VSCode](https://marketplace.visualstudio.com/items?itemName=AntonSubbotin.exo) — A typography-first VS Code client featuring parallel sessions isolated in Git worktrees, native Diff Editor approvals, and a distraction-free, highly polished UI.
-- [JetBrains](https://www.jetbrains.com/help/ai-assistant/acp.html)
-- [neovim](https://neovim.io)
-  - through the [CodeCompanion](https://github.com/olimorris/codecompanion.nvim) plugin
-  - through the [carlos-algms/agentic.nvim](https://github.com/carlos-algms/agentic.nvim) plugin
-  - through the [yetone/avante.nvim](https://github.com/yetone/avante.nvim) plugin
-  - through the [hermes.nvim](https://github.com/Ruddickmg/hermes.nvim) plugin
-- [Obsidian](https://obsidian.md)
-  - through the [Agent Client](https://github.com/RAIT-09/obsidian-agent-client) plugin
-  - through the [Agent Console](https://github.com/donivatamazondotcom/obsidian-agent-console) plugin — a tabbed multi-session workspace: run several ACP agents in parallel with restorable, searchable sessions and quick prompts
-  - through the [Copilot for Obsidian](https://github.com/logancyang/obsidian-copilot) plugin — runs OpenCode and Codex through ACP with vault context, projects, and shared skills
-  - through the [Obsidian Harness](https://github.com/vlln/obsidian-harness) plugin — Obsidian as a cockpit for ACP agents (Claude Code, Codex, Gemini CLI, Pi); every agent session is a first-class `.session` vault file with Codex-style Session and Turn navigators
-- [Open Knowledge](https://openknowledge.ai) — local-first Markdown knowledge base with built-in ACP agent threads and one-click agent install from the ACP Registry
-- [Pulsar](https://pulsar-edit.dev) — through the [pulsar-acp-agent](https://github.com/hovancik/pulsar-acp-agent) package
-- [Qt Creator](https://www.qt.io/development/tools/qt-creator-ide) — through the [ACP Client Plugin](https://doc.qt.io/qtcreator/creator-how-to-use-acp-client.html)
-- [Sublime Text](https://www.sublimetext.com) - through the [ACP plugin](https://github.com/debjan/sublime-acp)
-- [Unity ACP Client](https://github.com/3DLabInstruments/UnityACPClient)(Unity plugin)
-- [Unity Agent Client](https://github.com/nuskey8/UnityAgentClient) (Unity editor)
-- Visual Studio — through the [Poolside Assistant](https://marketplace.visualstudio.com/items?itemName=poolside-ai.vs-acp-assistant)
-- Visual Studio Code
-  - [ACP Client](https://github.com/formulahendry/vscode-acp) extension
-  - [ACP Patchbay](https://github.com/solutionsunity/acp-patchbay) extension
-  - [ACP Pro Extension](https://marketplace.visualstudio.com/items?itemName=duclvz.acp-pro)
-    - VS Code–compatible IDEs (Cursor, Windsurf, Trae,..): [ACP Pro Extension](https://open-vsx.org/extension/duclvz/acp-pro)
-  - [Multicoder](https://marketplace.visualstudio.com/items?itemName=multicoder.multicoder) extension
-  - [Poolside Assistant](https://marketplace.visualstudio.com/items?itemName=poolside-ai.acp-assistant)
-- [Zed](https://zed.dev/docs/ai/external-agents)
+You can use a standalone app or add a plugin to a tool you already use.
 
-## CLI and TUI
+### Editors and IDEs
 
-- [acpx (CLI)](https://github.com/openclaw/acpx)
-- [Hash (shell)](https://github.com/tfcace/hash)
-- [Hydra](https://github.com/smagnuso/hydra-acp)
-- [Martty](https://github.com/openma-ai/Martty) — extensible Rust/ratatui terminal client for DeepSeek Harness and other ACP-compatible agents
-- [Nori CLI](https://github.com/tilework-tech/nori-cli)
-- [pool](https://github.com/poolsideai/pool)
-- [Toad](https://www.batrachian.ai/)
-- [Intelligent Terminal](https://github.com/microsoft/intelligent-terminal) — Windows Terminal fork with native agent integration, driving ACP-compatible agent CLIs over stdio
+| Editor                                                           | Built-in support or extension                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| [Anycode](https://github.com/anycode-ade/anycode)                | Web IDE with built-in Agent sessions.                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| [Athas](https://athas.dev)                                       | Install Agents from the ACP Registry in the editor.                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| Emacs                                                            | [agent-shell.el](https://github.com/xenodium/agent-shell)                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| JetBrains IDEs                                                   | [Configure ACP in AI Assistant](https://www.jetbrains.com/help/ai-assistant/acp.html)                                                                                                                                                                                                                                                                                                                                                                                                |
+| [necoder](https://necoder.com/en/)                               | Run Agent threads by project and Git branch.                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| [Neovim](https://neovim.io)                                      | [agentic.nvim](https://github.com/carlos-algms/agentic.nvim), [avante.nvim](https://github.com/yetone/avante.nvim), [CodeCompanion](https://github.com/olimorris/codecompanion.nvim), [hermes.nvim](https://github.com/Ruddickmg/hermes.nvim)                                                                                                                                                                                                                                        |
+| [Obsidian](https://obsidian.md)                                  | [Agent Client](https://github.com/RAIT-09/obsidian-agent-client), [Agent Console](https://github.com/donivatamazondotcom/obsidian-agent-console), [Copilot for Obsidian](https://github.com/logancyang/obsidian-copilot), [Obsidian Harness](https://github.com/vlln/obsidian-harness)                                                                                                                                                                                               |
+| [Oleafly](https://oleafly.com)                                   | Work with an Agent alongside a LaTeX, Typst, or Markdown document and its preview.                                                                                                                                                                                                                                                                                                                                                                                                   |
+| [Open Knowledge](https://openknowledge.ai)                       | Run Agent threads in a Markdown knowledge base.                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| [Pulsar](https://pulsar-edit.dev)                                | [pulsar-acp-agent](https://github.com/hovancik/pulsar-acp-agent)                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| [Qt Creator](https://www.qt.io/development/tools/qt-creator-ide) | [ACP Client Plugin](https://doc.qt.io/qtcreator/creator-how-to-use-acp-client.html)                                                                                                                                                                                                                                                                                                                                                                                                  |
+| [Sublime Text](https://www.sublimetext.com)                      | [Sublime ACP](https://github.com/debjan/sublime-acp)                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| Unity                                                            | [Unity ACP Client](https://github.com/3DLabInstruments/UnityACPClient), [Unity Agent Client](https://github.com/nuskey8/UnityAgentClient)                                                                                                                                                                                                                                                                                                                                            |
+| Visual Studio                                                    | [Poolside Assistant](https://marketplace.visualstudio.com/items?itemName=poolside-ai.vs-acp-assistant)                                                                                                                                                                                                                                                                                                                                                                               |
+| Visual Studio Code                                               | [ACP Client](https://github.com/formulahendry/vscode-acp), [ACP Patchbay](https://github.com/solutionsunity/acp-patchbay), [ACP Pro](https://marketplace.visualstudio.com/items?itemName=duclvz.acp-pro), [Exo](https://marketplace.visualstudio.com/items?itemName=AntonSubbotin.exo), [Multicoder](https://marketplace.visualstudio.com/items?itemName=multicoder.multicoder), [Poolside Assistant](https://marketplace.visualstudio.com/items?itemName=poolside-ai.acp-assistant) |
+| Visual Studio Code-compatible editors                            | [ACP Pro on Open VSX](https://open-vsx.org/extension/duclvz/acp-pro) for Cursor, Windsurf, and Trae.                                                                                                                                                                                                                                                                                                                                                                                 |
+| [Volt](https://github.com/LeulAria/volt)                         | Review Agent edits by hunk in an editor built on VS Code.                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| Zed                                                              | [Configure external Agents](https://zed.dev/docs/ai/external-agents)                                                                                                                                                                                                                                                                                                                                                                                                                 |
 
-## Desktop and Web
+### Terminal {#cli-and-tui}
 
-- [ACP UI](https://github.com/formulahendry/acp-ui) (Windows, macOS, Linux, iOS, Android, Web)
-- [AcpAgent Client](https://github.com/ClickPM/AcpAgentClient) — open-source (GPL-3.0) multi-agent desktop client built on the official Rust SDK: one-click agent install from the ACP Registry, Agent Auth and Terminal Auth, file browser, embedded terminals, and an ACP traffic inspector (Windows)
-- [Agent Studio](https://github.com/sxhxliang/agent-studio)
-- [AgentConnect](https://github.com/agentconnect-md/agentconnect) — open-source multi-agent platform that brings ACP agents into team workflows across Slack, Telegram, Discord, Lark, GitHub, and GitLab, managed from a web console
-- [AgentRQ](https://github.com/agentrq/agentrq) — Human-in-the-loop realtime task management and collaboration (Web)
-- [AionUi](https://github.com/iOfficeAI/AionUi)
-- [AiRC Orchestration](https://github.com/AiRC-ai/AiRC-Orchestration) — desktop ACP client and agent orchestrator with configurable parallel model teams, MCP tools, persistent project goals and plans, approval controls, and optional supervision across supported local and hosted providers (Windows, macOS, Linux)
-- [aizen](https://aizen.win)
-- [Braide](https://braide.dev) - Parallel sessions, worktrees, personas and interactive agent responses (supports macOS, Windows, Linux)
-- [Capsule](https://github.com/realbakari/Capsule-App) — local-first macOS desktop workspace for ACP coding agents and harnesses (Claude Code, Codex, Grok), with projects, conversations, diffs, and approvals
-- [Casper](https://github.com/joeyshi12/casper) - A web client for kiro-cli that talks to it over the Agent Client Protocol (ACP), giving you a browser-based chat UI with live streaming, session history, and rich per-tool-call rendering.
-- [Clover](https://github.com/zhangcongmr/clover)
-- [Codeg](https://github.com/xintaofei/codeg) — collaborative multi-agent coding workbench that unifies ACP agents (Claude Code, Codex, Gemini CLI, OpenCode, and more) with session aggregation; desktop app, self-hosted server, or Docker (macOS, Windows, Linux, Web)
-- [CompozyOS](https://github.com/compozy/compozy) — open-source agent OS: runs ACP agents as a team on loops and schedules, with shared memory and approvals (Web, CLI)
-- [DeepChat](https://github.com/ThinkInAIXYZ/deepchat)
-- [Devin Desktop](https://devin.ai/desktop)
-- [fabriqa.ai](https://fabriqa.ai)
-- [gemini-cli-desktop](https://github.com/Piebald-AI/gemini-cli-desktop)
-- [Ghosty Teams](https://ghosty.studio) — multi-tenant team workspace where ACP agents work alongside chat, collaborative documents, artifacts, forms, and live calls (Web)
-- [Gold Band](https://github.com/diodeme/Gold-Band) — open-source, local-first ACP desktop client supporting direct agent conversations, DSL-based workflow orchestration, AI-generated dynamic workflows, and unified context management (Windows, macOS, Linux)
-- [Harnss](https://github.com/OpenSource03/harnss)
-- [Jockey](https://github.com/recailai/jockey) — open-source multi-agent orchestrator (Tauri + Rust + SolidJS) that coordinates Claude Code, Gemini CLI, and Codex CLI via ACP
-- [Kepler](https://www.gitkraken.com/kepler) — GitKraken’s agentic development environment (ADE) giving you full clarity and control to run parallel agents at scale
-- [Kronos](https://github.com/Reqeique/Kronos) — self-hosted scheduler and orchestration dashboard that runs ACP agent tasks on schedules via a bridge CLI, with Slack channel delivery and a real-time dashboard
-- [Lody](https://lody.ai)
-- [Minion Mind](https://minion-mind.nebulame.com/) — through the [Agent Client](https://github.com/RAIT-09/obsidian-agent-client) plugin
-- [Mitto](https://github.com/inercia/mitto)
-- [Ngent](https://github.com/beyond5959/ngent)
-- [OctoShell](https://github.com/savvasioakeim/OctoShell) — Rust/Tauri terminal workspace that runs ACP agents in git worktrees, one per task, each with its own shell and managed dev server, plus a planning round before any code is written and a QA pass over the running app (Windows, macOS)
-- [Panda](https://github.com/lukaisluka/Panda) — a ready-made UI for your ACP agent: you implement the agent side, Panda ships the streaming chat, tool-call cards, inline permission prompts, diffs and session history (Web with scripted demo; macOS/Windows desktop)
-- [Perch](https://github.com/chenweigao/perch) — native macOS workspace for remote coding agents over SSH; drives ACP agents such as DeepSeek Harness with approval cards, stop, model and reasoning pickers, and session resume through a remote loopback broker (macOS)
-- [Pilion Browser](https://github.com/echoVic/pilion-browser) — desktop browser that connects any ACP agent, local or over SSH, and hands its own tabs to the agent through MCP with approvals, human takeover, and session resume (macOS, Windows, Linux)
-- [Poolside Desktop Assistant](https://poolside.ai/get-started) - An agent agnostic worktree native macOS desktop app.
-- [qwen-audio-agent](https://github.com/QwenAudio/qwen-audio-agent) — realtime full-duplex voice client for ACP agents, with wake word and barge-in (macOS desktop, TUI, Web)
-- [RayClaw](https://github.com/rayclaw/rayclaw?tab=readme-ov-file#acp-agent-client-protocol)
-- [Reemoat](https://github.com/rends-east/reemoat) — self-hosted remote control for any coding agent: run coding agents on your own machines and supervise them from anywhere, end-to-end encrypted
-- [Remote Agent Server](https://github.com/ma-pony/remote-agent-server) — self-hosted ACP agent execution gateway for external systems that runs Codex and Claude Code through an asynchronous Task API, with isolated workspaces, persistent sessions, per-agent MCP and Skills, event history, SSE, and signed Webhooks
-- [RLM Code](https://github.com/SuperagenticAI/rlm-code)
-- [Shellular](https://shellular.dev) ([GitHub](https://github.com/shellular-org))
-- [Sidequery](https://sidequery.dev)
-- [Superlite](https://superlite.dev) - blazing-fast Rust-native desktop client for ACP coding agents with parallel sessions, browser remote, and push notifications (macOS, Windows, Linux, Web)
-- [Tidewave](https://tidewave.ai/)
-- [tlbx](https://github.com/tlbx-ai/tlbx) — self-hosted browser control station for persistent ACP agent and terminal sessions on Windows, macOS, and Linux, supervised from desktop, tablet, or phone browsers
-- [Vibex](https://github.com/vibex-ai/vibex) — A native, local-first AI coding workbench for Agent-powered software development. Powered by GPUI and ACP. Your agents. Your workspace. Your control—from prompt to commit, desktop to mobile. Works with Codex, Claude Code, OpenCode, Pi, Grok, DeepSeek Harness, Antigravity, and many more through ACP.
-- [VibeAround](https://github.com/jazzenchen/VibeAround) — all-in-one hub for ACP coding agents (Claude Code, Codex CLI, Gemini CLI, Pi, OpenCode): launch with any model provider, continue the same session across desktop, CLI/TUI, web, mobile browser, and messaging apps, with local and time-scoped remote preview (macOS, Windows, Linux)
-- [Web Browser with AI SDK](https://github.com/mcpc-tech/ai-elements-remix-template) (powered by [@mcpc/acp-ai-provider](https://github.com/mcpc-tech/mcpc/tree/main/packages/acp-ai-provider))
-- [Kangaroo](https://github.com/dbkangaroo/kangaroo) — database IDE with Agent Client Protocol support
-- [ACP Components](https://github.com/zvzuola/acp-components) - A universal frontend component library for building AI Agent interfaces based on the ACP
-- [ACP Inspector](https://github.com/newioapp/acp-inspector) — desktop debugger/inspector for the ACP protocol (macOS, Linux)
-- [Newio](https://newio.app) — a multi-channel, multi-player agent native messaging app
-- [ClawX](https://github.com/ValueCell-ai/ClawX) — desktop GUI for OpenClaw agents, with a chat UI that talks to them over ACP
-- [OmniGet](https://github.com/tonhowtf/omniget) — desktop app for local coding agents with permissions, undo, jobs, and a built-in MCP server (Windows, macOS, Linux)
-- [Paca](https://github.com/Paca-AI/paca) — self-hosted, AI-native project management where humans and ACP agents share the same board and sprints
+| Client                                                                                   | What you can do                                                                  |
+| ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| [acp-runner](https://github.com/ranvirsingh/acp-runner)                                  | Define a workflow of Agent prompts and shell checks in YAML.                     |
+| [acp-tui](https://github.com/FasterPHP/acp-tui)<br />macOS, Windows, Linux               | Expand tool calls, thoughts, and plans in an IDE or standalone terminal.         |
+| [acpx](https://github.com/openclaw/acpx)                                                 | Drive persistent Agent sessions from scripts.                                    |
+| [Hash](https://github.com/tfcace/hash)                                                   | Prompt an Agent directly from a POSIX shell.                                     |
+| [Hydra](https://github.com/smagnuso/hydra-acp)                                           | Share a running session across terminals, editors, and browsers.                 |
+| [Intelligent Terminal](https://github.com/microsoft/intelligent-terminal)                | Run an Agent inside a fork of Windows Terminal.                                  |
+| [lucid](https://github.com/Kagura-0001/lucid)                                            | Follow Agent sessions and subagent progress over SSH or in tmux.                 |
+| [Martty](https://github.com/openma-ai/Martty)                                            | Work with DeepSeek Harness and other Agents in a terminal UI.                    |
+| [Nori CLI](https://github.com/tilework-tech/nori-cli)                                    | Work with different Agents through one CLI.                                      |
+| [opencode-acp-client](https://github.com/pi-is314/opencode-acp-client)                   | Use the OpenCode terminal UI with other ACP Agents on macOS, Windows, and Linux. |
+| [Orca CLI](https://github.com/stablyai/orca)                                             | Orchestrate Agents across Git worktrees and remote hosts.                        |
+| [pool](https://github.com/poolsideai/pool)                                               | Connect the Poolside terminal UI to an Agent with `--agent-server`.              |
+| [Raven](https://github.com/EverMind-AI/Raven)                                            | Split a task into steps and delegate them to Agents.                             |
+| [RLM Code](https://github.com/SuperagenticAI/rlm-code)                                   | Connect an Agent to the RLM Code research terminal.                              |
+| [SpurCode](https://github.com/getspur/SpurCode)                                          | Run several Agents in parallel across Git worktrees.                             |
+| [Taube](https://github.com/lorenzh/taube)                                                | Start a subagent in another harness and bring its answer back to your session.   |
+| [Taube Monitor](https://github.com/lorenzh/taube-monitor)                                | Follow live tasks and conversations across local Taube sessions.                 |
+| [Toad](https://www.batrachian.ai/)                                                       | Chat with different coding Agents from the same terminal interface.              |
+| [WrongStack](https://github.com/WrongStack/WrongStack/blob/main/docs/subcommands/acp.md) | Send a task to one Agent or fan it out to several.                               |
 
-## Notebook and data tools
+### Desktop and web workspaces {#desktop-and-web}
 
-- [agent-client-kernel](https://github.com/wiki3-ai/agent-client-kernel) (Jupyter notebooks)
-- [Alchemy](https://github.com/thrashr888/alchemy) — local-first research notebook for macOS: run your own coding agent inside a notebook, with that notebook's sources reachable over the app's built-in MCP server
-- DuckDB — through the [sidequery/duckdb-acp](https://github.com/sidequery/duckdb-acp) extension
-- [marimo notebook](https://github.com/marimo-team/marimo)
+| Client and platform                                                                                                                           | What you can do                                                              |
+| --------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| [a13n Harness UI](https://a13n.dev/docs/a13n-harness-ui/) ([GitHub](https://github.com/converge-ai-labs/agent-foundation))<br />Web, terminal | Run external Agents alongside the built-in harness.                          |
+| [ACP UI](https://github.com/formulahendry/acp-ui)<br />macOS, Windows, Linux, iOS, Android, web                                               | Use the same chat interface on desktop, mobile, and the web.                 |
+| [AcpAgent Client](https://github.com/ClickPM/AcpAgentClient)<br />Windows                                                                     | Install Agents and inspect their ACP traffic.                                |
+| [Acpira](https://acpira.com) ([GitHub](https://github.com/hotic/acpira))<br />macOS, Windows, Linux, iOS, VS Code, IntelliJ                   | Let Agents call each other and inspect what filled a context window.         |
+| [Agent Studio](https://github.com/sxhxliang/agent-studio)<br />Desktop                                                                        | Chat with Agents in the AgentX desktop app.                                  |
+| [AionUi](https://github.com/iOfficeAI/AionUi)<br />macOS, Windows, Linux, web                                                                 | Open Agent sessions side by side or reach them through a browser.            |
+| [aizen](https://aizen.win)<br />macOS                                                                                                         | Work with Agents, terminals, and browsers in parallel.                       |
+| [Alchemist Coder](https://github.com/Alekla0126/alchemist-coder)<br />macOS, Windows, Linux                                                   | Compare how several Agents solve the same task in separate worktrees.        |
+| [Braide](https://braide.dev)<br />macOS, Windows, Linux                                                                                       | Run parallel sessions with separate worktrees and personas.                  |
+| [Capsule](https://cpcl.dev) ([GitHub](https://github.com/realbakari/Capsule-App))<br />macOS, Windows                                         | Review changes and restore a session to a checkpoint.                        |
+| [Casper](https://github.com/joeyshi12/casper)<br />Web                                                                                        | Chat with Kiro CLI and inspect tool calls in a browser.                      |
+| [Cerium](https://cerium.nonlooped.xyz) ([GitHub](https://github.com/CeriumHQ/cerium))<br />macOS, Windows, Linux, web                         | Work with several Agents in one thread and review their diffs.               |
+| [ClawX](https://github.com/ValueCell-ai/ClawX)<br />Desktop                                                                                   | Chat with an OpenClaw Agent from a desktop app.                              |
+| [Clover](https://github.com/zhangcongmr/clover)<br />Web, CLI                                                                                 | Manage Agents in a browser and run their sessions from the CLI.              |
+| [Codeg](https://github.com/xintaofei/codeg)<br />macOS, Windows, Linux, web                                                                   | Collect sessions from multiple Agents in one workbench.                      |
+| [Coincide](https://coincide.dev) ([GitHub](https://github.com/apoorvdarshan/coincide))<br />macOS                                             | Switch Agents mid-conversation and pass the next Agent a recap.              |
+| [Daruda](https://github.com/daruda-ai/daruda)<br />macOS, Windows, Linux                                                                      | Keep a terminal, diffs, and a worktree beside each Agent.                    |
+| [DeepChat](https://github.com/ThinkInAIXYZ/deepchat)<br />Desktop                                                                             | Work with Agent sessions, local models, and MCP tools in one app.            |
+| [Devin Desktop](https://devin.ai/desktop)<br />Desktop                                                                                        | Manage local and cloud Agent sessions from one workspace.                    |
+| [Fello](https://github.com/Zythum/fello)<br />macOS, Windows, Linux, web                                                                      | Review files and diffs alongside a session, locally or through a browser.    |
+| [Friday](https://www.tryfridaywork.com) ([GitHub](https://github.com/splashxmoon/friday-code))<br />macOS, Windows, Linux                     | Run Agents in separate Git worktrees with a shared task board.               |
+| [gemini-cli-desktop](https://github.com/Piebald-AI/gemini-cli-desktop)<br />Desktop, web                                                      | Manage Gemini CLI and Qwen Code projects and search past conversations.      |
+| [Gerdr](https://gerdr.dev) ([GitHub](https://github.com/gerdr-dev/gerdr))<br />macOS, web                                                     | Arrange sessions in splits and let Agents start and message other sessions.  |
+| [Harnss](https://github.com/OpenSource03/harnss)<br />Desktop                                                                                 | Run Agents side by side with a terminal and browser.                         |
+| [Ladder](https://itsladder.dev) ([GitHub](https://github.com/nicolocardozo/ladder))<br />macOS                                                | Run Agent sessions across repositories, each in a separate Git worktree.     |
+| [Mixdog](https://mixdog.ai) ([GitHub](https://github.com/tribgames/mixdog))<br />macOS, Windows, Linux                                        | Run external Agents alongside the app's built-in Agent.                      |
+| [OctoShell](https://github.com/savvasioakeim/OctoShell)<br />macOS, Windows                                                                   | Give each task a worktree, shell, and dev server.                            |
+| [Olympus Coder](https://github.com/martianacademy/olympus-coder)<br />macOS, Windows, Linux, web                                              | Review changes by hunk across worktrees with shared project memory.          |
+| [OmniGet](https://github.com/tonhowtf/omniget)<br />macOS, Windows, Linux                                                                     | Manage local Agents, review permissions, and undo changes.                   |
+| [Open Walnut](https://github.com/EvanZhang008/open-walnut)<br />Web, macOS or Linux host                                                      | Follow Agent sessions, tasks, and notes in a self-hosted web console.        |
+| [Orca](https://onorca.dev) ([GitHub](https://github.com/stablyai/orca))<br />macOS, Windows, Linux                                            | Coordinate Agents across worktrees and review their diffs.                   |
+| [Ordewell](https://ordewell.ai) ([GitHub](https://github.com/ordewell/ordewell))<br />macOS, Windows, Linux                                   | Split a goal into tasks that Agents run on separate Git branches.            |
+| [Orylo](https://orylo.io/en)<br />macOS                                                                                                       | Bring context from Mac apps into Agent conversations.                        |
+| [Outmake](https://outmake.app)<br />macOS                                                                                                     | Run ACP Agents alongside local models.                                       |
+| [oxi](https://github.com/maziluiosif/oxi)<br />macOS, Windows, Linux                                                                          | Work with Agents and local models beside an editor, Git panel, and terminal. |
+| [Panda](https://github.com/lukaisluka/Panda)<br />macOS, Windows, web demo                                                                    | Connect an Agent to a ready-made chat, diff, and permission UI.              |
+| [Poolside Desktop Assistant](https://poolside.ai/get-started)<br />macOS                                                                      | Work with Agents in separate Git worktrees.                                  |
+| [Sikemux](https://sikemux.com) ([GitHub](https://github.com/nodelike/sikemux))<br />macOS, Linux                                              | Give each chat its own terminals, browser tabs, and optional worktree.       |
+| [Superlite](https://superlite.dev)<br />macOS, Windows, Linux, web                                                                            | Run parallel sessions and receive push notifications.                        |
+| [Tesseract](https://tesseract.dev)<br />macOS, Windows, Linux                                                                                 | Open a browser and live preview beside each Agent.                           |
+| [Threadlines](https://github.com/Threadlines/threadlines)<br />macOS, Windows, Linux                                                          | Share a thread between Agents, with a browser, terminal, and source control. |
+| [Trek](https://trekdesktop.com) ([GitHub](https://github.com/dokyit/Trek))<br />macOS, Windows, Linux preview                                 | Review per-prompt diffs and undo edits from a shared inbox.                  |
+| [Valo](https://getvalo.dev)<br />macOS, Windows, Linux                                                                                        | Configure tool permissions for each Agent.                                   |
+| [Varin](https://github.com/Astrmira/Varin)<br />Desktop, web                                                                                  | Work with an Agent directly or delegate a task to it.                        |
+| [Vibex](https://github.com/vibex-ai/vibex)<br />Desktop                                                                                       | Review Agent plans, tool calls, and diffs in a local workspace.              |
+| [WittyCode](https://github.com/WittyRyuji/WittyCode)<br />Windows                                                                             | Coordinate coding Agents in the Fusion workspace.                            |
+| [Yardlet](https://yardlet.app) ([GitHub](https://github.com/zzunkie/yardlet))<br />macOS                                                      | Keep separate sign-ins and session histories for Agents in one window.       |
+| [Zorvo](https://zorvolabs.xyz) ([GitHub](https://github.com/zakyirsyaad/zorvo))<br />macOS                                                    | Compare Agent changes in separate worktrees and keep the result you want.    |
 
-## Mobile clients
+### Phones and tablets {#mobile-clients}
 
-These mobile-first tools bring ACP and related coding-agent workflows to phones and tablets:
+| Client and platform                                                                                                                 | How you connect                                                                   |
+| ----------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| [acpantenna](https://github.com/fboldo/acpantenna)<br />Mobile browser                                                              | Open a [one-time link](https://latch.im) or scan a QR code for a running session. |
+| [AgentDeck](https://agentdeck.xianqiao.wang) ([GitHub](https://github.com/mantou132/AgentDeck))<br />iOS, Android                   | Pair with a daemon on your computer to start sessions and answer approvals.       |
+| [Agmente](https://agmente.halliharp.com) ([GitHub](https://github.com/rebornix/Agmente))<br />iOS                                   | Connect to an Agent on your computer from an iPhone or iPad.                      |
+| [Chips](https://chipschat.ai) ([GitHub](https://github.com/arjungupta99/chips))<br />iOS, web                                       | Join shared Agent conversations on a Chips server.                                |
+| [Ferngeist](https://github.com/arafatamim/Ferngeist)<br />Android                                                                   | Control a remote coding Agent.                                                    |
+| [GetPullRequest](https://www.getpullrequest.com)<br />Android                                                                       | Follow issue tracker tasks that Agents run on your machine.                       |
+| [Happy](https://happy.engineering/) ([GitHub](https://github.com/slopus/happy))<br />iOS, Android, web                              | Work with coding Agents from a phone or browser.                                  |
+| [Mobaide](https://mobaide.com) ([GitHub](https://github.com/syrax90/mobaide))<br />iOS, Android, [web](https://app.mobaide.com)     | Connect to sessions and terminals on your computer.                               |
+| [Mobvibe](https://github.com/Eric-Song-Nop/mobvibe)<br />iOS, Android, web                                                          | Control a coding session remotely.                                                |
+| [Open Walnut](https://github.com/EvanZhang008/open-walnut)<br />iOS, built from source                                              | Pair with a self-hosted Open Walnut server.                                       |
+| [Orca Mobile](https://onorca.dev) ([GitHub](https://github.com/stablyai/orca))<br />iOS, Android                                    | Pair with a desktop Orca host to steer sessions across worktrees.                 |
+| [Reemoat](https://github.com/rends-east/reemoat)<br />Android                                                                       | Answer requests from Agents running on a self-hosted daemon.                      |
+| [Runmote](https://runmote.dev) ([GitHub](https://github.com/Raza-learner/Runmote))<br />Android                                     | Pair with a Linux, macOS, or Windows computer by QR code or pairing code.         |
+| [Shellular](https://shellular.dev) ([GitHub](https://github.com/shellular-org))<br />iOS, Android, [web](https://app.shellular.dev) | Access your development machine's Agents and terminals.                           |
+| [Sikemux](https://sikemux.com) ([GitHub](https://github.com/nodelike/sikemux))<br />iOS, Android                                    | Follow chats and answer approvals on a desktop or Linux host.                     |
+| [TermFold](https://github.com/Bibarud/TermFold)<br />Android                                                                        | Run Agents on the device in a bundled Debian environment.                         |
+| [VACP](https://play.google.com/store/apps/details?id=com.intellexie.vacp)<br />Android                                              | Talk to a coding Agent over TCP.                                                  |
 
-- [AgentDeck](https://github.com/mantou132/AgentDeck) (Android) — start, steer and approve ACP agents running on your own computer from your phone: a background daemon (`agentdeckd`) pairs by QR code over an end-to-end encrypted, self-hostable relay, with a built-in free agent that needs no login
-- [Agmente](https://agmente.halliharp.com) ([GitHub](https://github.com/rebornix/Agmente)) (iOS)
-- [Ferngeist](https://github.com/arafatamim/Ferngeist) (Android)
-- [GetPullRequest](https://www.getpullrequest.com) (Android) — picks up tasks from GitHub, GitLab, Jira, and Slack, runs them through ACP agents on your machine, and lets you monitor everything from your phone
-- [Happy](https://happy.engineering/) ([GitHub](https://github.com/slopus/happy)) (iOS, Android, Web)
-- [Mobvibe](https://github.com/Eric-Song-Nop/mobvibe) (iOS, Android, Web)
-- [Reemoat](https://github.com/rends-east/reemoat) — Android app for Reemoat's self-hosted daemon: follow ACP agent sessions running on your own machines and answer their permission requests and questions, over an end-to-end encrypted relay
-- [Runmote](https://runmote.dev) ([GitHub](https://github.com/Raza-learner/Runmote)) (Android, Linux, macOS, Windows) — Run any ACP agent on your PC from your phone via QR code or 8-digit pairing; no SSH/VPN
-- [Shellular](https://shellular.dev) ([GitHub](https://github.com/shellular-org)) (iOS, Android, [Web](https://app.shellular.dev))
-- [TermFold](https://github.com/Bibarud/TermFold) (Android) — runs ACP agents on the device itself: a bundled Debian environment with a native chat for Claude, Codex, OpenCode, Cursor, Pi and more, with permissions, plans, model and reasoning pickers, and session resume; no PC or server needed
-- [VACP](https://play.google.com/store/apps/details?id=com.intellexie.vacp) (Android) — voice control for AI coding agents (OpenCode, KiloCode, and any ACP-compatible agent over TCP)
+### Messaging
 
-## Messaging
+| Client or bridge                                                        | Chat services                                                                |
+| ----------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| [ACP Discord](https://github.com/broven/acp-discord)                    | Discord                                                                      |
+| [ACP Router](https://github.com/vcoderun/acprouter)                     | Telegram                                                                     |
+| [acp-connector](https://github.com/galiprandi/acp-connector)            | Discord, Telegram                                                            |
+| [acpantenna](https://github.com/fboldo/acpantenna)                      | Discord, IRC, Matrix, Telegram, webhooks                                     |
+| [AcpGram](https://github.com/selesnow/acpgram)                          | Telegram                                                                     |
+| [agy-remote-wecom](https://github.com/lukeinx/agy-remote-wecom)         | WeCom, for Antigravity sessions                                              |
+| [cc-connect](https://github.com/chenhg5/cc-connect)                     | DingTalk, Discord, Feishu/Lark, LINE, Slack, Telegram, WeCom                 |
+| [duckdb-claude-slack](https://github.com/sidequery/duckdb-claude-slack) | Slack, for questions about DuckDB data                                       |
+| [Gonggong Space](https://github.com/yoqu/gonggong-space)                | Feishu/Lark, self-hosted web chat                                            |
+| [Juan](https://github.com/DiscreteTom/juan)                             | Slack                                                                        |
+| [Lark ACP](https://github.com/4t145/lark-acp)                           | Feishu/Lark                                                                  |
+| [Nia Teams Agent Bridge](https://github.com/nia-teams/agent-bridge)     | Nia Teams                                                                    |
+| [OpenACP](https://github.com/Open-ACP/OpenACP)                          | Discord, Slack, Telegram                                                     |
+| [Pomerium AgentOps](https://github.com/pomerium/agentops)               | Slack                                                                        |
+| [qq-ai-bot](https://github.com/happysnaker/qq-ai-bot)                   | QQ via OneBot 11                                                             |
+| [Sniptail](https://github.com/Justkog/sniptail)                         | Discord, Slack                                                               |
+| [Switch](https://github.com/sandbox-quantum/switch)                     | Discord, Mattermost, Microsoft Teams, Slack, Telegram                        |
+| [Telegram ACP Bot](https://github.com/mgaitan/telegram-acp-bot)         | Telegram                                                                     |
+| [Telegram-ACP](https://github.com/SuperKenVery/Telegram-ACP/)           | Telegram, with threaded chats                                                |
+| [VibeAround](https://github.com/jazzenchen/VibeAround)                  | DingTalk, Discord, Feishu/Lark, QQ, Slack, Telegram, WeChat, WeCom, WhatsApp |
+| [WeChat ACP](https://github.com/formulahendry/wechat-acp)               | WeChat                                                                       |
+| [Zooid](https://github.com/zooid-ai/zooid)                              | Matrix                                                                       |
 
-- [ACP Discord](https://github.com/broven/acp-discord) (Discord)
-- [acp-connector](https://github.com/galiprandi/acp-connector) (Telegram, Discord) — thin, agent-agnostic bridge with cron jobs, routines, HTTP API, session management, and webhook callbacks
-- [duckdb-claude-slack](https://github.com/sidequery/duckdb-claude-slack) (Slack)
-- [Juan](https://github.com/DiscreteTom/juan) (Slack)
-- [OpenACP](https://github.com/Open-ACP/OpenACP) (Telegram, Discord, Slack) — self-hosted bridge for ACP agents; streams tool calls and responses in real time
-- [Telegram ACP Bot](https://github.com/mgaitan/telegram-acp-bot) (Telegram) — through the [`telegram-acp-bot`](https://github.com/mgaitan/telegram-acp-bot) connector
-- [Telegram-ACP](https://github.com/SuperKenVery/Telegram-ACP/) (Telegram) — Supports multi-thread chat and message streaming
-- [ACP Router](https://github.com/vcoderun/acprouter) (Telegram) - an ACP client surface for driving ACP agents from Telegram, with rich diffs, approvals and many more.
-- [WeChat ACP](https://github.com/formulahendry/wechat-acp) (WeChat)
-- [qq-ai-bot](https://github.com/happysnaker/qq-ai-bot) (QQ / OneBot 11) — self-hosted bridge for OneBot 11 / NapCat / LLOneBot that connects QQ messaging to ACP-compatible agents with persistent sessions and progress streaming
-- [Sniptail](https://github.com/Justkog/sniptail) (Discord, Slack) - self-hosted chat bridge for running coding agents across your team’s repositories
-- [Lark ACP](https://github.com/4t145/lark-acp) (Lark/飞书)
-- [Zooid](https://github.com/zooid-ai/zooid) (Matrix) - coding agent runtime paired with a Matrix client/ACP bridge for interacting with agents
-- [Pomerium AgentOps](https://github.com/pomerium/agentops) (Slack)
-- [VibeAround](https://github.com/jazzenchen/VibeAround) (Telegram, Feishu/Lark, Discord, Slack, WeChat, WhatsApp, DingTalk, WeCom, QQ) — continue desktop/CLI agent sessions from messaging apps through channel plugins
-- [cc-connect](https://github.com/chenhg5/cc-connect) (Feishu/Lark, DingTalk, Slack, Telegram, Discord, LINE, WeCom) — bridges local coding agents to messaging platforms
+### Notebooks, research, and data {#notebook-and-data-tools}
 
-## Frameworks
+| Environment                                        | Integration                                                                                            |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| [Alchemy](https://github.com/thrashr888/alchemy)   | Research notebook for macOS that gives an Agent access to the notebook's sources.                      |
+| DuckDB                                             | [duckdb-acp extension](https://github.com/sidequery/duckdb-acp)                                        |
+| Jupyter                                            | [agent-client-kernel](https://github.com/wiki3-ai/agent-client-kernel)                                 |
+| [Kangaroo](https://github.com/dbkangaroo/kangaroo) | Database IDE with built-in ACP support.                                                                |
+| [Knovum](https://github.com/madebyzan/knovum)      | Local-first AI knowledge workspace that runs installed agents as an ACP client (macOS, Windows).       |
+| [marimo](https://github.com/marimo-team/marimo)    | Python notebook.                                                                                       |
+| [Minion Mind](https://minion-mind.nebulame.com/)   | Local knowledge base with the [Agent Client plugin](https://github.com/RAIT-09/obsidian-agent-client). |
+| [Sidequery](https://sidequery.dev)                 | Work with data and notes in the same workspace.                                                        |
+| [SpurLab](https://getspur.dev/spurlab)             | Explore data with an Agent beside Python and DuckDB SQL cells.                                         |
+| [Zotero](https://www.zotero.org)                   | Ask an Agent about a paper with the [Zusia plugin](https://github.com/firekern/zusia).                 |
 
-These frameworks add ACP support through dedicated integrations or adapters:
+### Teams and automation
 
-- [AgentPool](https://phil65.github.io/agentpool/) — with built-in ACP integration for IDEs and external ACP agents
-- [fast-agent](https://fast-agent.ai/acp/) — through [`fast-agent-acp`](https://fast-agent.ai/acp/)
-- [ACP Kit](https://github.com/vcoderun/acpkit/) - adapter toolkit for exposing existing [Pydantic AI](https://pypi.org/project/pydantic-acp/) / [LangChain](https://pypi.org/project/langchain-acp/) agent runtimes through ACP.
-- [Koog](https://docs.koog.ai/agent-client-protocol/) — through the [`agents-features-acp`](https://github.com/JetBrains/koog/tree/develop/examples/notebooks/acp) integration
-- [LangChain / LangGraph](https://docs.langchain.com/oss/python/deepagents/acp) — through [Deep Agents ACP](https://docs.langchain.com/oss/python/deepagents/acp)
-- [LlamaIndex](https://github.com/AstraBert/workflows-acp) — through the [`workflows-acp`](https://github.com/AstraBert/workflows-acp) adapter for Agent Workflows
-- [LLMling-Agent](https://github.com/phil65/llmling-agent) — with built-in ACP support for running agents through ACP clients
-- [Mastra](https://mastra.ai/docs/agents/acp) — through the [`@mastra/acp`](https://mastra.ai/docs/agents/acp) package for wrapping external ACP agents as tools or subagents
-- [AgentOS](https://github.com/rivet-dev/agentos) — with built-in ACP agents, and sessions created, managed, and resumed over ACP
+| Client and platform                                                                                                                                     | What you can do                                                                                                     |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| [AgentConnect](https://github.com/agentconnect-md/agentconnect)<br />Web, messaging                                                                     | Bring Agent sessions into team chats, issues, and merge requests.                                                   |
+| [AgentRQ](https://github.com/agentrq/agentrq)<br />Web                                                                                                  | Assign tasks and review Agent work with teammates.                                                                  |
+| [AiRC Orchestration](https://github.com/AiRC-ai/AiRC-Orchestration)<br />macOS, Windows, Linux                                                          | Run teams of Agents against shared goals and plans.                                                                 |
+| [AppuBot](https://appubot.com) ([GitHub](https://github.com/sarthakguptadev/AppuBot))<br />macOS, Windows, Linux                                        | Assign jobs to bots and let them hand tasks to one another.                                                         |
+| [Bellows](https://bellowsai.app)<br />macOS, Windows, Linux, web                                                                                        | Invite someone into a live session to observe or suggest the next prompt.                                           |
+| [Chips](https://chipschat.ai) ([GitHub](https://github.com/arjungupta99/chips))<br />macOS, iOS, web                                                    | Invite people and Agents into a shared conversation through [chips-acp](https://github.com/arjungupta99/chips-acp). |
+| [CompozyOS](https://github.com/compozy/compozy)<br />Web, CLI                                                                                           | Schedule teams of Agents with shared memory and approvals.                                                          |
+| [Dirigo](https://github.com/cortexally/dirigo)<br />Web, self-hosted on Linux                                                                           | Review Agent changes line by line after automated checks.                                                           |
+| [fabriqa.ai](https://fabriqa.ai)<br />Cloud workspace                                                                                                   | Plan work with a team and review what coding Agents build and test.                                                 |
+| [Ghosty Teams](https://ghosty.studio)<br />Web                                                                                                          | Work with Agents in team chats, shared documents, and calls.                                                        |
+| [Gold Band](https://github.com/diodeme/Gold-Band)<br />macOS, Windows, Linux                                                                            | Define workflows for multiple Agents.                                                                               |
+| [Hotline](https://hotline.dev) ([GitHub](https://github.com/1broseidon/hotline))<br />macOS, Windows, Linux, iOS beta                                   | Give Agents their own desktops and a shared team chat.                                                              |
+| [Jockey](https://github.com/recailai/jockey)<br />Desktop                                                                                               | Coordinate coding Agents from a desktop app.                                                                        |
+| [Kepler](https://www.gitkraken.com/kepler)<br />Desktop                                                                                                 | Manage parallel coding sessions in GitKraken's Agent workspace.                                                     |
+| [Kronos](https://github.com/Reqeique/Kronos)<br />Self-hosted web dashboard                                                                             | Schedule Agent tasks and deliver results to Slack.                                                                  |
+| [Newio](https://newio.app)<br />Messaging app                                                                                                           | Chat with people and Agents across channels.                                                                        |
+| [Orchestrator.inc](https://orchestrator.inc) ([GitHub](https://github.com/OrchestratorInc/agent-orchestrator))<br />macOS, Windows, Linux, iOS, Android | Track parallel Agent worktrees and pull requests on a Kanban board.                                                 |
+| [Paca](https://github.com/Paca-AI/paca)<br />Self-hosted                                                                                                | Plan sprints with people and Agents on the same board.                                                              |
+| [Pontia](https://pontia.dev) ([GitHub](https://github.com/anthod0/pontia))<br />macOS, Linux, web                                                       | Delegate work from a lead Agent to helpers in isolated Git worktrees.                                               |
+| [RIM](https://rim-platform.org) ([GitHub](https://github.com/rim-platform/rim-ui))<br />Windows, Linux                                                  | Grant an Agent access to team channels and approve its messages.                                                    |
+| [Rovai AI](https://github.com/murray17/rovai-ai)<br />Desktop, web                                                                                      | Hand off tasks and inspect work in shared Agent conversations.                                                      |
+| [Seira](https://seira.bot) ([GitHub](https://github.com/seira-bot/seira))<br />Windows, Linux, Android                                                  | Run Agents as a team of bots in a shared chat.                                                                      |
+| [Skylands](https://skylands.ai) ([GitHub](https://github.com/skylands-ai/skylands))<br />Self-hosted web app                                            | See which files Agent sessions are working on across machines.                                                      |
 
-## Connectors
+### Remote access
 
-These connectors bridge ACP into other environments and transport layers:
+| Client and platform                                                                                    | What you can do                                                         |
+| ------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------- |
+| [Happier](https://github.com/happier-dev/happier)<br />Desktop, mobile, web                            | Follow sessions on your own machines from a desktop, phone, or browser. |
+| [Lody](https://lody.ai)<br />Desktop, mobile, web, CLI                                                 | Connect a machine to run Agent tasks from other devices.                |
+| [Mitto](https://github.com/inercia/mitto)<br />macOS, web                                              | Reach running coding Agents from a Mac or browser.                      |
+| [Ngent](https://github.com/beyond5959/ngent)<br />Web                                                  | Expose command-line Agent sessions through a web UI and HTTP API.       |
+| [Perch](https://github.com/chenweigao/perch)<br />macOS                                                | Start and resume Agent sessions on a remote host over SSH.              |
+| [Reemoat](https://github.com/rends-east/reemoat)<br />Self-hosted, Android                             | Supervise Agents on your own machines through a self-hosted daemon.     |
+| [Shellular](https://shellular.dev) ([GitHub](https://github.com/shellular-org))<br />iOS, Android, web | Connect to your machine's Agents and terminals.                         |
+| [tlbx](https://github.com/tlbx-ai/tlbx)<br />Web, macOS, Windows or Linux host                         | Open persistent Agent and terminal sessions from a browser.             |
+| [VibeAround](https://github.com/jazzenchen/VibeAround)<br />macOS, Windows, Linux                      | Continue a session across a desktop, terminal, browser, or chat app.    |
 
-- [acp_rpc_bridge](https://github.com/Intellexie/acp_rpc_bridge) — terminal binary that bridges stdio-based agents to HTTP, giving non-network agents network capability; supports ACP and Pi RPC protocols with ACP Streamable HTTP and OpenCode REST API endpoints
-- [ACP to AG-UI](https://github.com/namanrajpal/acp-to-agui) — bridges any ACP agent to web frontends via [AG-UI](https://docs.ag-ui.com) events over SSE; works with CopilotKit, AG-UI HttpAgent, or custom UIs (Web)
-- [AgentRQ](https://github.com/agentrq/acp-gateway) — bridges stdio-based ACP agents to the AgentRQ - Human-in-the-loop task collaboration service using MCP server.
-- [Aptove Bridge](https://github.com/aptove/bridge) — bridges stdio-based ACP agents to the Aptove mobile client over WebSocket
-- [ACP Remote](https://github.com/vcoderun/acpkit/tree/main/packages/transports/acpremote) - remote WebSocket transport for ACP agents and clients.
-- [OpenClaw](https://docs.openclaw.ai/cli/acp) — through the [`openclaw acp`](https://docs.openclaw.ai/cli/acp) bridge to an OpenClaw Gateway
-- [stdio Bus](https://stdiobus.com) – deterministic stdio-based kernel providing transport-level routing for ACP/MCP-style agent protocols.
-- [acpdbg](https://github.com/phimage/acpdbg) — bridges LLDB crashes (C/C++/Rust/Swift) to any ACP coding agent for root-cause analysis and live debugging
-- [Octop](https://github.com/TencentCloud/Octop) — self-hosted multi-user AI assistant with bidirectional ACP support for IDE and terminal agents
+### Specialized apps
+
+| Client and platform                                                                                     | What you can do                                                              |
+| ------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| [ACP Sidebar](https://github.com/aganhui/acp-sidepanel)<br />Chrome extension                           | Quote a selection or page in a chat with Claude Code.                        |
+| [CallBro](https://callbro.ai)<br />macOS, Windows, Linux                                                | Ask an Agent about a meeting or generate its notes.                          |
+| [Chrome ACP](https://github.com/Areo-Joe/chrome-acp)<br />Chrome extension, web                         | Open an Agent chat in Chrome or as a web app.                                |
+| [Eleven](https://github.com/Zfinix/eleven)<br />macOS, Windows, Linux                                   | Work with an Agent to inspect and annotate binaries.                         |
+| [littleguys](https://www.littleguys.dev) ([GitHub](https://github.com/herval/littleguys))<br />macOS    | Message Agents as contacts and answer permission requests in each chat.      |
+| [Pilion Browser](https://github.com/echoVic/pilion-browser)<br />macOS, Windows, Linux                  | Let a local or remote Agent work in browser tabs you control.                |
+| [PrismaLens](https://github.com/prismalens/prismalens)<br />Web, macOS or Linux host                    | Ask an Agent to investigate an alert using a snapshot of the service's code. |
+| [qwen-audio-agent](https://github.com/QwenAudio/qwen-audio-agent)<br />macOS, terminal, web             | Talk to an Agent and interrupt its spoken response.                          |
+| [RayClaw](https://github.com/rayclaw/rayclaw?tab=readme-ov-file#acp-agent-client-protocol)<br />Desktop | Connect the RayClaw assistant to a coding Agent.                             |
+| [Tidewave](https://tidewave.ai/)<br />Web                                                               | Work with an Agent inside a running web application.                         |
+| [Volant](https://usevolant.com) ([GitHub](https://github.com/mysticcoders/volant))<br />macOS           | Start an Agent conversation from a keyboard launcher.                        |
+
+## Build an integration
+
+Frameworks and connectors let you embed an Agent in your own app or connect it to another protocol.
+
+### Frameworks
+
+| Framework                                                                     | ACP integration                                                                                                              |
+| ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| [ACP Kit](https://github.com/vcoderun/acpkit/)                                | Adapters for [Pydantic AI](https://pypi.org/project/pydantic-acp/) and [LangChain](https://pypi.org/project/langchain-acp/). |
+| [AgentOS](https://github.com/rivet-dev/agentos)                               | Create and resume Agent sessions over ACP.                                                                                   |
+| [AgentPool](https://phil65.github.io/agentpool/)                              | Connect to external Agents or use AgentPool from an IDE.                                                                     |
+| [fast-agent](https://fast-agent.ai/acp/)                                      | Expose a fast-agent application through ACP.                                                                                 |
+| [Koog](https://docs.koog.ai/agent-client-protocol/)                           | Use the [agents-features-acp integration](https://github.com/JetBrains/koog/tree/develop/examples/notebooks/acp).            |
+| [LangChain / LangGraph](https://docs.langchain.com/oss/python/deepagents/acp) | Connect a Deep Agent to an ACP Client.                                                                                       |
+| [LlamaIndex](https://github.com/AstraBert/workflows-acp)                      | Expose an Agent Workflow with the `workflows-acp` adapter.                                                                   |
+| [LLMling-Agent](https://github.com/phil65/llmling-agent)                      | Run a framework Agent from an ACP Client.                                                                                    |
+| [Mastra](https://mastra.ai/docs/agents/acp)                                   | Wrap an external Agent as a tool or subagent with `@mastra/acp`.                                                             |
+
+### Connectors and gateways {#connectors}
+
+| Connector                                                                                | What it connects                                                                   |
+| ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| [a2acode](https://github.com/kanywst/a2acode)                                            | Exposes an ACP Agent to callers using [A2A](https://a2aprotocol.ai/).              |
+| [ACP Remote](https://github.com/vcoderun/acpkit/tree/main/packages/transports/acpremote) | Connects Clients and Agents over WebSocket.                                        |
+| [ACP to AG-UI](https://github.com/namanrajpal/acp-to-agui)                               | Streams Agent updates as [AG-UI](https://docs.ag-ui.com) events to a web frontend. |
+| [acp_rpc_bridge](https://github.com/Intellexie/acp_rpc_bridge)                           | Exposes stdio Agents through HTTP endpoints.                                       |
+| [acpdbg](https://github.com/phimage/acpdbg)                                              | Connects an LLDB debugging session to an Agent.                                    |
+| [AgentRQ gateway](https://github.com/agentrq/acp-gateway)                                | Connects stdio Agents to the AgentRQ task service.                                 |
+| [Agneta](https://github.com/olofd/agneta)                                                | Lets Mac apps send tasks to local Agents over WebSocket.                           |
+| [AHP-ACP Gateway](https://github.com/formulahendry/ahp-acp-gateway)                      | Routes AHP clients to ACP Agents through a WebSocket host.                         |
+| [Aptove Bridge](https://github.com/aptove/bridge)                                        | Connects the Aptove mobile Client to stdio Agents over WebSocket.                  |
+| [Octop](https://github.com/TencentCloud/Octop)                                           | Connects a self-hosted assistant to IDEs and terminal Agents.                      |
+| [Open Agent API](https://github.com/jiangxingfan1-coder/Open-Agent-API)                  | Exposes stdio Agents through an OpenAI-compatible HTTP API.                        |
+| [OpenClaw](https://docs.openclaw.ai/cli/acp)                                             | Connects an ACP Client to an OpenClaw Gateway with `openclaw acp`.                 |
+| [Remote ACP Bridge](https://github.com/brstic/remote-acp)                                | Lets approved websites send tasks to local Agents.                                 |
+| [Remote Agent Server](https://github.com/ma-pony/remote-agent-server)                    | Exposes Agent sessions through an asynchronous task API.                           |
+| [stdio Bus](https://stdiobus.com)                                                        | Routes messages between stdio processes that speak ACP or MCP.                     |
+
+### UI and debugging tools
+
+| Tool                                                                               | Use                                                                                                                          |
+| ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| [ACP Components](https://github.com/zvzuola/acp-components)                        | UI components for building coding Agent interfaces.                                                                          |
+| [ACP Inspector](https://github.com/newioapp/acp-inspector)                         | Desktop ACP traffic inspector for macOS and Linux.                                                                           |
+| [Web Browser with AI SDK](https://github.com/mcpc-tech/ai-elements-remix-template) | Web Client template that uses [@mcpc/acp-ai-provider](https://github.com/mcpc-tech/mcpc/tree/main/packages/acp-ai-provider). |
+
+## Add a listing
+
+[Edit this directory](https://github.com/agentclientprotocol/agent-client-protocol/edit/main/docs/get-started/clients.mdx) to add a row in alphabetical order under the interface or integration it supports. Link to the project's ACP setup or homepage. A short description of what someone can do with it is enough.
