@@ -29,6 +29,8 @@ Spellchecking is done via `npm run spellcheck`.
 
 Run `cargo test` for the Rust tests and `npm run test:json-schema` to check the published JSON Schemas. The latter compiles the root and definitions for both protocol versions, with and without Draft features, and validates complete JSON-RPC examples in the corresponding guides.
 
+Guide requests and notifications also validate their params against the schema for the named method. This matters for v1, whose root schema does not select payloads by method. A method that the schema does not define must be an extension method whose name starts with `_`, so a misspelled method name fails. Response examples have no method and are checked only against the root schema, without correlating them to an earlier request.
+
 The schema tests run Ajv in strict mode. Register new generator annotations or formats explicitly in `scripts/schema-tests/publications.mjs`. `uri` and `date-time` are checked as values. Numeric format names are type hints: use JSON Schema `minimum` and `maximum` for wire limits. JavaScript numbers cannot distinguish adjacent integers outside the safe integer range, so do not rely on Ajv to check exact 64-bit endpoints.
 
 Unreleased features will be behind an `unstable` feature flag in the Rust crate.
