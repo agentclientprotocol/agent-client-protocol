@@ -3633,7 +3633,7 @@ See protocol docs: [JSON-RPC Error Object](https://www.jsonrpc.org/specification
   A number indicating the error type that occurred. This MUST be an integer as
   defined in the JSON-RPC specification.
 </ResponseField>
-<ResponseField name="data" type={"object"}>
+<ResponseField name="data" type={"any"}>
   Optional primitive or structured value that contains additional information
   about the error. This may include debugging information or context-specific
   details.
@@ -5980,10 +5980,10 @@ This field is optional. Omitting it or sending `null` both mean that no
 tool name is available.
 
 </ResponseField>
-<ResponseField name="rawInput" type={"object"} >
+<ResponseField name="rawInput" type={"any"} >
   Raw input parameters sent to the tool.
 </ResponseField>
-<ResponseField name="rawOutput" type={"object"} >
+<ResponseField name="rawOutput" type={"any"} >
   Raw output returned by the tool.
 </ResponseField>
 <ResponseField name="sessionUpdate" type={"string"} required>
@@ -6031,10 +6031,10 @@ This field is optional. Omitting it or sending `null` both mean that
 the existing name is left unchanged.
 
 </ResponseField>
-<ResponseField name="rawInput" type={"object"} >
+<ResponseField name="rawInput" type={"any"} >
   Update the raw input.
 </ResponseField>
-<ResponseField name="rawOutput" type={"object"} >
+<ResponseField name="rawOutput" type={"any"} >
   Update the raw output.
 </ResponseField>
 <ResponseField name="sessionUpdate" type={"string"} required>
@@ -7309,10 +7309,10 @@ This field is optional. Omitting it or sending `null` both mean that no
 tool name is available.
 
 </ResponseField>
-<ResponseField name="rawInput" type={"object"} >
+<ResponseField name="rawInput" type={"any"} >
   Raw input parameters sent to the tool.
 </ResponseField>
-<ResponseField name="rawOutput" type={"object"} >
+<ResponseField name="rawOutput" type={"any"} >
   Raw output returned by the tool.
 </ResponseField>
 <ResponseField name="status" type={<a href="#toolcallstatus">ToolCallStatus</a>} >
@@ -7544,10 +7544,10 @@ This field is optional. Omitting it or sending `null` both mean that
 the existing name is left unchanged.
 
 </ResponseField>
-<ResponseField name="rawInput" type={"object"} >
+<ResponseField name="rawInput" type={"any"} >
   Update the raw input.
 </ResponseField>
-<ResponseField name="rawOutput" type={"object"} >
+<ResponseField name="rawOutput" type={"any"} >
   Update the raw output.
 </ResponseField>
 <ResponseField name="status" type={<><span><a href="#toolcallstatus">ToolCallStatus</a></span><span> | null</span></>} >
