@@ -95,7 +95,13 @@ export function guideExampleChecker({ schema, at }) {
           !routes.notification.has(example.method),
         `Invalid ${kind} method in ${location}: ${example.method}`,
       );
-      return; // No standard payload schema for an extension or unknown method.
+      // Only extension methods have no payload schema. Anything else is a
+      // misspelled or removed method that the v1 root accepts as an extension.
+      assert.ok(
+        example.method.startsWith("_"),
+        `Unknown ${kind} method in ${location}: ${example.method}`,
+      );
+      return;
     }
     const params = Object.hasOwn(example, "params") ? example.params : {};
     assert.ok(

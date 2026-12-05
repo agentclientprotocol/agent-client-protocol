@@ -78,6 +78,15 @@ for (const version of ["v1", "v2"]) {
       );
       checkExample({ jsonrpc: "2.0", id: 1, result: {} }, "response");
       checkExample({ jsonrpc: "2.0", method: "_example/ping" }, "extension");
+      for (const misspelled of [
+        { ...prompt, method: "session/promt" },
+        { jsonrpc: "2.0", method: "session/updat", params: {} },
+      ]) {
+        assert.throws(
+          () => checkExample(misspelled, "misspelled method"),
+          /method/,
+        );
+      }
       checkExample(
         {
           jsonrpc: "2.0",
