@@ -4909,7 +4909,7 @@ pub enum StopReason {
     ///
     /// This stop reason MUST be returned when the client sends a `session/cancel`
     /// notification, even if the cancellation causes exceptions in underlying operations.
-    /// Agents SHOULD catch these exceptions and return this semantically meaningful
+    /// Agents MUST catch these exceptions and return this semantically meaningful
     /// response to confirm successful cancellation.
     Cancelled,
 }
@@ -7301,7 +7301,9 @@ pub enum ClientNotification {
     /// - Stop all language model requests as soon as possible
     /// - Abort all tool call invocations in progress
     /// - Send any pending `session/update` notifications
-    /// - Respond to the original `session/prompt` request with the `cancelled` stop reason
+    ///
+    /// The Agent MUST then respond to the original `session/prompt` request with
+    /// the `cancelled` stop reason.
     ///
     /// See protocol docs: [Cancellation](https://agentclientprotocol.com/protocol/v1/prompt-turn#cancellation)
     CancelNotification(CancelNotification),
