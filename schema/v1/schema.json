@@ -5681,7 +5681,7 @@
       }
     },
     "FileSystemCapabilities": {
-      "description": "File system capabilities that a client may support.\n\nSee protocol docs: [FileSystem](https://agentclientprotocol.com/protocol/v1/initialization#filesystem)",
+      "description": "File system capabilities that a client may support.\n\nSee protocol docs: [FileSystem](https://agentclientprotocol.com/protocol/v1/initialization#file-system)",
       "type": "object",
       "properties": {
         "readTextFile": {
@@ -5985,7 +5985,7 @@
       "description": "Configuration for connecting to an MCP (Model Context Protocol) server.\n\nMCP servers provide tools and context that the agent can use when\nprocessing prompts.\n\nSee protocol docs: [MCP Servers](https://agentclientprotocol.com/protocol/v1/session-setup#mcp-servers)",
       "anyOf": [
         {
-          "description": "HTTP transport configuration\n\nOnly available when the Agent capabilities indicate `mcp_capabilities.http` is `true`.",
+          "description": "HTTP transport configuration\n\nOnly available when the Agent capabilities indicate `mcpCapabilities.http` is `true`.",
           "type": "object",
           "properties": {
             "type": {
@@ -6001,7 +6001,7 @@
           ]
         },
         {
-          "description": "SSE transport configuration\n\nOnly available when the Agent capabilities indicate `mcp_capabilities.sse` is `true`.",
+          "description": "SSE transport configuration\n\nOnly available when the Agent capabilities indicate `mcpCapabilities.sse` is `true`.",
           "type": "object",
           "properties": {
             "type": {
