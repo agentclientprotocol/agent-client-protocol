@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.36.1](https://github.com/agentclientprotocol/agent-client-protocol/compare/schema-v1.36.0...schema-v1.36.1) - 2026-12-07
+
+### Other
+
+- *(v1)* use wire names and existing anchors in Rust capability docs ([#3043](https://github.com/agentclientprotocol/agent-client-protocol/pull/3043))
+
 ## [1.36.0](https://github.com/agentclientprotocol/agent-client-protocol/compare/schema-v1.35.0...schema-v1.36.0) - 2026-12-07
 
 ### Added
