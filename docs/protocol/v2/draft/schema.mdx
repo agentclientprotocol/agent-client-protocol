@@ -523,6 +523,73 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/d
 
 </ResponseField>
 
+<a id="quota-status"></a>
+### <span class="font-mono">quota/status</span>
+
+**UNSTABLE**
+
+This capability is not part of the spec yet, and may be removed or changed at any point.
+
+Returns a snapshot of the quota of the accounts the Agent uses.
+
+This method is only available if the Agent advertises the `quota` capability.
+It names no session.
+
+#### <span class="font-mono">QuotaStatusRequest</span>
+
+**UNSTABLE**
+
+This capability is not part of the spec yet, and may be removed or changed at any point.
+
+Request parameters for the `quota/status` method.
+
+Asks the Agent for a snapshot of every quota pool it knows about for the accounts it
+uses. The request names no session, so Clients can send it at any time after
+`initialize`.
+
+**Type:** Object
+
+**Properties:**
+
+<ResponseField name="_meta" type={"object | null"} >
+  The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
+Implementations MUST NOT assign meaning to keys they do not recognize.
+
+See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/draft/extensibility)
+
+</ResponseField>
+
+#### <span class="font-mono">QuotaStatusResponse</span>
+
+**UNSTABLE**
+
+This capability is not part of the spec yet, and may be removed or changed at any point.
+
+Response to the `quota/status` method.
+
+A snapshot of the quota of the accounts the Agent uses. It replaces the snapshot the
+Client holds.
+
+**Type:** Object
+
+**Properties:**
+
+<ResponseField name="_meta" type={"object | null"} >
+  The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
+Implementations MUST NOT assign meaning to keys they do not recognize.
+
+See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/draft/extensibility)
+
+</ResponseField>
+<ResponseField name="pools" type={<a href="#quotapool">QuotaPool[]</a>} required>
+  Every quota pool the Agent knows about, in display order.
+
+Required. An empty list means the Agent has no quota data for the accounts it uses.
+
+</ResponseField>
+
 <a id="session-archive"></a>
 ### <span class="font-mono">session/archive</span>
 
@@ -2475,6 +2542,49 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/d
 </Expandable>
 </ResponseField>
 
+<a id="quota-status_update"></a>
+### <span class="font-mono">quota/status_update</span>
+
+**UNSTABLE**
+
+This capability is not part of the spec yet, and may be removed or changed at any point.
+
+Notification that the quota of the accounts the Agent uses changed.
+
+Only sent by Agents that advertise the `quota` capability.
+
+#### <span class="font-mono">QuotaStatusUpdateNotification</span>
+
+**UNSTABLE**
+
+This capability is not part of the spec yet, and may be removed or changed at any point.
+
+Notification sent by the Agent when the quota data it holds changes.
+
+Carries the same fields as the `quota/status` response. Each notification is a full
+snapshot that replaces the one the Client holds. Agents that advertise the `quota`
+capability MAY send it at any time after `initialize`, and SHOULD NOT send a snapshot
+that is the same as the last one sent on the connection.
+
+**Type:** Object
+
+**Properties:**
+
+<ResponseField name="_meta" type={"object | null"} >
+  The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
+Implementations MUST NOT assign meaning to keys they do not recognize.
+
+See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/draft/extensibility)
+
+</ResponseField>
+<ResponseField name="pools" type={<a href="#quotapool">QuotaPool[]</a>} required>
+  Every quota pool the Agent knows about, in display order.
+
+Required. An empty list means the Agent has no quota data for the accounts it uses.
+
+</ResponseField>
+
 <a id="session-request_permission"></a>
 ### <span class="font-mono">session/request_permission</span>
 
@@ -2895,6 +3005,18 @@ Provider configuration capabilities supported by the Agent.
 
 Optional. Omitted and `null` are equivalent and mean the Agent does not advertise support.
 Supplying `{}` means the Agent supports provider configuration methods.
+
+</ResponseField>
+<ResponseField name="quota" type={<><span><a href="#quotacapabilities">QuotaCapabilities</a></span><span> | null</span></>} >
+  **UNSTABLE**
+
+This capability is not part of the spec yet, and may be removed or changed at any point.
+
+Quota capabilities supported by the Agent.
+
+Optional. Omitted and `null` are equivalent and mean the Agent does not advertise support.
+Supplying `{}` means the Agent supports the `quota/status` method and can send
+`quota/status_update` notifications.
 
 </ResponseField>
 <ResponseField name="session" type={<><span><a href="#sessioncapabilities">SessionCapabilities</a></span><span> | null</span></>} >
@@ -6187,6 +6309,15 @@ range LSP reserves (-32899 to -32800).
   `UnsupportedProtocolVersionErrorData`.
 </ResponseField>
 
+<ResponseField name="-32003" type="int32">
+**Quota exceeded**: A quota limit was reached. The error data is a `QuotaExceededErrorData`.
+
+**UNSTABLE**
+
+This capability is not part of the spec yet, and may be removed or changed at any point.
+
+</ResponseField>
+
 <ResponseField name="Other" type="int32">
   Other undefined error code.
 </ResponseField>
@@ -6235,6 +6366,44 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/d
 </ResponseField>
 <ResponseField name="sessionId" type={<a href="#sessionid">SessionId</a>} required>
   The session ID from the request.
+</ResponseField>
+
+</Expandable>
+</ResponseField>
+
+<ResponseField name="QuotaExceeded">
+{""}
+
+<Expandable title="Properties">
+
+<ResponseField name="_meta" type={"object | null"} >
+  The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
+Implementations MUST NOT assign meaning to keys they do not recognize.
+
+See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/draft/extensibility)
+
+</ResponseField>
+<ResponseField name="meterId" type={<><span><a href="#quotameterid">QuotaMeterId</a></span><span> | null</span></>} >
+  The meter whose limit was reached. Matches a `meterId` in that pool.
+
+Optional. Omitted and `null` are equivalent and mean the meter is not reported.
+
+</ResponseField>
+<ResponseField name="poolId" type={<><span><a href="#quotapoolid">QuotaPoolId</a></span><span> | null</span></>} >
+  The pool whose limit was reached. Matches a `poolId` in the snapshot.
+
+Optional. Omitted and `null` are equivalent and mean the pool is not reported.
+
+</ResponseField>
+<ResponseField name="resetsAt" type={"string | null"} >
+  RFC 3339 timestamp of when the limit resets. It repeats the `resetsAt` of the meter,
+so Clients can use the error without the snapshot.
+
+Optional. Omitted and `null` are equivalent and mean no reset time is reported.
+
+    - Format: `date-time`
+
 </ResponseField>
 
 </Expandable>
@@ -8331,6 +8500,310 @@ metadata to their interactions. Omitted and `null` are equivalent and mean no me
 Implementations MUST NOT assign meaning to keys they do not recognize.
 
 See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/draft/extensibility)
+
+</ResponseField>
+
+## <span class="font-mono">QuotaCapabilities</span>
+
+**UNSTABLE**
+
+This capability is not part of the spec yet, and may be removed or changed at any point.
+
+Quota capabilities supported by the Agent.
+
+Supplying `{}` means the Agent supports the `quota/status` method and can send
+`quota/status_update` notifications.
+
+**Type:** Object
+
+**Properties:**
+
+<ResponseField name="_meta" type={"object | null"} >
+  The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
+Implementations MUST NOT assign meaning to keys they do not recognize.
+
+See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/draft/extensibility)
+
+</ResponseField>
+
+## <span class="font-mono">QuotaExceededErrorData</span>
+
+**UNSTABLE**
+
+This capability is not part of the spec yet, and may be removed or changed at any point.
+
+Data for the `-32003` (Quota exceeded) error.
+
+Every field is optional. `poolId` and `meterId` match the snapshot the Client holds from
+`quota/status` or `quota/status_update`. Agents that do not advertise the `quota`
+capability SHOULD omit them.
+
+**Type:** Object
+
+**Properties:**
+
+<ResponseField name="_meta" type={"object | null"} >
+  The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
+Implementations MUST NOT assign meaning to keys they do not recognize.
+
+See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/draft/extensibility)
+
+</ResponseField>
+<ResponseField name="meterId" type={<><span><a href="#quotameterid">QuotaMeterId</a></span><span> | null</span></>} >
+  The meter whose limit was reached. Matches a `meterId` in that pool.
+
+Optional. Omitted and `null` are equivalent and mean the meter is not reported.
+
+</ResponseField>
+<ResponseField name="poolId" type={<><span><a href="#quotapoolid">QuotaPoolId</a></span><span> | null</span></>} >
+  The pool whose limit was reached. Matches a `poolId` in the snapshot.
+
+Optional. Omitted and `null` are equivalent and mean the pool is not reported.
+
+</ResponseField>
+<ResponseField name="resetsAt" type={"string | null"} >
+  RFC 3339 timestamp of when the limit resets. It repeats the `resetsAt` of the meter,
+so Clients can use the error without the snapshot.
+
+Optional. Omitted and `null` are equivalent and mean no reset time is reported.
+
+    - Format: `date-time`
+
+</ResponseField>
+
+## <span class="font-mono">QuotaMeter</span>
+
+**UNSTABLE**
+
+This capability is not part of the spec yet, and may be removed or changed at any point.
+
+One measurement of a quota pool, such as a 5-hour window, a weekly window, a balance,
+or a spend cap.
+
+Every value is optional. Agents report what their provider reports, and MUST NOT make
+up a value that the provider did not report.
+
+**Type:** Object
+
+**Properties:**
+
+<ResponseField name="_meta" type={"object | null"} >
+  The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
+Implementations MUST NOT assign meaning to keys they do not recognize.
+
+See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/draft/extensibility)
+
+</ResponseField>
+<ResponseField name="label" type={"string | null"} >
+  Human-readable name for the meter, suitable for display on its own as plain text,
+for example `5-hour limit`.
+
+Optional. Omitted and `null` are equivalent and mean no label is reported.
+
+</ResponseField>
+<ResponseField name="limit" type={"number | null"} >
+  Size of the limit, in `unit`.
+
+Optional. Omitted and `null` are equivalent and mean no limit is reported.
+Neither means that the meter is unlimited.
+
+</ResponseField>
+<ResponseField name="meterId" type={<a href="#quotameterid">QuotaMeterId</a>} required>
+  Identifies the meter. Unique within its pool.
+
+The Agent chooses the value and keeps it stable, as it does for the pool
+identifier. Clients do not interpret it.
+
+</ResponseField>
+<ResponseField name="remaining" type={"number | null"} >
+  Amount left, in `unit`, for example a balance.
+
+Optional. Omitted and `null` are equivalent and mean no remaining amount is reported.
+
+</ResponseField>
+<ResponseField name="resetsAt" type={"string | null"} >
+  RFC 3339 timestamp of when the window or period resets.
+
+Optional. Omitted and `null` are equivalent and mean no reset time is reported.
+
+    - Format: `date-time`
+
+</ResponseField>
+<ResponseField name="status" type={<><span><a href="#quotameterstatus">QuotaMeterStatus</a></span><span> | null</span></>} >
+  How close the meter is to its limit, as judged by the Agent or its provider.
+
+Optional. Omitted and `null` are equivalent and mean no status is reported.
+
+</ResponseField>
+<ResponseField name="unit" type={"string | null"} >
+  Unit of `used`, `limit`, and `remaining`: an ISO 4217 currency code (three uppercase
+letters, such as `USD`), or another unit in lowercase, such as `requests`, `tokens`,
+or `credits`. A currency amount is in the currency's main unit, for example `12.5`
+with `USD`.
+
+Optional. Omitted and `null` are equivalent and mean the provider did not report a
+unit. Agents MUST NOT guess a unit that the provider did not report.
+
+</ResponseField>
+<ResponseField name="used" type={"number | null"} >
+  Amount used in the current window or period, in `unit`.
+
+Optional. Omitted and `null` are equivalent and mean no used amount is reported.
+
+</ResponseField>
+<ResponseField name="usedPercent" type={"number | null"} >
+  Percentage of the limit that is used, from 0 to 100. The value can be above 100
+when the provider reports usage over the limit.
+
+Optional. Omitted and `null` are equivalent and mean no percentage is reported.
+
+</ResponseField>
+<ResponseField name="window" type={"string | null"} >
+  Length of the window or period as an ISO 8601 duration, such as `PT5H`, `P7D`, or
+`P1M`. Agents SHOULD send it whenever the provider reports the length.
+
+Optional. Omitted and `null` are equivalent and mean no length is reported.
+
+</ResponseField>
+
+## <span class="font-mono">QuotaMeterId</span>
+
+**UNSTABLE**
+
+This capability is not part of the spec yet, and may be removed or changed at any point.
+
+Typed identifier of a quota meter. It is unique within its pool.
+
+**Type:** `string`
+
+## <span class="font-mono">QuotaMeterStatus</span>
+
+**UNSTABLE**
+
+This capability is not part of the spec yet, and may be removed or changed at any point.
+
+How close a quota meter is to its limit.
+
+**Type:** Union
+
+<ResponseField name="ok" type="string">
+  Within the limit.
+</ResponseField>
+
+<ResponseField name="warning" type="string">
+  Close to the limit.
+</ResponseField>
+
+<ResponseField name="exceeded" type="string">
+  The limit has been reached.
+</ResponseField>
+
+<ResponseField name="other" type="string">
+Custom or future meter status.
+
+Values beginning with `_` are reserved for implementation-specific
+extensions. Unknown values that do not begin with `_` are reserved for
+future ACP variants.
+
+</ResponseField>
+
+## <span class="font-mono">QuotaPool</span>
+
+**UNSTABLE**
+
+This capability is not part of the spec yet, and may be removed or changed at any point.
+
+An allowance that usage counts against, such as a plan allowance, a per-model
+allowance, a credit balance, or a budget for extra usage.
+
+**Type:** Object
+
+**Properties:**
+
+<ResponseField name="_meta" type={"object | null"} >
+  The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
+Implementations MUST NOT assign meaning to keys they do not recognize.
+
+See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/draft/extensibility)
+
+</ResponseField>
+<ResponseField name="description" type={"string | null"} >
+  Short plain-text description shown with the label, for example the reason the pool
+is unavailable.
+
+Optional. Omitted and `null` are equivalent and mean no description is reported.
+
+</ResponseField>
+<ResponseField name="label" type={"string | null"} >
+  Human-readable name for the pool, suitable for display on its own as plain text,
+for example `Plan usage`.
+
+Optional. Omitted and `null` are equivalent and mean no label is reported.
+
+</ResponseField>
+<ResponseField name="meters" type={<a href="#quotameter">QuotaMeter[]</a>} required>
+  The measurements of this pool, in display order.
+
+Required. The list can be empty, for example for a pool that is not enabled.
+
+</ResponseField>
+<ResponseField name="poolId" type={<a href="#quotapoolid">QuotaPoolId</a>} required>
+  Identifies the pool. Unique within the snapshot.
+
+The Agent chooses the value and SHOULD keep it the same across snapshots and
+connections. Clients do not interpret it.
+
+</ResponseField>
+<ResponseField name="state" type={<><span><a href="#quotapoolstate">QuotaPoolState</a></span><span> | null</span></>} >
+  Whether the pool can be used now.
+
+Optional. Omitted and `null` are equivalent and mean the Agent does not know.
+Clients MUST treat values they do not recognize as `unavailable`.
+
+</ResponseField>
+
+## <span class="font-mono">QuotaPoolId</span>
+
+**UNSTABLE**
+
+This capability is not part of the spec yet, and may be removed or changed at any point.
+
+Typed identifier of a quota pool.
+
+**Type:** `string`
+
+## <span class="font-mono">QuotaPoolState</span>
+
+**UNSTABLE**
+
+This capability is not part of the spec yet, and may be removed or changed at any point.
+
+Whether a quota pool can be used.
+
+**Type:** Union
+
+<ResponseField name="available" type="string">
+  The pool can be used.
+</ResponseField>
+
+<ResponseField name="exhausted" type="string">
+  A limit of the pool has been reached, or its balance is used up.
+</ResponseField>
+
+<ResponseField name="unavailable" type="string">
+  The pool cannot be used for another reason, such as a setting or a policy.
+</ResponseField>
+
+<ResponseField name="other" type="string">
+Custom or future pool state.
+
+Values beginning with `_` are reserved for implementation-specific
+extensions. Unknown values that do not begin with `_` are reserved for
+future ACP variants.
 
 </ResponseField>
 

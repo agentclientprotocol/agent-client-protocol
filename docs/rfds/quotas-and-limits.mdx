@@ -397,8 +397,13 @@ not enabled or a policy that forbids it.
 ### `Quota exceeded` error
 
 `Quota exceeded` is a new ACP error code for a request or a prompt that fails because a quota limit was reached. Its
-number will be assigned from the range that the [Errors](/protocol/v2/error) page reserves for ACP. The examples use
-`-32003` as a placeholder.
+number is `-32003`.
+
+The number comes from `-32000` to `-32019`, where ACP's `-32000` and `-32002` already are. That is the first part of the
+block that JSON-RPC reserves for implementation-defined errors, `-32000` to `-32099`. [MCP's error code
+policy](https://modelcontextprotocol.io/specification/2026-07-28/basic#error-codes) allocates no new codes in that part,
+so MCP will not give `-32003` another meaning. MCP defines its own codes in `-32020` to `-32099`. ACP uses a number from
+there only for the same error, as with `-32022` (Unsupported protocol version).
 
 For a prompt, the Agent reports the error where ACP [reports any prompt
 failure](/protocol/v2/prompt-lifecycle#failures):
@@ -875,6 +880,9 @@ duration also goes with the RFC 3339 timestamps that ACP uses.
 
 ## Revision history
 
+- 2026-12-07: Steps 1 and 2 of the plan landed. The v1 and v2 unstable schemas have `quota/status`,
+  `quota/status_update`, the `quota` capability, the quota types and the `-32003` (Quota exceeded) error code, behind
+  the `unstable_quota` feature. `-32003` is no longer a placeholder.
 - 2026-12-07: Rename `quota/read` and `quota/update` to `quota/status` and `quota/status_update`, after `auth/status`
   and `auth/status_update`. Rename the pool and meter `id` fields to `poolId` and `meterId`. Remove `updatedAt`. Replace
   `Quantity` with plain numbers and a `unit` on the meter. Remove the rule that every meter has at least one value.

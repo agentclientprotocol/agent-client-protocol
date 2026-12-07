@@ -30,6 +30,8 @@ use super::StateUpdate;
 use super::AUTH_STATUS_UPDATE_NOTIFICATION;
 #[cfg(feature = "unstable_mcp_over_acp")]
 use super::mcp::{MCP_MESSAGE_METHOD_NAME, MessageMcpNotification};
+#[cfg(feature = "unstable_quota")]
+use super::{QuotaCapabilities, QuotaStatusRequest, QuotaStatusResponse};
 
 // Initialize
 
@@ -6218,6 +6220,20 @@ pub struct AgentCapabilities {
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
     pub providers: Option<ProvidersCapabilities>,
+    /// **UNSTABLE**
+    ///
+    /// This capability is not part of the spec yet, and may be removed or changed at any point.
+    ///
+    /// Quota capabilities supported by the Agent.
+    ///
+    /// Optional. Omitted and `null` are equivalent and mean the Agent does not advertise support.
+    /// Supplying `{}` means the Agent supports the `quota/status` method and can send
+    /// `quota/status_update` notifications.
+    #[cfg(feature = "unstable_quota")]
+    #[serde_as(deserialize_as = "DefaultOnError")]
+    #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
+    #[serde(default)]
+    pub quota: Option<QuotaCapabilities>,
     /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
     /// metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
     /// Implementations MUST NOT assign meaning to keys they do not recognize.
@@ -6268,6 +6284,18 @@ impl AgentCapabilities {
     #[must_use]
     pub fn providers(mut self, providers: impl IntoOption<ProvidersCapabilities>) -> Self {
         self.providers = providers.into_option();
+        self
+    }
+
+    /// **UNSTABLE**
+    ///
+    /// This capability is not part of the spec yet, and may be removed or changed at any point.
+    ///
+    /// Quota capabilities supported by the Agent.
+    #[cfg(feature = "unstable_quota")]
+    #[must_use]
+    pub fn quota(mut self, quota: impl IntoOption<QuotaCapabilities>) -> Self {
+        self.quota = quota.into_option();
         self
     }
 
@@ -7831,6 +7859,9 @@ pub struct AgentMethodNames {
     /// Method for querying the Agent's authentication state.
     #[cfg(feature = "unstable_auth_status")]
     pub auth_status: &'static str,
+    /// Method for querying the quota of the accounts the Agent uses.
+    #[cfg(feature = "unstable_quota")]
+    pub quota_status: &'static str,
 }
 
 /// Constant containing all Agent method names.
@@ -7870,6 +7901,8 @@ pub const AGENT_METHOD_NAMES: AgentMethodNames = AgentMethodNames {
     auth_logout: AUTH_LOGOUT_METHOD_NAME,
     #[cfg(feature = "unstable_auth_status")]
     auth_status: AUTH_STATUS_METHOD_NAME,
+    #[cfg(feature = "unstable_quota")]
+    quota_status: QUOTA_STATUS_METHOD_NAME,
 };
 
 /// Method name for the initialize request.
@@ -7928,6 +7961,9 @@ pub(crate) const AUTH_LOGOUT_METHOD_NAME: &str = "auth/logout";
 /// Method name for the `auth/status` request.
 #[cfg(feature = "unstable_auth_status")]
 pub(crate) const AUTH_STATUS_METHOD_NAME: &str = "auth/status";
+/// Method name for the `quota/status` request.
+#[cfg(feature = "unstable_quota")]
+pub(crate) const QUOTA_STATUS_METHOD_NAME: &str = "quota/status";
 
 /// All possible requests that a Client can send to an Agent.
 ///
@@ -8011,6 +8047,16 @@ pub enum ClientRequest {
     /// It MUST NOT change any Agent state, and Agents MUST NOT reject it with `-32000` (Authentication required).
     #[cfg(feature = "unstable_auth_status")]
     AuthStatusRequest(Box<AuthStatusRequest>),
+    /// **UNSTABLE**
+    ///
+    /// This capability is not part of the spec yet, and may be removed or changed at any point.
+    ///
+    /// Returns a snapshot of the quota of the accounts the Agent uses.
+    ///
+    /// This method is only available if the Agent advertises the `quota` capability.
+    /// It names no session.
+    #[cfg(feature = "unstable_quota")]
+    QuotaStatusRequest(Box<QuotaStatusRequest>),
     /// Creates a new conversation session with the Agent.
     ///
     /// Sessions represent independent conversation contexts with their own history and state.
@@ -8165,6 +8211,8 @@ impl_request_dispatch! {
         LogoutAuthRequest => LogoutAuthResponse: AGENT_METHOD_NAMES.auth_logout,
         #[cfg(feature = "unstable_auth_status")]
         AuthStatusRequest => AuthStatusResponse: AGENT_METHOD_NAMES.auth_status,
+        #[cfg(feature = "unstable_quota")]
+        QuotaStatusRequest => QuotaStatusResponse: AGENT_METHOD_NAMES.quota_status,
         NewSessionRequest => NewSessionResponse: AGENT_METHOD_NAMES.session_new,
         ListSessionsRequest => ListSessionsResponse: AGENT_METHOD_NAMES.session_list,
         DeleteSessionRequest => DeleteSessionResponse: AGENT_METHOD_NAMES.session_delete,
@@ -8220,6 +8268,9 @@ pub enum AgentResponse {
     /// Successful result returned for an `auth/status` request.
     #[cfg(feature = "unstable_auth_status")]
     AuthStatusResponse(Box<AuthStatusResponse>),
+    /// Successful result returned for a `quota/status` request.
+    #[cfg(feature = "unstable_quota")]
+    QuotaStatusResponse(Box<QuotaStatusResponse>),
     /// Successful result returned for a `session/new` request.
     NewSessionResponse(Box<NewSessionResponse>),
     /// Successful result returned for a `session/list` request.

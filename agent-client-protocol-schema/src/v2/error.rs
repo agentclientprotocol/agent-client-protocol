@@ -18,6 +18,8 @@ use serde::{Deserialize, Serialize};
 use serde_with::{DefaultOnError, serde_as, skip_serializing_none};
 
 use super::{Meta, SessionId};
+#[cfg(feature = "unstable_quota")]
+use super::{QuotaMeterId, QuotaPoolId};
 use crate::{IntoOption, ProtocolVersion};
 
 /// Convenience result type using this protocol version's error type.
@@ -64,6 +66,8 @@ pub struct Error {
 enum ErrorData {
     UnsupportedProtocolVersion(UnsupportedProtocolVersionErrorData),
     SessionNotFound(SessionNotFoundErrorData),
+    #[cfg(feature = "unstable_quota")]
+    QuotaExceeded(QuotaExceededErrorData),
     Other(serde_json::Value),
 }
 
@@ -143,6 +147,93 @@ impl SessionNotFoundErrorData {
             session_id: session_id.into(),
             meta: None,
         }
+    }
+
+    /// Sets optional metadata.
+    #[must_use]
+    pub fn meta(mut self, meta: impl IntoOption<Meta>) -> Self {
+        self.meta = meta.into_option();
+        self
+    }
+}
+
+/// **UNSTABLE**
+///
+/// This capability is not part of the spec yet, and may be removed or changed at any point.
+///
+/// Data for the `-32003` (Quota exceeded) error.
+///
+/// Every field is optional. `poolId` and `meterId` match the snapshot the Client holds from
+/// `quota/status` or `quota/status_update`. Agents that do not advertise the `quota`
+/// capability SHOULD omit them.
+#[cfg(feature = "unstable_quota")]
+#[serde_as]
+#[skip_serializing_none]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+#[derive(Default, Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+#[non_exhaustive]
+pub struct QuotaExceededErrorData {
+    /// The pool whose limit was reached. Matches a `poolId` in the snapshot.
+    ///
+    /// Optional. Omitted and `null` are equivalent and mean the pool is not reported.
+    #[serde_as(deserialize_as = "DefaultOnError")]
+    #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
+    #[serde(default)]
+    pub pool_id: Option<QuotaPoolId>,
+    /// The meter whose limit was reached. Matches a `meterId` in that pool.
+    ///
+    /// Optional. Omitted and `null` are equivalent and mean the meter is not reported.
+    #[serde_as(deserialize_as = "DefaultOnError")]
+    #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
+    #[serde(default)]
+    pub meter_id: Option<QuotaMeterId>,
+    /// RFC 3339 timestamp of when the limit resets. It repeats the `resetsAt` of the meter,
+    /// so Clients can use the error without the snapshot.
+    ///
+    /// Optional. Omitted and `null` are equivalent and mean no reset time is reported.
+    #[serde_as(deserialize_as = "DefaultOnError")]
+    #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true, "format" = "date-time")))]
+    #[serde(default)]
+    pub resets_at: Option<String>,
+    /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+    /// metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
+    /// Implementations MUST NOT assign meaning to keys they do not recognize.
+    ///
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
+    #[serde_as(deserialize_as = "DefaultOnError")]
+    #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
+    #[serde(default, rename = "_meta")]
+    pub meta: Option<Meta>,
+}
+
+#[cfg(feature = "unstable_quota")]
+impl QuotaExceededErrorData {
+    /// Builds empty data. Use the builder methods to set what the Agent knows.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// The pool whose limit was reached.
+    #[must_use]
+    pub fn pool_id(mut self, pool_id: impl IntoOption<QuotaPoolId>) -> Self {
+        self.pool_id = pool_id.into_option();
+        self
+    }
+
+    /// The meter whose limit was reached.
+    #[must_use]
+    pub fn meter_id(mut self, meter_id: impl IntoOption<QuotaMeterId>) -> Self {
+        self.meter_id = meter_id.into_option();
+        self
+    }
+
+    /// RFC 3339 timestamp of when the limit resets.
+    #[must_use]
+    pub fn resets_at(mut self, resets_at: impl IntoOption<String>) -> Self {
+        self.resets_at = resets_at.into_option();
+        self
     }
 
     /// Sets optional metadata.
@@ -250,6 +341,18 @@ impl Error {
         )
     }
 
+    /// **UNSTABLE**
+    ///
+    /// This capability is not part of the spec yet, and may be removed or changed at any point.
+    ///
+    /// A quota limit was reached. Attach a [`QuotaExceededErrorData`] with [`Error::data`]
+    /// to say which limit and when it resets.
+    #[cfg(feature = "unstable_quota")]
+    #[must_use]
+    pub fn quota_exceeded() -> Self {
+        ErrorCode::QuotaExceeded.into()
+    }
+
     /// Converts a standard error into an internal JSON-RPC error.
     ///
     /// The error's string representation is included as additional data.
@@ -301,6 +404,10 @@ pub enum ErrorCode {
     RequestCancelled, // -32800
 
     // Custom errors
+    //
+    // New ACP codes go in -32000 to -32019. MCP allocates no new codes in that part of the
+    // range, so a code there cannot collide with a later MCP code. Use a number from -32020
+    // to -32099 only for an MCP code with the same meaning, as with -32022.
     /// Authentication is required before this operation can be performed.
     #[cfg_attr(feature = "schemars", schemars(transform = error_code_transform))]
     #[strum(to_string = "Authentication required")]
@@ -314,6 +421,15 @@ pub enum ErrorCode {
     #[cfg_attr(feature = "schemars", schemars(transform = error_code_transform))]
     #[strum(to_string = "Unsupported protocol version")]
     UnsupportedProtocolVersion, // -32022
+    /// A quota limit was reached. The error data is a [`QuotaExceededErrorData`].
+    ///
+    /// **UNSTABLE**
+    ///
+    /// This capability is not part of the spec yet, and may be removed or changed at any point.
+    #[cfg(feature = "unstable_quota")]
+    #[cfg_attr(feature = "schemars", schemars(transform = error_code_transform))]
+    #[strum(to_string = "Quota exceeded")]
+    QuotaExceeded, // -32003
     /// Other undefined error code.
     #[cfg_attr(feature = "schemars", schemars(untagged))]
     #[strum(to_string = "Unknown error")]
@@ -332,6 +448,8 @@ impl From<i32> for ErrorCode {
             -32000 => ErrorCode::AuthRequired,
             -32002 => ErrorCode::ResourceNotFound,
             -32022 => ErrorCode::UnsupportedProtocolVersion,
+            #[cfg(feature = "unstable_quota")]
+            -32003 => ErrorCode::QuotaExceeded,
             _ => ErrorCode::Other(value),
         }
     }
@@ -349,6 +467,8 @@ impl From<ErrorCode> for i32 {
             ErrorCode::AuthRequired => -32000,
             ErrorCode::ResourceNotFound => -32002,
             ErrorCode::UnsupportedProtocolVersion => -32022,
+            #[cfg(feature = "unstable_quota")]
+            ErrorCode::QuotaExceeded => -32003,
             ErrorCode::Other(value) => value,
         }
     }
@@ -377,6 +497,8 @@ fn error_code_transform(schema: &mut Schema) {
         "AuthRequired" => ErrorCode::AuthRequired,
         "ResourceNotFound" => ErrorCode::ResourceNotFound,
         "UnsupportedProtocolVersion" => ErrorCode::UnsupportedProtocolVersion,
+        #[cfg(feature = "unstable_quota")]
+        "QuotaExceeded" => ErrorCode::QuotaExceeded,
         _ => panic!("Unexpected error code name {name}"),
     };
     let mut description = schema
@@ -475,6 +597,50 @@ mod tests {
         assert_eq!(
             Error::unsupported_protocol_version(ProtocolVersion::V1, &[]).data,
             Some(serde_json::json!({ "requested": 1, "supported": [] }))
+        );
+    }
+
+    #[cfg(feature = "unstable_quota")]
+    #[test]
+    fn quota_exceeded_carries_typed_data() {
+        assert_eq!(ErrorCode::from(-32003), ErrorCode::QuotaExceeded);
+        assert_eq!(i32::from(ErrorCode::QuotaExceeded), -32003);
+
+        let data = QuotaExceededErrorData::new()
+            .pool_id(QuotaPoolId::new("plan"))
+            .meter_id(QuotaMeterId::new("five_hour"))
+            .resets_at("2026-10-06T18:00:00Z");
+        let error = Error::quota_exceeded().data(serde_json::to_value(&data).ok());
+        assert_eq!(
+            serde_json::to_value(&error).unwrap(),
+            serde_json::json!({
+                "code": -32003,
+                "message": "Quota exceeded",
+                "data": {
+                    "poolId": "plan",
+                    "meterId": "five_hour",
+                    "resetsAt": "2026-10-06T18:00:00Z"
+                },
+            })
+        );
+        assert_eq!(
+            serde_json::from_value::<QuotaExceededErrorData>(error.data.unwrap()).unwrap(),
+            data
+        );
+
+        // Every field is optional. Omitted and `null` both mean the value is not reported.
+        for wire in [
+            serde_json::json!({}),
+            serde_json::json!({"poolId": null, "meterId": null, "resetsAt": null}),
+        ] {
+            assert_eq!(
+                serde_json::from_value::<QuotaExceededErrorData>(wire).unwrap(),
+                QuotaExceededErrorData::new()
+            );
+        }
+        assert_eq!(
+            serde_json::to_value(Error::quota_exceeded()).unwrap(),
+            serde_json::json!({"code": -32003, "message": "Quota exceeded"})
         );
     }
 

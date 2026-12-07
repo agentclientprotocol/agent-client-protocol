@@ -3284,6 +3284,7 @@ or Client **MAY** ignore a `$/` notification it cannot act on."
                 "logout" => self.agent.get("LogoutRequest").unwrap(),
                 "auth/logout" => self.agent.get("LogoutAuthRequest").unwrap(),
                 "auth/status" => self.agent.get("AuthStatusRequest").unwrap(),
+                "quota/status" => self.agent.get("QuotaStatusRequest").unwrap(),
                 "mcp/message" => self.agent.get("MessageMcpNotification").unwrap(),
                 _ => panic!("Introduced a method? Add it here :)"),
             }
@@ -3311,6 +3312,7 @@ or Client **MAY** ignore a `$/` notification it cannot act on."
                     self.client.get("CompleteElicitationNotification").unwrap()
                 }
                 "auth/status_update" => self.client.get("AuthStatusUpdateNotification").unwrap(),
+                "quota/status_update" => self.client.get("QuotaStatusUpdateNotification").unwrap(),
                 "mcp/message" => self.client.get("MessageMcpRequest").unwrap(),
                 _ => panic!("Introduced a method? Add it here :)"),
             }
