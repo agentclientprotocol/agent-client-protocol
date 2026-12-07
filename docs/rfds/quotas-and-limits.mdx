@@ -308,32 +308,16 @@ An allowance that usage counts against.
 
 #### `QuotaPoolState`
 
-Whether a pool can be used. It is a string. ACP defines the values below and can add more later.
+Whether a pool can be used.
 
-| Value           | Meaning                                                                                                       |
-| --------------- | ------------------------------------------------------------------------------------------------------------- |
-| `available`     | The pool can be used.                                                                                         |
-| `exhausted`     | A limit of the pool has been reached, or its balance is used up.                                              |
-| `unavailable`   | The pool cannot be used, and the Agent has no more specific reason.                                           |
-| `not_enabled`   | The pool exists but is not turned on. For example, the user has not opted in to overage or has not set it up. |
-| `not_permitted` | A policy forbids the pool, for example an organization, seat or plan setting.                                 |
+| Value         | Meaning                                                                    |
+| ------------- | -------------------------------------------------------------------------- |
+| `available`   | The pool can be used.                                                      |
+| `exhausted`   | A limit of the pool has been reached, or its balance is used up.           |
+| `unavailable` | The pool cannot be used for another reason, such as a setting or a policy. |
 
 Values starting with `_` are reserved for implementation-specific extensions. Other unknown values are reserved for
-future ACP states.
-
-`not_enabled` and `not_permitted` each give a reason. An Agent sends one of them only when its provider reports that
-reason. When the Agent knows that the pool cannot be used but not why, it sends `unavailable`.
-
-`state` describes the pool for the account. It does not say whether a session's model or other config options can use
-the pool. The FAQ covers [which model a pool applies to](#how-does-a-client-know-which-model-a-pool-applies-to).
-
-**Only `available` means the pool can be used.** A Client MUST NOT treat a pool as usable for any other value, including
-a value it does not know and a value that starts with `_`. It SHOULD show an unknown value as it shows `unavailable`. An
-unknown value does not mean that a limit was reached. If `state` is absent, the Client MUST NOT say whether the pool can
-be used.
-
-A future value that also means "usable" would need a new capability or a new field, because existing Clients would show
-it as `unavailable`.
+future ACP states. A Client MUST treat a value it does not know as `unavailable`.
 
 #### `QuotaMeter`
 
@@ -379,7 +363,7 @@ Client that needs to tell windows apart reads `window`.
 
 #### `QuotaMeterStatus`
 
-How close a meter is to its limit. It is a string. ACP defines the values below and can add more later.
+How close a meter is to its limit.
 
 | Value      | Meaning                     |
 | ---------- | --------------------------- |
@@ -523,8 +507,8 @@ agent polls.
 
 ##### Pool `extra_usage` ("Extra usage")
 
-- `state`: from the overage status and the reason it is disabled. Out of credits becomes `exhausted`, disabled by the
-  organization becomes `not_permitted`, and not set up becomes `not_enabled`.
+- `state`: from the overage status and the reason it is disabled. Out of credits becomes `exhausted`. Disabled by the
+  organization or not set up becomes `unavailable`.
 - Meter `monthly_cap` ("Monthly spend limit"): `used_credits` and `monthly_limit`, which are in minor units, become
   `used` and `limit` in the account's currency. `overageResetsAt` becomes `resetsAt`. When there is no cap,
   `monthly_limit` is absent and the meter has only `used`.
@@ -612,7 +596,7 @@ the call at startup, on demand, and after a response when its cached data is too
 
 ##### Pool `ai_credits` ("AI credits")
 
-- `state`: `not_enabled` when the user turned credits off, and `available` otherwise. The snapshot does not say which
+- `state`: `unavailable` when the user turned credits off, and `available` otherwise. The snapshot does not say which
   models can use them.
 - Meter `balance`: `remainingCredits`, an integer in a string, becomes `remaining` in `credits`.
 
@@ -670,8 +654,7 @@ The data comes from the account quota call, which the agent polls.
 
 ##### Pool `premium_overage` ("Additional premium requests")
 
-- `state`: `available` when `overageAllowedWithExhaustedQuota` is true. When it is false, the provider doesn't say why,
-  so `state` is `unavailable`.
+- `state`: `available` when `overageAllowedWithExhaustedQuota` is true, and `unavailable` when it is false.
 - Meter `overage`: `overage` becomes `used` in `requests`, with no `limit`.
 
 ```json
@@ -846,19 +829,15 @@ AI credits. We removed the state.
 A later revision could let a pool list the config option values it applies to. A Client could then work out, for any
 session, which pools its current options use. The session would need no quota state of its own.
 
-### Why these pool states?
+### Why only three pool states?
 
-`available`, `exhausted` and `unavailable` are the smallest useful set. They mean usable, used up, and not usable for
-another reason. Three of the five agents in the mappings report `exhausted`, and it is the state of a pool after a
-`Quota exceeded` error. `unavailable` is also how a Client shows a value it does not know.
+`available`, `exhausted` and `unavailable` mean usable, used up, and not usable for another reason. A Client handles
+each one differently. An exhausted pool comes back when a meter resets, and an unavailable pool does not.
 
-`not_enabled` and `not_permitted` are the two reasons that change what the user does next. A user can turn on a pool
-that is not enabled. A pool that a policy forbids needs an administrator. Claude Code and Gemini CLI report the first.
-Only Claude Code reports the second. It stays because an organization policy is not particular to one provider. A Client
-that does not tell the two apart shows both as `unavailable`.
-
-More specific reasons are left out. A Client shows an unknown value as `unavailable`, so ACP can add a value later
-without breaking existing Clients.
+Earlier revisions also had values that gave the reason a pool is unavailable: `not_enabled`, `not_permitted` and
+`not_eligible`. Few agents report a reason. Claude Code and Gemini CLI report the first, and one agent reports each of
+the other two. A reason also changes only the text that a Client shows. ACP can add a value later without breaking
+existing Clients, because a Client treats a value it does not know as `unavailable`.
 
 ### How does this relate to the error classification RFD?
 
@@ -902,9 +881,9 @@ duration also goes with the RFC 3339 timestamps that ACP uses.
 ## Revision history
 
 - 2026-12-07: Rename `quota/read` and `quota/update` to `quota/status` and `quota/status_update`, after `auth/status`
-  and `auth/status_update`. Rename the pool and meter `id` fields to `poolId` and `meterId`. Remove `updatedAt`. Replace
-  `Quantity` with plain numbers and a `unit` on the meter. Remove the rule that every meter has at least one value.
-  Rewrite the prose in plain language.
+  and `auth/status_update`. Rename the pool and meter `id` fields to `poolId` and `meterId`. Remove `updatedAt`.
+  Replace `Quantity` with plain numbers and a `unit` on the meter. Remove the rule that every meter has at least one
+  value. Reduce the pool states to `available`, `exhausted` and `unavailable`. Rewrite the prose in plain language.
 - 2026-12-04: Align with the spec as it stands. Replace the `quota_update` session update with a `quota/update`
   notification for the connection, which follows `auth/status_update`. Remove `sessionId` from `quota/read`, and remove
   the v1 Client capability. Order snapshots by message order, not by `updatedAt`. Report `Quota exceeded` on the `error`
