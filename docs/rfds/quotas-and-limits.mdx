@@ -305,8 +305,7 @@ An allowance that usage counts against.
 | `_meta`       | object           | no       | Extension metadata.                                                                                                                                                                                                              |
 
 `label` and `description` follow the other ACP types that pair a short name with an optional description, such as auth
-accounts and session config options. When a pool is `unavailable` and the provider reports why, the Agent SHOULD give
-the reason in `description`:
+accounts and session config options. An Agent can use `description` to say why a pool is `unavailable`:
 
 ```json
 {
