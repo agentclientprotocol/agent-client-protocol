@@ -431,6 +431,10 @@ The `data` of the error is a `QuotaExceededErrorData` object, as `-32022` (Unsup
 If the provider reports a delay instead of a reset time, the Agent adds the delay to the time it received the provider's
 response and sends the result as `resetsAt`.
 
+When more than one exceeded meter blocks the request (for example, both a 5-hour window and a weekly window), the Agent
+SHOULD report the meter with the latest known `resetsAt`, so a Client can schedule a retry from the error alone without
+immediately hitting the longer limit.
+
 After the user message is inserted:
 
 ```json
