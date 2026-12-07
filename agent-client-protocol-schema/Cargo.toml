@@ -33,6 +33,7 @@ unstable = [
     "unstable_mcp_over_acp",
     "unstable_prompt_suggestions",
     "unstable_proxy_chains",
+    "unstable_quota",
     "unstable_session_archive",
     "unstable_session_cursors",
     "unstable_session_fork",
@@ -51,6 +52,7 @@ unstable_llm_providers = []
 unstable_mcp_over_acp = []
 unstable_prompt_suggestions = []
 unstable_proxy_chains = []
+unstable_quota = []
 unstable_session_archive = []
 unstable_session_cursors = []
 unstable_session_fork = []

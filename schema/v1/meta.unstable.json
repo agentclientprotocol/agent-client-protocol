@@ -24,7 +24,8 @@
     "session_resume": "session/resume",
     "session_close": "session/close",
     "logout": "logout",
-    "auth_status": "auth/status"
+    "auth_status": "auth/status",
+    "quota_status": "quota/status"
   },
   "clientMethods": {
     "session_request_permission": "session/request_permission",
@@ -39,7 +40,8 @@
     "mcp_message": "mcp/message",
     "elicitation_create": "elicitation/create",
     "elicitation_complete": "elicitation/complete",
-    "auth_status_update": "auth/status_update"
+    "auth_status_update": "auth/status_update",
+    "quota_status_update": "quota/status_update"
   },
   "protocolMethods": {
     "cancel_request": "$/cancel_request"

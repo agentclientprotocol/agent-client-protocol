@@ -300,6 +300,13 @@ The Agent **SHOULD** specify whether it supports the following capabilities:
   present, even if their SDK exposes the experimental request types.
 </ResponseField>
 
+<ResponseField name="quota" type="QuotaCapabilities Object">
+  **Unstable.** The [`quota/status`](/rfds/quotas-and-limits) method and the
+  `quota/status_update` notification are available. Omitted or `null` both mean
+  the Agent does not advertise support. Supplying an empty object means the
+  Agent supports them.
+</ResponseField>
+
 #### Session capabilities
 
 Supplying `session: {}` means the Agent supports `session/new`,

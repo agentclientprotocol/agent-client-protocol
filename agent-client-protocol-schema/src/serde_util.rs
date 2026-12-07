@@ -143,6 +143,9 @@ mod default_on_null_tests {
             #[cfg(feature = "unstable_auth_status")]
             $check::<v1::AuthStatusRequest>();
 
+            #[cfg(feature = "unstable_quota")]
+            $check::<v1::QuotaStatusRequest>();
+
             #[cfg(feature = "unstable_session_archive")]
             {
                 $check::<v1::ArchiveSessionResponse>();
@@ -175,6 +178,9 @@ mod default_on_null_tests {
 
                 #[cfg(feature = "unstable_auth_status")]
                 $check::<v2::AuthStatusRequest>();
+
+                #[cfg(feature = "unstable_quota")]
+                $check::<v2::QuotaStatusRequest>();
 
                 #[cfg(feature = "unstable_session_archive")]
                 {

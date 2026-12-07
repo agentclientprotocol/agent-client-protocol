@@ -21,6 +21,8 @@ mod plan;
 mod protocol_level;
 #[cfg(feature = "unstable_proxy_chains")]
 mod proxy;
+#[cfg(feature = "unstable_quota")]
+mod quota;
 mod rpc;
 #[cfg(feature = "schemars")]
 pub(crate) mod schema_util;
@@ -41,6 +43,8 @@ pub use plan::*;
 pub use protocol_level::*;
 #[cfg(feature = "unstable_proxy_chains")]
 pub use proxy::*;
+#[cfg(feature = "unstable_quota")]
+pub use quota::*;
 pub use rpc::*;
 pub use serde_json::value::RawValue;
 pub use terminal::*;

@@ -14,6 +14,8 @@ use serde_with::{DefaultOnError, DefaultOnNull, VecSkipError, serde_as, skip_ser
 
 #[cfg(feature = "unstable_auth_status")]
 use super::AuthStatusUpdateNotification;
+#[cfg(feature = "unstable_quota")]
+use super::QuotaStatusUpdateNotification;
 #[cfg(feature = "unstable_session_cursors")]
 use super::ToolCallId;
 #[cfg(feature = "unstable_end_turn_token_usage")]
@@ -4824,6 +4826,9 @@ pub struct ClientMethodNames {
     /// Notification for authentication status changes.
     #[cfg(feature = "unstable_auth_status")]
     pub auth_status_update: &'static str,
+    /// Notification for quota changes.
+    #[cfg(feature = "unstable_quota")]
+    pub quota_status_update: &'static str,
 }
 
 /// Constant containing all client method names.
@@ -4843,6 +4848,8 @@ pub const CLIENT_METHOD_NAMES: ClientMethodNames = ClientMethodNames {
     elicitation_complete: ELICITATION_COMPLETE_NOTIFICATION,
     #[cfg(feature = "unstable_auth_status")]
     auth_status_update: AUTH_STATUS_UPDATE_NOTIFICATION,
+    #[cfg(feature = "unstable_quota")]
+    quota_status_update: QUOTA_STATUS_UPDATE_NOTIFICATION,
 };
 
 /// Notification name for session updates.
@@ -4870,6 +4877,9 @@ pub(crate) const ELICITATION_COMPLETE_NOTIFICATION: &str = "elicitation/complete
 /// Notification name for authentication status changes.
 #[cfg(feature = "unstable_auth_status")]
 pub(crate) const AUTH_STATUS_UPDATE_NOTIFICATION: &str = "auth/status_update";
+/// Notification name for quota changes.
+#[cfg(feature = "unstable_quota")]
+pub(crate) const QUOTA_STATUS_UPDATE_NOTIFICATION: &str = "quota/status_update";
 
 /// All possible requests that an agent can send to a client.
 ///
@@ -5076,6 +5086,15 @@ pub enum AgentNotification {
     /// Only sent by agents that advertise the `auth.status` capability.
     #[cfg(feature = "unstable_auth_status")]
     AuthStatusUpdateNotification(AuthStatusUpdateNotification),
+    /// **UNSTABLE**
+    ///
+    /// This capability is not part of the spec yet, and may be removed or changed at any point.
+    ///
+    /// Notification that the quota of the accounts the Agent uses changed.
+    ///
+    /// Only sent by Agents that advertise the `quota` capability.
+    #[cfg(feature = "unstable_quota")]
+    QuotaStatusUpdateNotification(QuotaStatusUpdateNotification),
     /// Handles extension notifications from the agent.
     ///
     /// Allows the Agent to send an arbitrary notification that is not part of the ACP spec.
@@ -5092,6 +5111,8 @@ impl_message_dispatch! {
         CompleteElicitationNotification => CLIENT_METHOD_NAMES.elicitation_complete,
         #[cfg(feature = "unstable_auth_status")]
         AuthStatusUpdateNotification => CLIENT_METHOD_NAMES.auth_status_update,
+        #[cfg(feature = "unstable_quota")]
+        QuotaStatusUpdateNotification => CLIENT_METHOD_NAMES.quota_status_update,
     }
     extension ExtNotification(ExtNotification);
 }

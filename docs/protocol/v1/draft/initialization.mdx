@@ -344,6 +344,13 @@ The Agent **SHOULD** specify whether it supports the following capabilities:
   Authentication-related capabilities supported by the Agent.
 </ResponseField>
 
+<ResponseField name="quota" type="QuotaCapabilities Object">
+  **Unstable.** The [`quota/status`](/rfds/quotas-and-limits) method and the
+  `quota/status_update` notification are available. Omitted or `null` both mean
+  the Agent does not advertise support. Supplying an empty object means the
+  Agent supports them.
+</ResponseField>
+
 #### Prompt capabilities
 
 As a baseline, all Agents **MUST** support `text` and `resource_link` content blocks in `session/prompt` requests.

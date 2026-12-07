@@ -2417,6 +2417,15 @@
                   ]
                 },
                 {
+                  "title": "QuotaStatusResponse",
+                  "description": "Successful result returned for a `quota/status` request.",
+                  "allOf": [
+                    {
+                      "$ref": "#/$defs/QuotaStatusResponse"
+                    }
+                  ]
+                },
+                {
                   "title": "NewSessionResponse",
                   "description": "Successful result returned for a `session/new` request.",
                   "allOf": [
@@ -2731,6 +2740,18 @@
           "anyOf": [
             {
               "$ref": "#/$defs/ProvidersCapabilities"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "x-deserialize-default-on-error": true
+        },
+        "quota": {
+          "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nQuota capabilities supported by the Agent.\n\nOptional. Omitted and `null` are equivalent and mean the Agent does not advertise support.\nSupplying `{}` means the Agent supports the `quota/status` method and can send\n`quota/status_update` notifications.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/QuotaCapabilities"
             },
             {
               "type": "null"
@@ -3202,6 +3223,18 @@
         }
       }
     },
+    "QuotaCapabilities": {
+      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nQuota capabilities supported by the Agent.\n\nSupplying `{}` means the Agent supports the `quota/status` method and can send\n`quota/status_update` notifications.",
+      "type": "object",
+      "properties": {
+        "_meta": {
+          "description": "The _meta property is reserved by ACP to allow clients and agents to attach additional\nmetadata to their interactions. Implementations MUST NOT make assumptions about values at\nthese keys.\n\nSee protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/draft/extensibility)",
+          "type": ["object", "null"],
+          "x-deserialize-default-on-error": true,
+          "additionalProperties": true
+        }
+      }
+    },
     "AuthMethod": {
       "description": "Describes an available authentication method.\n\nThe `type` field acts as the discriminator in the serialized JSON form.\nWhen no `type` is present, the method is treated as `agent`.",
       "anyOf": [
@@ -3628,6 +3661,218 @@
         }
       },
       "required": ["label"]
+    },
+    "QuotaStatusResponse": {
+      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nResponse to the `quota/status` method.\n\nA snapshot of the quota of the accounts the Agent uses. It replaces the snapshot the\nClient holds.",
+      "type": "object",
+      "properties": {
+        "pools": {
+          "description": "Every quota pool the Agent knows about, in display order.\n\nRequired. An empty list means the Agent has no quota data for the accounts it uses.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/QuotaPool"
+          },
+          "x-deserialize-default-on-error": true,
+          "x-deserialize-skip-invalid-items": true
+        },
+        "_meta": {
+          "description": "The _meta property is reserved by ACP to allow clients and agents to attach additional\nmetadata to their interactions. Implementations MUST NOT make assumptions about values at\nthese keys.\n\nSee protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/draft/extensibility)",
+          "type": ["object", "null"],
+          "x-deserialize-default-on-error": true,
+          "additionalProperties": true
+        }
+      },
+      "required": ["pools"],
+      "x-side": "agent",
+      "x-method": "quota/status"
+    },
+    "QuotaPool": {
+      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nAn allowance that usage counts against, such as a plan allowance, a per-model\nallowance, a credit balance, or a budget for extra usage.",
+      "type": "object",
+      "properties": {
+        "poolId": {
+          "description": "Identifies the pool. Unique within the snapshot.\n\nThe Agent chooses the value and SHOULD keep it the same across snapshots and\nconnections. Clients do not interpret it.",
+          "allOf": [
+            {
+              "$ref": "#/$defs/QuotaPoolId"
+            }
+          ]
+        },
+        "label": {
+          "description": "Human-readable name for the pool, suitable for display on its own as plain text,\nfor example `Plan usage`.\n\nOptional. Omitted and `null` are equivalent and mean no label is reported.",
+          "type": ["string", "null"],
+          "x-deserialize-default-on-error": true
+        },
+        "description": {
+          "description": "Short plain-text description shown with the label, for example the reason the pool\nis unavailable.\n\nOptional. Omitted and `null` are equivalent and mean no description is reported.",
+          "type": ["string", "null"],
+          "x-deserialize-default-on-error": true
+        },
+        "state": {
+          "description": "Whether the pool can be used now.\n\nOptional. Omitted and `null` are equivalent and mean the Agent does not know.\nClients MUST treat values they do not recognize as `unavailable`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/QuotaPoolState"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "x-deserialize-default-on-error": true
+        },
+        "meters": {
+          "description": "The measurements of this pool, in display order.\n\nRequired. The list can be empty, for example for a pool that is not enabled.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/QuotaMeter"
+          },
+          "x-deserialize-default-on-error": true,
+          "x-deserialize-skip-invalid-items": true
+        },
+        "_meta": {
+          "description": "The _meta property is reserved by ACP to allow clients and agents to attach additional\nmetadata to their interactions. Implementations MUST NOT make assumptions about values at\nthese keys.\n\nSee protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/draft/extensibility)",
+          "type": ["object", "null"],
+          "x-deserialize-default-on-error": true,
+          "additionalProperties": true
+        }
+      },
+      "required": ["poolId", "meters"]
+    },
+    "QuotaPoolId": {
+      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nTyped identifier of a quota pool.",
+      "type": "string"
+    },
+    "QuotaPoolState": {
+      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nWhether a quota pool can be used.",
+      "anyOf": [
+        {
+          "description": "The pool can be used.",
+          "type": "string",
+          "const": "available"
+        },
+        {
+          "description": "A limit of the pool has been reached, or its balance is used up.",
+          "type": "string",
+          "const": "exhausted"
+        },
+        {
+          "description": "The pool cannot be used for another reason, such as a setting or a policy.",
+          "type": "string",
+          "const": "unavailable"
+        },
+        {
+          "title": "other",
+          "description": "Custom or future pool state.\n\nValues beginning with `_` are reserved for implementation-specific\nextensions. Unknown values that do not begin with `_` are reserved for\nfuture ACP variants.",
+          "type": "string"
+        }
+      ]
+    },
+    "QuotaMeter": {
+      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nOne measurement of a quota pool, such as a 5-hour window, a weekly window, a balance,\nor a spend cap.\n\nEvery value is optional. Agents report what their provider reports, and MUST NOT make\nup a value that the provider did not report.",
+      "type": "object",
+      "properties": {
+        "meterId": {
+          "description": "Identifies the meter. Unique within its pool.\n\nThe Agent chooses the value and keeps it stable, as it does for the pool\nidentifier. Clients do not interpret it.",
+          "allOf": [
+            {
+              "$ref": "#/$defs/QuotaMeterId"
+            }
+          ]
+        },
+        "label": {
+          "description": "Human-readable name for the meter, suitable for display on its own as plain text,\nfor example `5-hour limit`.\n\nOptional. Omitted and `null` are equivalent and mean no label is reported.",
+          "type": ["string", "null"],
+          "x-deserialize-default-on-error": true
+        },
+        "usedPercent": {
+          "description": "Percentage of the limit that is used, from 0 to 100. The value can be above 100\nwhen the provider reports usage over the limit.\n\nOptional. Omitted and `null` are equivalent and mean no percentage is reported.",
+          "type": ["number", "null"],
+          "format": "double",
+          "x-deserialize-default-on-error": true
+        },
+        "used": {
+          "description": "Amount used in the current window or period, in `unit`.\n\nOptional. Omitted and `null` are equivalent and mean no used amount is reported.",
+          "type": ["number", "null"],
+          "format": "double",
+          "x-deserialize-default-on-error": true
+        },
+        "limit": {
+          "description": "Size of the limit, in `unit`.\n\nOptional. Omitted and `null` are equivalent and mean no limit is reported.\nNeither means that the meter is unlimited.",
+          "type": ["number", "null"],
+          "format": "double",
+          "x-deserialize-default-on-error": true
+        },
+        "remaining": {
+          "description": "Amount left, in `unit`, for example a balance.\n\nOptional. Omitted and `null` are equivalent and mean no remaining amount is reported.",
+          "type": ["number", "null"],
+          "format": "double",
+          "x-deserialize-default-on-error": true
+        },
+        "unit": {
+          "description": "Unit of `used`, `limit`, and `remaining`: an ISO 4217 currency code (three uppercase\nletters, such as `USD`), or another unit in lowercase, such as `requests`, `tokens`,\nor `credits`. A currency amount is in the currency's main unit, for example `12.5`\nwith `USD`.\n\nOptional. Omitted and `null` are equivalent and mean the provider did not report a\nunit. Agents MUST NOT guess a unit that the provider did not report.",
+          "type": ["string", "null"],
+          "x-deserialize-default-on-error": true
+        },
+        "window": {
+          "description": "Length of the window or period as an ISO 8601 duration, such as `PT5H`, `P7D`, or\n`P1M`. Agents SHOULD send it whenever the provider reports the length.\n\nOptional. Omitted and `null` are equivalent and mean no length is reported.",
+          "type": ["string", "null"],
+          "x-deserialize-default-on-error": true
+        },
+        "resetsAt": {
+          "description": "RFC 3339 timestamp of when the window or period resets.\n\nOptional. Omitted and `null` are equivalent and mean no reset time is reported.",
+          "type": ["string", "null"],
+          "format": "date-time",
+          "x-deserialize-default-on-error": true
+        },
+        "status": {
+          "description": "How close the meter is to its limit, as judged by the Agent or its provider.\n\nOptional. Omitted and `null` are equivalent and mean no status is reported.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/QuotaMeterStatus"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "x-deserialize-default-on-error": true
+        },
+        "_meta": {
+          "description": "The _meta property is reserved by ACP to allow clients and agents to attach additional\nmetadata to their interactions. Implementations MUST NOT make assumptions about values at\nthese keys.\n\nSee protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/draft/extensibility)",
+          "type": ["object", "null"],
+          "x-deserialize-default-on-error": true,
+          "additionalProperties": true
+        }
+      },
+      "required": ["meterId"]
+    },
+    "QuotaMeterId": {
+      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nTyped identifier of a quota meter. It is unique within its pool.",
+      "type": "string"
+    },
+    "QuotaMeterStatus": {
+      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nHow close a quota meter is to its limit.",
+      "anyOf": [
+        {
+          "description": "Within the limit.",
+          "type": "string",
+          "const": "ok"
+        },
+        {
+          "description": "Close to the limit.",
+          "type": "string",
+          "const": "warning"
+        },
+        {
+          "description": "The limit has been reached.",
+          "type": "string",
+          "const": "exceeded"
+        },
+        {
+          "title": "other",
+          "description": "Custom or future meter status.\n\nValues beginning with `_` are reserved for implementation-specific\nextensions. Unknown values that do not begin with `_` are reserved for\nfuture ACP variants.",
+          "type": "string"
+        }
+      ]
     },
     "NewSessionResponse": {
       "description": "Response from creating a new session.\n\nSee protocol docs: [Creating a Session](https://agentclientprotocol.com/protocol/v1/draft/session-setup#creating-a-session)",
@@ -4568,6 +4813,13 @@
           "const": -32002
         },
         {
+          "title": "Quota exceeded",
+          "description": "**Quota exceeded**: A quota limit was reached. The error data is a [`QuotaExceededErrorData`].\n\n**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.",
+          "type": "integer",
+          "format": "int32",
+          "const": -32003
+        },
+        {
           "title": "Other",
           "description": "Other undefined error code.",
           "type": "integer",
@@ -4613,6 +4865,15 @@
                   "allOf": [
                     {
                       "$ref": "#/$defs/AuthStatusUpdateNotification"
+                    }
+                  ]
+                },
+                {
+                  "title": "QuotaStatusUpdateNotification",
+                  "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nNotification that the quota of the accounts the Agent uses changed.\n\nOnly sent by Agents that advertise the `quota` capability.",
+                  "allOf": [
+                    {
+                      "$ref": "#/$defs/QuotaStatusUpdateNotification"
                     }
                   ]
                 },
@@ -6779,6 +7040,30 @@
       "x-side": "client",
       "x-method": "auth/status_update"
     },
+    "QuotaStatusUpdateNotification": {
+      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nNotification sent by the Agent when the quota data it holds changes.\n\nCarries the same fields as the `quota/status` response. Each notification is a full\nsnapshot that replaces the one the Client holds. Agents that advertise the `quota`\ncapability MAY send it at any time after `initialize`, and SHOULD NOT send a snapshot\nthat is the same as the last one sent on the connection.",
+      "type": "object",
+      "properties": {
+        "pools": {
+          "description": "Every quota pool the Agent knows about, in display order.\n\nRequired. An empty list means the Agent has no quota data for the accounts it uses.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/QuotaPool"
+          },
+          "x-deserialize-default-on-error": true,
+          "x-deserialize-skip-invalid-items": true
+        },
+        "_meta": {
+          "description": "The _meta property is reserved by ACP to allow clients and agents to attach additional\nmetadata to their interactions. Implementations MUST NOT make assumptions about values at\nthese keys.\n\nSee protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/draft/extensibility)",
+          "type": ["object", "null"],
+          "x-deserialize-default-on-error": true,
+          "additionalProperties": true
+        }
+      },
+      "required": ["pools"],
+      "x-side": "client",
+      "x-method": "quota/status_update"
+    },
     "ExtNotification": {
       "description": "Allows either side to send an arbitrary notification that is not part of the ACP spec.\nExtension notifications provide a way to send one-way messages for custom functionality\nwhile maintaining protocol compatibility.\n\nSee protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/draft/extensibility)"
     },
@@ -6864,6 +7149,15 @@
                   "allOf": [
                     {
                       "$ref": "#/$defs/AuthStatusRequest"
+                    }
+                  ]
+                },
+                {
+                  "title": "QuotaStatusRequest",
+                  "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nReturns a snapshot of the quota of the accounts the Agent uses.\n\nThis method is only available if the Agent advertises the `quota` capability.\nIt names no session.",
+                  "allOf": [
+                    {
+                      "$ref": "#/$defs/QuotaStatusRequest"
                     }
                   ]
                 },
@@ -7626,6 +7920,20 @@
       },
       "x-side": "agent",
       "x-method": "auth/status"
+    },
+    "QuotaStatusRequest": {
+      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nRequest parameters for the `quota/status` method.\n\nAsks the Agent for a snapshot of every quota pool it knows about for the accounts it\nuses. The request names no session, so Clients can send it at any time after\n`initialize`.",
+      "type": "object",
+      "properties": {
+        "_meta": {
+          "description": "The _meta property is reserved by ACP to allow clients and agents to attach additional\nmetadata to their interactions. Implementations MUST NOT make assumptions about values at\nthese keys.\n\nSee protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/draft/extensibility)",
+          "type": ["object", "null"],
+          "x-deserialize-default-on-error": true,
+          "additionalProperties": true
+        }
+      },
+      "x-side": "agent",
+      "x-method": "quota/status"
     },
     "NewSessionRequest": {
       "description": "Request parameters for creating a new session.\n\nSee protocol docs: [Creating a Session](https://agentclientprotocol.com/protocol/v1/draft/session-setup#creating-a-session)",
