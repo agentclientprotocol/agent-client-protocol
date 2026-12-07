@@ -1,17 +1,15 @@
-//! Content blocks for representing various types of information in the Agent Client Protocol.
+//! Content blocks: the text, images, audio, and resources that appear in prompts,
+//! session updates, and tool call results.
 //!
-//! This module defines the core content types used throughout the protocol for communication
-//! between agents and clients. Content blocks provide a flexible, extensible way to represent
-//! text, images, audio, and other resources in prompts, responses, and tool call results.
+//! The content block structure is compatible with the Model Context Protocol (MCP), so Agents
+//! can forward MCP tool output without converting it.
 //!
-//! The content block structure is designed to be compatible with the Model Context Protocol (MCP),
-//! allowing seamless integration between ACP and MCP-based tools.
-//!
-//! See: [Content](https://agentclientprotocol.com/protocol/content)
+//! See: [Content](https://agentclientprotocol.com/protocol/v2/content)
 
-use std::{borrow::Cow, collections::BTreeMap, sync::Arc};
+use std::{borrow::Cow, sync::Arc};
 
 use derive_more::{Display, From};
+use indexmap::IndexMap;
 #[cfg(feature = "schemars")]
 use schemars::Schema;
 use serde::{Deserialize, Serialize};
@@ -68,19 +66,16 @@ impl_media_type_option_conversion!(Cow<'_, str>);
 
 /// Content blocks represent displayable information in the Agent Client Protocol.
 ///
-/// They provide a structured way to handle various types of user-facing content—whether
-/// it's text from language models, images for analysis, or embedded resources for context.
-///
 /// Content blocks appear in:
 /// - User prompts sent via `session/prompt`
 /// - Language model output reported through `session/update` notifications as
 ///   message updates or streamed chunks
 /// - Progress updates and results from tool calls
 ///
-/// This structure is compatible with the Model Context Protocol (MCP), enabling
-/// agents to seamlessly forward content from MCP tool outputs without transformation.
+/// This structure is compatible with the Model Context Protocol (MCP), so Agents can
+/// forward content from MCP tool outputs without transformation.
 ///
-/// See protocol docs: [Content](https://agentclientprotocol.com/protocol/content)
+/// See protocol docs: [Content](https://agentclientprotocol.com/protocol/v2/content)
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -88,8 +83,10 @@ impl_media_type_option_conversion!(Cow<'_, str>);
 pub enum ContentBlock {
     /// Text content. May be plain text or formatted with Markdown.
     ///
-    /// All agents MUST support text content blocks in prompts.
-    /// Clients SHOULD render this text as Markdown.
+    /// All Agents MUST support text content blocks in prompts.
+    /// Clients SHOULD join adjacent text blocks without a separator before rendering.
+    /// Clients SHOULD render this text as CommonMark and MAY support GitHub Flavored Markdown
+    /// extensions.
     Text(TextContent),
     /// Images for visual context or analysis.
     ///
@@ -99,9 +96,9 @@ pub enum ContentBlock {
     ///
     /// Requires the `audio` prompt capability when included in prompts.
     Audio(AudioContent),
-    /// References to resources that the agent can access.
+    /// References to resources that the receiver may be able to read.
     ///
-    /// All agents MUST support resource links in prompts.
+    /// All Agents MUST support resource links in prompts.
     ResourceLink(ResourceLink),
     /// Complete resource contents embedded directly in the message.
     ///
@@ -109,15 +106,27 @@ pub enum ContentBlock {
     ///
     /// Requires the `embeddedContext` prompt capability when included in prompts.
     Resource(EmbeddedResource),
+    /// **UNSTABLE**
+    ///
+    /// This capability is not part of the spec yet, and may be removed or changed at any point.
+    ///
+    /// A reference to a skill that the user invokes with this prompt.
+    ///
+    /// Requires the `skill` prompt capability when included in prompts. A skill
+    /// reference has no meaning outside a user message.
+    #[cfg(feature = "unstable_agent_skills")]
+    Skill(SkillReference),
     /// Custom or future content block.
     ///
     /// Values beginning with `_` are reserved for implementation-specific
     /// extensions. Unknown values that do not begin with `_` are reserved for
     /// future ACP variants.
     ///
-    /// Receivers that do not understand this content block type should preserve
+    /// Receivers that do not understand this content block type SHOULD preserve
     /// the raw payload when storing, replaying, proxying, or forwarding content,
-    /// and otherwise ignore it or display it generically.
+    /// and otherwise ignore it or display it generically. Agents MUST reject a
+    /// `session/prompt` request with a content block type they do not support
+    /// with `-32602`.
     #[serde(untagged)]
     Other(OtherContentBlock),
 }
@@ -139,14 +148,14 @@ pub struct OtherContentBlock {
     pub type_: String,
     /// Additional fields from the unknown content block payload.
     #[serde(flatten)]
-    pub fields: BTreeMap<String, serde_json::Value>,
+    pub fields: IndexMap<String, serde_json::Value>,
 }
 
 impl OtherContentBlock {
     /// Builds [`OtherContentBlock`] from an unknown discriminator and preserves the remaining extension fields.
     #[must_use]
-    pub fn new(type_: impl Into<String>, mut fields: BTreeMap<String, serde_json::Value>) -> Self {
-        fields.remove("type");
+    pub fn new(type_: impl Into<String>, mut fields: IndexMap<String, serde_json::Value>) -> Self {
+        fields.shift_remove("type");
         Self {
             type_: type_.into(),
             fields,
@@ -159,9 +168,9 @@ impl<'de> Deserialize<'de> for OtherContentBlock {
     where
         D: serde::Deserializer<'de>,
     {
-        let mut fields = BTreeMap::<String, serde_json::Value>::deserialize(deserializer)?;
+        let mut fields = IndexMap::<String, serde_json::Value>::deserialize(deserializer)?;
         let type_ = fields
-            .remove("type")
+            .shift_remove("type")
             .ok_or_else(|| serde::de::Error::missing_field("type"))?;
         let serde_json::Value::String(type_) = type_ else {
             return Err(serde::de::Error::custom("`type` must be a string"));
@@ -177,11 +186,18 @@ impl<'de> Deserialize<'de> for OtherContentBlock {
     }
 }
 
+const KNOWN_CONTENT_BLOCK_TYPES: &[&str] = &[
+    "text",
+    "image",
+    "audio",
+    "resource_link",
+    "resource",
+    #[cfg(feature = "unstable_agent_skills")]
+    "skill",
+];
+
 fn is_known_content_block_type(type_: &str) -> bool {
-    matches!(
-        type_,
-        "text" | "image" | "audio" | "resource_link" | "resource"
-    )
+    KNOWN_CONTENT_BLOCK_TYPES.contains(&type_)
 }
 
 #[cfg(feature = "schemars")]
@@ -189,7 +205,7 @@ fn other_content_block_schema(schema: &mut Schema) {
     super::schema_util::reject_known_string_discriminators(
         schema,
         "type",
-        &["text", "image", "audio", "resource_link", "resource"],
+        KNOWN_CONTENT_BLOCK_TYPES,
     );
 }
 
@@ -200,18 +216,20 @@ fn other_content_block_schema(schema: &mut Schema) {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct TextContent {
-    /// Text payload carried by this content block.
+    /// Text payload carried by this content block. It may be plain text or Markdown.
     pub text: String,
-    /// Optional annotations that help clients decide how to display or route this content.
+    /// Optional annotations that help Clients decide how to display or route this content.
+    ///
+    /// Omitted and `null` are equivalent and mean no annotations are provided.
     #[serde_as(deserialize_as = "DefaultOnError")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
     pub annotations: Option<Annotations>,
-    /// The _meta property is reserved by ACP to allow clients and agents to attach additional
-    /// metadata to their interactions. Implementations MUST NOT make assumptions about values at
-    /// these keys.
+    /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+    /// metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
+    /// Implementations MUST NOT assign meaning to keys they do not recognize.
     ///
-    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/extensibility)
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
     #[serde_as(deserialize_as = "DefaultOnError")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
@@ -220,7 +238,7 @@ pub struct TextContent {
 }
 
 impl TextContent {
-    /// Builds [`TextContent`] with its required content payload; optional annotations and metadata start unset.
+    /// Builds [`TextContent`] with its required content payload. Optional annotations and metadata start unset.
     #[must_use]
     pub fn new(text: impl Into<String>) -> Self {
         Self {
@@ -237,11 +255,11 @@ impl TextContent {
         self
     }
 
-    /// The _meta property is reserved by ACP to allow clients and agents to attach additional
-    /// metadata to their interactions. Implementations MUST NOT make assumptions about values at
-    /// these keys.
+    /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+    /// metadata to their interactions. Implementations MUST NOT assign meaning to keys they
+    /// do not recognize.
     ///
-    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/extensibility)
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
     #[must_use]
     pub fn meta(mut self, meta: impl IntoOption<Meta>) -> Self {
         self.meta = meta.into_option();
@@ -269,21 +287,25 @@ pub struct ImageContent {
     /// MIME type describing the encoded media payload.
     pub mime_type: MediaType,
     /// URI associated with this resource or media payload.
+    ///
+    /// Omitted and `null` are equivalent and mean no URI is associated with the image.
     #[serde_as(deserialize_as = "DefaultOnError")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[cfg_attr(feature = "schemars", schemars(url))]
     #[serde(default)]
     pub uri: Option<String>,
-    /// Optional annotations that help clients decide how to display or route this content.
+    /// Optional annotations that help Clients decide how to display or route this content.
+    ///
+    /// Omitted and `null` are equivalent and mean no annotations are provided.
     #[serde_as(deserialize_as = "DefaultOnError")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
     pub annotations: Option<Annotations>,
-    /// The _meta property is reserved by ACP to allow clients and agents to attach additional
-    /// metadata to their interactions. Implementations MUST NOT make assumptions about values at
-    /// these keys.
+    /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+    /// metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
+    /// Implementations MUST NOT assign meaning to keys they do not recognize.
     ///
-    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/extensibility)
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
     #[serde_as(deserialize_as = "DefaultOnError")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
@@ -292,7 +314,7 @@ pub struct ImageContent {
 }
 
 impl ImageContent {
-    /// Builds [`ImageContent`] with its required content payload; optional annotations and metadata start unset.
+    /// Builds [`ImageContent`] with its required content payload. Optional annotations and metadata start unset.
     #[must_use]
     pub fn new(data: impl Into<String>, mime_type: impl Into<MediaType>) -> Self {
         Self {
@@ -318,11 +340,11 @@ impl ImageContent {
         self
     }
 
-    /// The _meta property is reserved by ACP to allow clients and agents to attach additional
-    /// metadata to their interactions. Implementations MUST NOT make assumptions about values at
-    /// these keys.
+    /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+    /// metadata to their interactions. Implementations MUST NOT assign meaning to keys they
+    /// do not recognize.
     ///
-    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/extensibility)
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
     #[must_use]
     pub fn meta(mut self, meta: impl IntoOption<Meta>) -> Self {
         self.meta = meta.into_option();
@@ -343,16 +365,18 @@ pub struct AudioContent {
     pub data: String,
     /// MIME type describing the encoded media payload.
     pub mime_type: MediaType,
-    /// Optional annotations that help clients decide how to display or route this content.
+    /// Optional annotations that help Clients decide how to display or route this content.
+    ///
+    /// Omitted and `null` are equivalent and mean no annotations are provided.
     #[serde_as(deserialize_as = "DefaultOnError")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
     pub annotations: Option<Annotations>,
-    /// The _meta property is reserved by ACP to allow clients and agents to attach additional
-    /// metadata to their interactions. Implementations MUST NOT make assumptions about values at
-    /// these keys.
+    /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+    /// metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
+    /// Implementations MUST NOT assign meaning to keys they do not recognize.
     ///
-    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/extensibility)
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
     #[serde_as(deserialize_as = "DefaultOnError")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
@@ -361,7 +385,7 @@ pub struct AudioContent {
 }
 
 impl AudioContent {
-    /// Builds [`AudioContent`] with its required content payload; optional annotations and metadata start unset.
+    /// Builds [`AudioContent`] with its required content payload. Optional annotations and metadata start unset.
     #[must_use]
     pub fn new(data: impl Into<String>, mime_type: impl Into<MediaType>) -> Self {
         Self {
@@ -379,11 +403,11 @@ impl AudioContent {
         self
     }
 
-    /// The _meta property is reserved by ACP to allow clients and agents to attach additional
-    /// metadata to their interactions. Implementations MUST NOT make assumptions about values at
-    /// these keys.
+    /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+    /// metadata to their interactions. Implementations MUST NOT assign meaning to keys they
+    /// do not recognize.
     ///
-    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/extensibility)
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
     #[must_use]
     pub fn meta(mut self, meta: impl IntoOption<Meta>) -> Self {
         self.meta = meta.into_option();
@@ -400,16 +424,18 @@ impl AudioContent {
 pub struct EmbeddedResource {
     /// Embedded resource payload, either text or binary data.
     pub resource: EmbeddedResourceResource,
-    /// Optional annotations that help clients decide how to display or route this content.
+    /// Optional annotations that help Clients decide how to display or route this content.
+    ///
+    /// Omitted and `null` are equivalent and mean no annotations are provided.
     #[serde_as(deserialize_as = "DefaultOnError")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
     pub annotations: Option<Annotations>,
-    /// The _meta property is reserved by ACP to allow clients and agents to attach additional
-    /// metadata to their interactions. Implementations MUST NOT make assumptions about values at
-    /// these keys.
+    /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+    /// metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
+    /// Implementations MUST NOT assign meaning to keys they do not recognize.
     ///
-    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/extensibility)
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
     #[serde_as(deserialize_as = "DefaultOnError")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
@@ -418,7 +444,7 @@ pub struct EmbeddedResource {
 }
 
 impl EmbeddedResource {
-    /// Builds [`EmbeddedResource`] with its required content payload; optional annotations and metadata start unset.
+    /// Builds [`EmbeddedResource`] with its required content payload. Optional annotations and metadata start unset.
     #[must_use]
     pub fn new(resource: EmbeddedResourceResource) -> Self {
         Self {
@@ -435,11 +461,11 @@ impl EmbeddedResource {
         self
     }
 
-    /// The _meta property is reserved by ACP to allow clients and agents to attach additional
-    /// metadata to their interactions. Implementations MUST NOT make assumptions about values at
-    /// these keys.
+    /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+    /// metadata to their interactions. Implementations MUST NOT assign meaning to keys they
+    /// do not recognize.
     ///
-    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/extensibility)
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
     #[must_use]
     pub fn meta(mut self, meta: impl IntoOption<Meta>) -> Self {
         self.meta = meta.into_option();
@@ -467,21 +493,23 @@ pub enum EmbeddedResourceResource {
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
 pub struct TextResourceContents {
-    /// Text payload carried by this content block.
+    /// The contents of the resource. Its `mimeType`, when provided, describes the format.
     pub text: String,
     /// URI associated with this resource or media payload.
     #[cfg_attr(feature = "schemars", schemars(url))]
     pub uri: String,
     /// MIME type describing the encoded media payload.
+    ///
+    /// Omitted and `null` are equivalent and mean the MIME type is not specified.
     #[serde_as(deserialize_as = "DefaultOnError")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
     pub mime_type: Option<MediaType>,
-    /// The _meta property is reserved by ACP to allow clients and agents to attach additional
-    /// metadata to their interactions. Implementations MUST NOT make assumptions about values at
-    /// these keys.
+    /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+    /// metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
+    /// Implementations MUST NOT assign meaning to keys they do not recognize.
     ///
-    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/extensibility)
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
     #[serde_as(deserialize_as = "DefaultOnError")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
@@ -490,7 +518,7 @@ pub struct TextResourceContents {
 }
 
 impl TextResourceContents {
-    /// Builds [`TextResourceContents`] with its required content payload; optional annotations and metadata start unset.
+    /// Builds [`TextResourceContents`] with its required content payload. Optional annotations and metadata start unset.
     #[must_use]
     pub fn new(text: impl Into<String>, uri: impl Into<String>) -> Self {
         Self {
@@ -508,11 +536,11 @@ impl TextResourceContents {
         self
     }
 
-    /// The _meta property is reserved by ACP to allow clients and agents to attach additional
-    /// metadata to their interactions. Implementations MUST NOT make assumptions about values at
-    /// these keys.
+    /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+    /// metadata to their interactions. Implementations MUST NOT assign meaning to keys they
+    /// do not recognize.
     ///
-    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/extensibility)
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
     #[must_use]
     pub fn meta(mut self, meta: impl IntoOption<Meta>) -> Self {
         self.meta = meta.into_option();
@@ -535,15 +563,17 @@ pub struct BlobResourceContents {
     #[cfg_attr(feature = "schemars", schemars(url))]
     pub uri: String,
     /// MIME type describing the encoded media payload.
+    ///
+    /// Omitted and `null` are equivalent and mean the MIME type is not specified.
     #[serde_as(deserialize_as = "DefaultOnError")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
     pub mime_type: Option<MediaType>,
-    /// The _meta property is reserved by ACP to allow clients and agents to attach additional
-    /// metadata to their interactions. Implementations MUST NOT make assumptions about values at
-    /// these keys.
+    /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+    /// metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
+    /// Implementations MUST NOT assign meaning to keys they do not recognize.
     ///
-    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/extensibility)
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
     #[serde_as(deserialize_as = "DefaultOnError")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
@@ -552,7 +582,7 @@ pub struct BlobResourceContents {
 }
 
 impl BlobResourceContents {
-    /// Builds [`BlobResourceContents`] with its required content payload; optional annotations and metadata start unset.
+    /// Builds [`BlobResourceContents`] with its required content payload. Optional annotations and metadata start unset.
     #[must_use]
     pub fn new(blob: impl Into<String>, uri: impl Into<String>) -> Self {
         Self {
@@ -570,11 +600,11 @@ impl BlobResourceContents {
         self
     }
 
-    /// The _meta property is reserved by ACP to allow clients and agents to attach additional
-    /// metadata to their interactions. Implementations MUST NOT make assumptions about values at
-    /// these keys.
+    /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+    /// metadata to their interactions. Implementations MUST NOT assign meaning to keys they
+    /// do not recognize.
     ///
-    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/extensibility)
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
     #[must_use]
     pub fn meta(mut self, meta: impl IntoOption<Meta>) -> Self {
         self.meta = meta.into_option();
@@ -582,7 +612,7 @@ impl BlobResourceContents {
     }
 }
 
-/// A resource that the server is capable of reading, included in a prompt or tool call result.
+/// A link to a resource that the receiver may be able to read, included in a prompt or tool call result.
 #[serde_as]
 #[skip_serializing_none]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -590,46 +620,59 @@ impl BlobResourceContents {
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
 pub struct ResourceLink {
-    /// Human-readable name shown for this protocol object.
+    /// Human-readable name shown for the linked resource, in plain text.
     pub name: String,
     /// URI associated with this resource or media payload.
     #[cfg_attr(feature = "schemars", schemars(url))]
     pub uri: String,
-    /// Optional display title for end-user UI.
+    /// Optional plain-text display title for the resource, intended for end users.
+    ///
+    /// Omitted and `null` are equivalent and mean no title is provided.
     #[serde_as(deserialize_as = "DefaultOnError")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
     pub title: Option<String>,
-    /// Optional human-readable details shown with this protocol object.
+    /// Optional human-readable description shown with the link. It describes the resource
+    /// contents in plain text.
+    ///
+    /// Omitted and `null` are equivalent and mean no description is provided.
     #[serde_as(deserialize_as = "DefaultOnError")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
     pub description: Option<String>,
-    /// Optional set of sized icons that the client can display in a user interface.
+    /// Optional set of sized icons that the Client can display in a user interface.
+    ///
+    /// Omitted and `null` are equivalent and mean no icons are provided.
     #[serde_as(deserialize_as = "DefaultOnError<Option<VecSkipError<_>>>")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true, "x-deserialize-skip-invalid-items" = true)))]
     #[serde(default)]
     pub icons: Option<Vec<Icon>>,
     /// MIME type describing the encoded media payload.
+    ///
+    /// Omitted and `null` are equivalent and mean the MIME type is not specified.
     #[serde_as(deserialize_as = "DefaultOnError")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
     pub mime_type: Option<MediaType>,
     /// Optional size of the linked resource in bytes, if known.
+    ///
+    /// Omitted and `null` are equivalent and mean the size is not known.
     #[serde_as(deserialize_as = "DefaultOnError")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
-    pub size: Option<i64>,
-    /// Optional annotations that help clients decide how to display or route this content.
+    pub size: Option<u64>,
+    /// Optional annotations that help Clients decide how to display or route this content.
+    ///
+    /// Omitted and `null` are equivalent and mean no annotations are provided.
     #[serde_as(deserialize_as = "DefaultOnError")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
     pub annotations: Option<Annotations>,
-    /// The _meta property is reserved by ACP to allow clients and agents to attach additional
-    /// metadata to their interactions. Implementations MUST NOT make assumptions about values at
-    /// these keys.
+    /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+    /// metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
+    /// Implementations MUST NOT assign meaning to keys they do not recognize.
     ///
-    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/extensibility)
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
     #[serde_as(deserialize_as = "DefaultOnError")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
@@ -638,7 +681,7 @@ pub struct ResourceLink {
 }
 
 impl ResourceLink {
-    /// Builds [`ResourceLink`] with its required content payload; optional annotations and metadata start unset.
+    /// Builds [`ResourceLink`] with its required content payload. Optional annotations and metadata start unset.
     #[must_use]
     pub fn new(name: impl Into<String>, uri: impl Into<String>) -> Self {
         Self {
@@ -661,7 +704,7 @@ impl ResourceLink {
         self
     }
 
-    /// Sets or clears the optional `description` field.
+    /// Sets or clears the plain-text description shown with the resource link.
     #[must_use]
     pub fn description(mut self, description: impl IntoOption<String>) -> Self {
         self.description = description.into_option();
@@ -684,23 +727,89 @@ impl ResourceLink {
 
     /// Sets or clears the optional `size` field.
     #[must_use]
-    pub fn size(mut self, size: impl IntoOption<i64>) -> Self {
+    pub fn size(mut self, size: impl IntoOption<u64>) -> Self {
         self.size = size.into_option();
         self
     }
 
-    /// Sets or clears the optional `title` field.
+    /// Sets or clears the plain-text display title for the resource.
     #[must_use]
     pub fn title(mut self, title: impl IntoOption<String>) -> Self {
         self.title = title.into_option();
         self
     }
 
-    /// The _meta property is reserved by ACP to allow clients and agents to attach additional
-    /// metadata to their interactions. Implementations MUST NOT make assumptions about values at
-    /// these keys.
+    /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+    /// metadata to their interactions. Implementations MUST NOT assign meaning to keys they
+    /// do not recognize.
     ///
-    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/extensibility)
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
+    #[must_use]
+    pub fn meta(mut self, meta: impl IntoOption<Meta>) -> Self {
+        self.meta = meta.into_option();
+        self
+    }
+}
+
+/// **UNSTABLE**
+///
+/// This capability is not part of the spec yet, and may be removed or changed at any point.
+///
+/// A reference to a skill that the user invokes with a prompt.
+///
+/// The Client sends it in `session/prompt` to invoke a `skill` entry from the
+/// session's command list. The Agent MUST treat each reference as the user
+/// explicitly invoking that skill for this prompt, and applies the skill to
+/// the prompt as a whole. The reference carries no input.
+///
+/// An Agent that advertises the `session.prompt.skill` capability accepts one
+/// skill reference per prompt, as the first content block. An Agent that also
+/// advertises `session.prompt.skill.inline` accepts any number of them, at any
+/// position. Clients MUST NOT send a skill reference that the Agent's
+/// capability does not allow.
+///
+/// The `type` discriminator value is `skill`.
+#[cfg(feature = "unstable_agent_skills")]
+#[serde_as]
+#[skip_serializing_none]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[non_exhaustive]
+pub struct SkillReference {
+    /// The `name` of a `skill` entry in the session's current command list.
+    ///
+    /// Required and non-null. The Agent MUST reject the prompt with `-32602`
+    /// when it cannot resolve the name to a skill the user can invoke.
+    pub name: String,
+    /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+    /// metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
+    /// Implementations MUST NOT assign meaning to keys they do not recognize.
+    ///
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
+    #[serde_as(deserialize_as = "DefaultOnError")]
+    #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
+    #[serde(default)]
+    #[serde(rename = "_meta")]
+    pub meta: Option<Meta>,
+}
+
+#[cfg(feature = "unstable_agent_skills")]
+impl SkillReference {
+    /// Builds [`SkillReference`] with the name of the skill to invoke. Optional metadata starts unset.
+    #[must_use]
+    pub fn new(name: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            meta: None,
+        }
+    }
+
+    /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+    /// metadata to their interactions. Implementations MUST NOT assign meaning to keys they
+    /// do not recognize.
+    ///
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
     #[must_use]
     pub fn meta(mut self, meta: impl IntoOption<Meta>) -> Self {
         self.meta = meta.into_option();
@@ -716,32 +825,52 @@ impl ResourceLink {
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
 pub struct Icon {
-    /// A standard URI pointing to an icon resource.
+    /// A standard URI pointing to an icon resource. May be an HTTP/HTTPS URL or a
+    /// `data:` URI with Base64-encoded image data.
+    ///
+    /// Clients MUST accept only `https:` and `data:` URIs, MUST fetch without
+    /// credentials, and MUST NOT follow redirects that change the scheme or origin.
     #[cfg_attr(feature = "schemars", schemars(url))]
     pub src: String,
     /// Optional MIME type override if the source MIME type is missing or generic.
+    ///
+    /// Omitted and `null` are equivalent and mean the source MIME type is used.
     #[serde_as(deserialize_as = "DefaultOnError")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
     pub mime_type: Option<MediaType>,
     /// Optional array of strings that specify sizes at which the icon can be used.
-    /// Each string should be in `WxH` format (e.g., `"48x48"`, `"96x96"`) or
+    /// Each string SHOULD be in `WxH` format (e.g., `"48x48"`, `"96x96"`) or
     /// `"any"` for scalable formats like SVG.
     ///
-    /// If not provided, the client should assume that the icon can be used at any size.
+    /// If not provided, the Client SHOULD assume that the icon can be used at any size.
+    ///
+    /// Omitted and `null` are equivalent and mean no sizes are specified.
     #[serde_as(deserialize_as = "DefaultOnError<Option<VecSkipError<_>>>")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true, "x-deserialize-skip-invalid-items" = true)))]
     #[serde(default)]
     pub sizes: Option<Vec<String>>,
     /// Optional theme this icon is designed for.
+    ///
+    /// Omitted and `null` are equivalent and mean the icon is not theme-specific.
     #[serde_as(deserialize_as = "DefaultOnError")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
     pub theme: Option<IconTheme>,
+    /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+    /// metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
+    /// Implementations MUST NOT assign meaning to keys they do not recognize.
+    ///
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
+    #[serde_as(deserialize_as = "DefaultOnError")]
+    #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
+    #[serde(default)]
+    #[serde(rename = "_meta")]
+    pub meta: Option<Meta>,
 }
 
 impl Icon {
-    /// Builds [`Icon`] with the required source URI; optional display hints start unset.
+    /// Builds [`Icon`] with the required source URI. Optional display hints start unset.
     #[must_use]
     pub fn new(src: impl Into<String>) -> Self {
         Self {
@@ -749,7 +878,19 @@ impl Icon {
             mime_type: None,
             sizes: None,
             theme: None,
+            meta: None,
         }
+    }
+
+    /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+    /// metadata to their interactions. Implementations MUST NOT assign meaning to keys they
+    /// do not recognize.
+    ///
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
+    #[must_use]
+    pub fn meta(mut self, meta: impl IntoOption<Meta>) -> Self {
+        self.meta = meta.into_option();
+        self
     }
 
     /// Sets or clears the optional `mimeType` field.
@@ -793,7 +934,7 @@ pub enum IconTheme {
     Other(String),
 }
 
-/// Optional annotations for the client. The client can use annotations to inform how objects are used or displayed
+/// Optional annotations for the Client. The Client can use annotations to inform how objects are used or displayed
 #[serde_as]
 #[skip_serializing_none]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -802,28 +943,35 @@ pub enum IconTheme {
 #[non_exhaustive]
 pub struct Annotations {
     /// Intended recipients for this content, such as the user or assistant.
+    ///
+    /// Omitted and `null` are equivalent and mean no audience is specified.
     #[serde_as(deserialize_as = "DefaultOnError<Option<VecSkipError<_>>>")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true, "x-deserialize-skip-invalid-items" = true)))]
     #[serde(default)]
     pub audience: Option<Vec<Role>>,
     /// Timestamp indicating when the underlying resource was last modified.
     ///
-    /// Must be an RFC 3339 formatted string (e.g., "2025-01-12T15:00:58Z").
+    /// Should be an ISO 8601 formatted string (e.g., "2025-01-12T15:00:58Z"), as in MCP.
+    ///
+    /// Omitted and `null` are equivalent and mean the modification time is not reported.
     #[serde_as(deserialize_as = "DefaultOnError")]
-    #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true, "format" = "date-time")))]
+    #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
     pub last_modified: Option<String>,
-    /// Relative importance of this content when clients choose what to surface.
+    /// Relative importance of this content when Clients choose what to surface, from 0 (least
+    /// important) to 1 (most important).
+    ///
+    /// Omitted and `null` are equivalent and mean no priority is specified.
     #[serde_as(deserialize_as = "DefaultOnError")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[cfg_attr(feature = "schemars", schemars(range(min = 0, max = 1)))]
     #[serde(default)]
     pub priority: Option<f64>,
-    /// The _meta property is reserved by ACP to allow clients and agents to attach additional
-    /// metadata to their interactions. Implementations MUST NOT make assumptions about values at
-    /// these keys.
+    /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+    /// metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
+    /// Implementations MUST NOT assign meaning to keys they do not recognize.
     ///
-    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/extensibility)
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
     #[serde_as(deserialize_as = "DefaultOnError")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
@@ -888,11 +1036,11 @@ impl Annotations {
         self
     }
 
-    /// The _meta property is reserved by ACP to allow clients and agents to attach additional
-    /// metadata to their interactions. Implementations MUST NOT make assumptions about values at
-    /// these keys.
+    /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+    /// metadata to their interactions. Implementations MUST NOT assign meaning to keys they
+    /// do not recognize.
     ///
-    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/extensibility)
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
     #[must_use]
     pub fn meta(mut self, meta: impl IntoOption<Meta>) -> Self {
         self.meta = meta.into_option();
@@ -1035,6 +1183,26 @@ mod tests {
     }
 
     #[test]
+    fn unknown_content_block_keeps_its_field_order() {
+        // The discriminator is removed without reordering the remaining fields.
+        let wire = r#"{"type":"_custom","zeta":1,"alpha":2,"mid":3}"#;
+        let block: ContentBlock = serde_json::from_str(wire).unwrap();
+        let ContentBlock::Other(other) = &block else {
+            panic!("expected an unknown content block");
+        };
+        assert_eq!(
+            other.fields.keys().collect::<Vec<_>>(),
+            ["zeta", "alpha", "mid"]
+        );
+        assert_eq!(serde_json::to_string(&block).unwrap(), wire);
+
+        // A discriminator in the middle of the payload does not move the last field.
+        let block: ContentBlock =
+            serde_json::from_str(r#"{"zeta":1,"type":"_custom","alpha":2,"mid":3}"#).unwrap();
+        assert_eq!(serde_json::to_string(&block).unwrap(), wire);
+    }
+
+    #[test]
     fn content_block_does_not_hide_malformed_known_variant() {
         assert!(
             serde_json::from_value::<ContentBlock>(serde_json::json!({
@@ -1042,6 +1210,43 @@ mod tests {
             }))
             .is_err()
         );
+    }
+
+    #[cfg(feature = "unstable_agent_skills")]
+    #[test]
+    fn skill_reference_uses_type_discriminator() {
+        let block = ContentBlock::Skill(SkillReference::new("pdf-processing"));
+        let json = serde_json::to_value(&block).unwrap();
+        assert_eq!(
+            json,
+            serde_json::json!({ "type": "skill", "name": "pdf-processing" })
+        );
+        assert_eq!(serde_json::from_value::<ContentBlock>(json).unwrap(), block);
+
+        // `null` and malformed metadata mean no metadata.
+        for meta in [serde_json::Value::Null, serde_json::json!("oops")] {
+            let parsed: ContentBlock = serde_json::from_value(serde_json::json!({
+                "type": "skill",
+                "name": "pdf-processing",
+                "_meta": meta
+            }))
+            .unwrap();
+            assert_eq!(parsed, block);
+        }
+    }
+
+    #[cfg(feature = "unstable_agent_skills")]
+    #[test]
+    fn malformed_skill_reference_does_not_fall_through_to_other() {
+        // The Agent acts on `name`, so it stays strict.
+        for payload in [
+            serde_json::json!({ "type": "skill" }),
+            serde_json::json!({ "type": "skill", "name": null }),
+            serde_json::json!({ "type": "skill", "name": 1 }),
+        ] {
+            assert!(serde_json::from_value::<ContentBlock>(payload.clone()).is_err());
+            assert!(serde_json::from_value::<OtherContentBlock>(payload).is_err());
+        }
     }
 
     #[test]
@@ -1110,7 +1315,8 @@ mod tests {
 
         assert_eq!(json["properties"]["priority"]["minimum"], 0);
         assert_eq!(json["properties"]["priority"]["maximum"], 1);
-        assert_eq!(json["properties"]["lastModified"]["format"], "date-time");
+        // MCP allows any ISO 8601 string, so ACP does not narrow it to `date-time`.
+        assert!(json["properties"]["lastModified"].get("format").is_none());
     }
 
     #[cfg(feature = "schemars")]

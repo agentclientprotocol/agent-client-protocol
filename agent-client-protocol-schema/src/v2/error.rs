@@ -8,7 +8,7 @@
 //! - Errors include an `error` object with `code` and `message`
 //! - Notifications never receive responses (success or error)
 //!
-//! See: [Error Handling](https://agentclientprotocol.com/protocol/overview#error-handling)
+//! See: [Error Handling](https://agentclientprotocol.com/protocol/v2/overview#error-handling)
 
 use std::{fmt::Display, str};
 
@@ -17,6 +17,9 @@ use schemars::Schema;
 use serde::{Deserialize, Serialize};
 use serde_with::{DefaultOnError, serde_as, skip_serializing_none};
 
+use super::{Meta, SessionId};
+#[cfg(feature = "unstable_quota")]
+use super::{QuotaMeterId, QuotaPoolId};
 use crate::{IntoOption, ProtocolVersion};
 
 /// Convenience result type using this protocol version's error type.
@@ -35,17 +38,210 @@ pub type Result<T, E = Error> = std::result::Result<T, E>;
 #[non_exhaustive]
 pub struct Error {
     /// A number indicating the error type that occurred.
-    /// This must be an integer as defined in the JSON-RPC specification.
+    /// This MUST be an integer as defined in the JSON-RPC specification.
     pub code: ErrorCode,
-    /// A string providing a short description of the error.
-    /// The message should be limited to a concise single sentence.
+    /// A short, human-readable description of the error, in plain text.
+    /// The sender SHOULD limit the message to a single concise sentence.
     pub message: String,
     /// Optional primitive or structured value that contains additional information about the error.
     /// This may include debugging information or context-specific details.
+    ///
+    /// Omitted and `null` are equivalent and mean no additional data is provided. Some codes
+    /// define a shape: [`UnsupportedProtocolVersionErrorData`] for `-32022`, and
+    /// [`SessionNotFoundErrorData`] for `-32002` when a session is not found.
+    #[serde_as(deserialize_as = "DefaultOnError")]
+    #[cfg_attr(feature = "schemars", schemars(with = "Option<ErrorData>", extend("x-deserialize-default-on-error" = true)))]
+    #[serde(default)]
+    pub data: Option<serde_json::Value>,
+}
+
+/// Schema for the `data` field of an error: the shapes ACP defines, or any other value.
+#[cfg(feature = "schemars")]
+#[derive(schemars::JsonSchema)]
+#[serde(untagged)]
+#[expect(
+    dead_code,
+    reason = "Only used to describe the schema of `Error::data`"
+)]
+enum ErrorData {
+    UnsupportedProtocolVersion(UnsupportedProtocolVersionErrorData),
+    SessionNotFound(SessionNotFoundErrorData),
+    #[cfg(feature = "unstable_quota")]
+    QuotaExceeded(QuotaExceededErrorData),
+    Other(serde_json::Value),
+}
+
+/// Data for the `-32022` (Unsupported protocol version) error.
+///
+/// See protocol docs: [Version Negotiation](https://agentclientprotocol.com/protocol/v2/initialization#version-negotiation)
+#[serde_as]
+#[skip_serializing_none]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+#[non_exhaustive]
+pub struct UnsupportedProtocolVersionErrorData {
+    /// The protocol version the Client requested.
+    pub requested: ProtocolVersion,
+    /// The protocol versions the Agent supports.
+    pub supported: Vec<ProtocolVersion>,
+    /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+    /// metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
+    /// Implementations MUST NOT assign meaning to keys they do not recognize.
+    ///
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
+    #[serde_as(deserialize_as = "DefaultOnError")]
+    #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
+    #[serde(default, rename = "_meta")]
+    pub meta: Option<Meta>,
+}
+
+impl UnsupportedProtocolVersionErrorData {
+    /// Builds the data with the requested and supported versions.
+    #[must_use]
+    pub fn new(requested: ProtocolVersion, supported: Vec<ProtocolVersion>) -> Self {
+        Self {
+            requested,
+            supported,
+            meta: None,
+        }
+    }
+
+    /// Sets optional metadata.
+    #[must_use]
+    pub fn meta(mut self, meta: impl IntoOption<Meta>) -> Self {
+        self.meta = meta.into_option();
+        self
+    }
+}
+
+/// Data for the `-32002` (Resource not found) error when a session-scoped request names a
+/// session that does not exist or is not active.
+///
+/// See protocol docs: [Unknown Sessions](https://agentclientprotocol.com/protocol/v2/error#unknown-sessions)
+#[serde_as]
+#[skip_serializing_none]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+#[non_exhaustive]
+pub struct SessionNotFoundErrorData {
+    /// The session ID from the request.
+    pub session_id: SessionId,
+    /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+    /// metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
+    /// Implementations MUST NOT assign meaning to keys they do not recognize.
+    ///
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
+    #[serde_as(deserialize_as = "DefaultOnError")]
+    #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
+    #[serde(default, rename = "_meta")]
+    pub meta: Option<Meta>,
+}
+
+impl SessionNotFoundErrorData {
+    /// Builds the data for the given session ID.
+    #[must_use]
+    pub fn new(session_id: impl Into<SessionId>) -> Self {
+        Self {
+            session_id: session_id.into(),
+            meta: None,
+        }
+    }
+
+    /// Sets optional metadata.
+    #[must_use]
+    pub fn meta(mut self, meta: impl IntoOption<Meta>) -> Self {
+        self.meta = meta.into_option();
+        self
+    }
+}
+
+/// **UNSTABLE**
+///
+/// This capability is not part of the spec yet, and may be removed or changed at any point.
+///
+/// Data for the `-32003` (Quota exceeded) error.
+///
+/// Every field is optional. `poolId` and `meterId` match the snapshot the Client holds from
+/// `quota/status` or `quota/status_update`. Agents that do not advertise the `quota`
+/// capability SHOULD omit them.
+#[cfg(feature = "unstable_quota")]
+#[serde_as]
+#[skip_serializing_none]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+#[derive(Default, Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+#[non_exhaustive]
+pub struct QuotaExceededErrorData {
+    /// The pool whose limit was reached. Matches a `poolId` in the snapshot.
+    ///
+    /// Optional. Omitted and `null` are equivalent and mean the pool is not reported.
     #[serde_as(deserialize_as = "DefaultOnError")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
-    pub data: Option<serde_json::Value>,
+    pub pool_id: Option<QuotaPoolId>,
+    /// The meter whose limit was reached. Matches a `meterId` in that pool.
+    ///
+    /// Optional. Omitted and `null` are equivalent and mean the meter is not reported.
+    #[serde_as(deserialize_as = "DefaultOnError")]
+    #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
+    #[serde(default)]
+    pub meter_id: Option<QuotaMeterId>,
+    /// RFC 3339 timestamp of when the limit resets. It repeats the `resetsAt` of the meter,
+    /// so Clients can use the error without the snapshot.
+    ///
+    /// Optional. Omitted and `null` are equivalent and mean no reset time is reported.
+    #[serde_as(deserialize_as = "DefaultOnError")]
+    #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true, "format" = "date-time")))]
+    #[serde(default)]
+    pub resets_at: Option<String>,
+    /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+    /// metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
+    /// Implementations MUST NOT assign meaning to keys they do not recognize.
+    ///
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
+    #[serde_as(deserialize_as = "DefaultOnError")]
+    #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
+    #[serde(default, rename = "_meta")]
+    pub meta: Option<Meta>,
+}
+
+#[cfg(feature = "unstable_quota")]
+impl QuotaExceededErrorData {
+    /// Builds empty data. Use the builder methods to set what the Agent knows.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// The pool whose limit was reached.
+    #[must_use]
+    pub fn pool_id(mut self, pool_id: impl IntoOption<QuotaPoolId>) -> Self {
+        self.pool_id = pool_id.into_option();
+        self
+    }
+
+    /// The meter whose limit was reached.
+    #[must_use]
+    pub fn meter_id(mut self, meter_id: impl IntoOption<QuotaMeterId>) -> Self {
+        self.meter_id = meter_id.into_option();
+        self
+    }
+
+    /// RFC 3339 timestamp of when the limit resets.
+    #[must_use]
+    pub fn resets_at(mut self, resets_at: impl IntoOption<String>) -> Self {
+        self.resets_at = resets_at.into_option();
+        self
+    }
+
+    /// Sets optional metadata.
+    #[must_use]
+    pub fn meta(mut self, meta: impl IntoOption<Meta>) -> Self {
+        self.meta = meta.into_option();
+        self
+    }
 }
 
 impl Error {
@@ -116,15 +312,17 @@ impl Error {
         ErrorCode::AuthRequired.into()
     }
 
-    /// A given resource, such as a file, was not found.
+    /// A referenced resource was not found.
     #[must_use]
-    pub fn resource_not_found(uri: Option<String>) -> Self {
-        let err: Self = ErrorCode::ResourceNotFound.into();
-        if let Some(uri) = uri {
-            err.data(serde_json::json!({ "uri": uri }))
-        } else {
-            err
-        }
+    pub fn resource_not_found() -> Self {
+        ErrorCode::ResourceNotFound.into()
+    }
+
+    /// The session named by a session-scoped request does not exist or is not active.
+    #[must_use]
+    pub fn session_not_found(session_id: impl Into<super::SessionId>) -> Self {
+        Error::from(ErrorCode::ResourceNotFound)
+            .data(serde_json::to_value(SessionNotFoundErrorData::new(session_id)).ok())
     }
 
     /// No supported protocol version is at or below the requested version.
@@ -134,7 +332,25 @@ impl Error {
         supported: &[ProtocolVersion],
     ) -> Self {
         let error: Self = ErrorCode::UnsupportedProtocolVersion.into();
-        error.data(serde_json::json!({ "requested": requested, "supported": supported }))
+        error.data(
+            serde_json::to_value(UnsupportedProtocolVersionErrorData::new(
+                requested,
+                supported.to_vec(),
+            ))
+            .ok(),
+        )
+    }
+
+    /// **UNSTABLE**
+    ///
+    /// This capability is not part of the spec yet, and may be removed or changed at any point.
+    ///
+    /// A quota limit was reached. Attach a [`QuotaExceededErrorData`] with [`Error::data`]
+    /// to say which limit and when it resets.
+    #[cfg(feature = "unstable_quota")]
+    #[must_use]
+    pub fn quota_exceeded() -> Self {
+        ErrorCode::QuotaExceeded.into()
     }
 
     /// Converts a standard error into an internal JSON-RPC error.
@@ -148,8 +364,9 @@ impl Error {
 
 /// Predefined error codes for common JSON-RPC and ACP-specific errors.
 ///
-/// These codes follow the JSON-RPC 2.0 specification for standard errors
-/// and use the reserved range (-32000 to -32099) for protocol-specific errors.
+/// Standard errors use the JSON-RPC 2.0 codes. ACP-specific errors use the JSON-RPC
+/// server-error range (-32000 to -32099), and request cancellation uses -32800 from the
+/// range LSP reserves (-32899 to -32800).
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[derive(Clone, Copy, Deserialize, Eq, PartialEq, Serialize, strum::Display)]
 #[cfg_attr(test, derive(strum::EnumIter))]
@@ -157,7 +374,7 @@ impl Error {
 #[cfg_attr(feature = "schemars", schemars(!from, !into))]
 #[non_exhaustive]
 pub enum ErrorCode {
-    // Standard errors
+    // JSON-RPC errors
     /// Invalid JSON was received by the server.
     /// An error occurred on the server while parsing the JSON text.
     #[cfg_attr(feature = "schemars", schemars(transform = error_code_transform))]
@@ -176,10 +393,10 @@ pub enum ErrorCode {
     #[strum(to_string = "Invalid params")]
     InvalidParams, // -32602
     /// Internal JSON-RPC error.
-    /// Reserved for implementation-defined server errors.
     #[cfg_attr(feature = "schemars", schemars(transform = error_code_transform))]
     #[strum(to_string = "Internal error")]
     InternalError, // -32603
+    // Request cancellation (from LSP)
     /// Execution of the method was aborted either due to a cancellation request from the caller or
     /// because of resource constraints or shutdown.
     #[cfg_attr(feature = "schemars", schemars(transform = error_code_transform))]
@@ -187,19 +404,32 @@ pub enum ErrorCode {
     RequestCancelled, // -32800
 
     // Custom errors
+    //
+    // New ACP codes go in -32000 to -32019. MCP allocates no new codes in that part of the
+    // range, so a code there cannot collide with a later MCP code. Use a number from -32020
+    // to -32099 only for an MCP code with the same meaning, as with -32022.
     /// Authentication is required before this operation can be performed.
     #[cfg_attr(feature = "schemars", schemars(transform = error_code_transform))]
     #[strum(to_string = "Authentication required")]
     AuthRequired, // -32000
-    /// A given resource, such as a file, was not found.
+    /// A given resource, such as a session, was not found.
     #[cfg_attr(feature = "schemars", schemars(transform = error_code_transform))]
     #[strum(to_string = "Resource not found")]
     ResourceNotFound, // -32002
     /// No protocol version supported by the Agent is at or below the requested version.
-    /// The error data contains the requested version and the Agent's supported versions.
+    /// The error data is an [`UnsupportedProtocolVersionErrorData`].
     #[cfg_attr(feature = "schemars", schemars(transform = error_code_transform))]
     #[strum(to_string = "Unsupported protocol version")]
     UnsupportedProtocolVersion, // -32022
+    /// A quota limit was reached. The error data is a [`QuotaExceededErrorData`].
+    ///
+    /// **UNSTABLE**
+    ///
+    /// This capability is not part of the spec yet, and may be removed or changed at any point.
+    #[cfg(feature = "unstable_quota")]
+    #[cfg_attr(feature = "schemars", schemars(transform = error_code_transform))]
+    #[strum(to_string = "Quota exceeded")]
+    QuotaExceeded, // -32003
     /// Other undefined error code.
     #[cfg_attr(feature = "schemars", schemars(untagged))]
     #[strum(to_string = "Unknown error")]
@@ -218,6 +448,8 @@ impl From<i32> for ErrorCode {
             -32000 => ErrorCode::AuthRequired,
             -32002 => ErrorCode::ResourceNotFound,
             -32022 => ErrorCode::UnsupportedProtocolVersion,
+            #[cfg(feature = "unstable_quota")]
+            -32003 => ErrorCode::QuotaExceeded,
             _ => ErrorCode::Other(value),
         }
     }
@@ -235,6 +467,8 @@ impl From<ErrorCode> for i32 {
             ErrorCode::AuthRequired => -32000,
             ErrorCode::ResourceNotFound => -32002,
             ErrorCode::UnsupportedProtocolVersion => -32022,
+            #[cfg(feature = "unstable_quota")]
+            ErrorCode::QuotaExceeded => -32003,
             ErrorCode::Other(value) => value,
         }
     }
@@ -263,6 +497,8 @@ fn error_code_transform(schema: &mut Schema) {
         "AuthRequired" => ErrorCode::AuthRequired,
         "ResourceNotFound" => ErrorCode::ResourceNotFound,
         "UnsupportedProtocolVersion" => ErrorCode::UnsupportedProtocolVersion,
+        #[cfg(feature = "unstable_quota")]
+        "QuotaExceeded" => ErrorCode::QuotaExceeded,
         _ => panic!("Unexpected error code name {name}"),
     };
     let mut description = schema
@@ -323,6 +559,25 @@ impl From<serde_json::Error> for Error {
 mod tests {
     use strum::IntoEnumIterator;
 
+    #[test]
+    fn helper_data_parses_as_typed_error_data() {
+        let error = Error::session_not_found("sess_1");
+        let data: SessionNotFoundErrorData = serde_json::from_value(error.data.unwrap()).unwrap();
+        assert_eq!(data, SessionNotFoundErrorData::new("sess_1"));
+
+        let error =
+            Error::unsupported_protocol_version(ProtocolVersion::V2, &[ProtocolVersion::V1]);
+        let data: UnsupportedProtocolVersionErrorData =
+            serde_json::from_value(error.data.unwrap()).unwrap();
+        assert_eq!(
+            data,
+            UnsupportedProtocolVersionErrorData::new(
+                ProtocolVersion::V2,
+                vec![ProtocolVersion::V1]
+            )
+        );
+    }
+
     use super::*;
 
     #[test]
@@ -342,6 +597,50 @@ mod tests {
         assert_eq!(
             Error::unsupported_protocol_version(ProtocolVersion::V1, &[]).data,
             Some(serde_json::json!({ "requested": 1, "supported": [] }))
+        );
+    }
+
+    #[cfg(feature = "unstable_quota")]
+    #[test]
+    fn quota_exceeded_carries_typed_data() {
+        assert_eq!(ErrorCode::from(-32003), ErrorCode::QuotaExceeded);
+        assert_eq!(i32::from(ErrorCode::QuotaExceeded), -32003);
+
+        let data = QuotaExceededErrorData::new()
+            .pool_id(QuotaPoolId::new("plan"))
+            .meter_id(QuotaMeterId::new("five_hour"))
+            .resets_at("2026-10-06T18:00:00Z");
+        let error = Error::quota_exceeded().data(serde_json::to_value(&data).ok());
+        assert_eq!(
+            serde_json::to_value(&error).unwrap(),
+            serde_json::json!({
+                "code": -32003,
+                "message": "Quota exceeded",
+                "data": {
+                    "poolId": "plan",
+                    "meterId": "five_hour",
+                    "resetsAt": "2026-10-06T18:00:00Z"
+                },
+            })
+        );
+        assert_eq!(
+            serde_json::from_value::<QuotaExceededErrorData>(error.data.unwrap()).unwrap(),
+            data
+        );
+
+        // Every field is optional. Omitted and `null` both mean the value is not reported.
+        for wire in [
+            serde_json::json!({}),
+            serde_json::json!({"poolId": null, "meterId": null, "resetsAt": null}),
+        ] {
+            assert_eq!(
+                serde_json::from_value::<QuotaExceededErrorData>(wire).unwrap(),
+                QuotaExceededErrorData::new()
+            );
+        }
+        assert_eq!(
+            serde_json::to_value(Error::quota_exceeded()).unwrap(),
+            serde_json::json!({"code": -32003, "message": "Quota exceeded"})
         );
     }
 

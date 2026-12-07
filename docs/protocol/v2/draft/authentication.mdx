@@ -7,7 +7,9 @@ ACP authentication is negotiated during
 [initialization](/protocol/v2/draft/initialization). Agents advertise available
 authentication methods in `authMethods`. A non-empty list makes `auth/login`
 and `auth/logout` available, while each authentication method type defines
-whether the Client invokes `auth/login`.
+whether the Client invokes `auth/login`. Agents that advertise
+`capabilities.auth.status` report their
+[authentication status](#authentication-status).
 
 <br />
 
@@ -41,23 +43,22 @@ sequenceDiagram
 
 <br />
 
-## Advertising Authentication
+## Advertising authentication
 
 Agents advertise authentication options in the `authMethods` field of the
 `initialize` response. Every method has a `methodId`, but the Client sends that
 ID to `auth/login` only for a method whose type defines that protocol-driven
 flow.
 
-Returning one or more valid entries in `authMethods` advertises the
-authentication surface. An Agent that does so **MUST** implement both
-`auth/login` and `auth/logout`. If `authMethods` is omitted or empty, the Agent
-does not advertise this surface and Clients **MUST NOT** call either method.
+Returning a non-empty `authMethods` list advertises `auth/login` and `auth/logout`. An Agent that does so **MUST** implement both
+`auth/login` and `auth/logout`. Each `methodId` **MUST** be unique within the list. If `authMethods` is omitted or empty, the Agent
+does not advertise these methods and Clients **MUST NOT** call either one.
 
 `capabilities.auth` is orthogonal to this requirement. It advertises
 authentication-related extensions, not the availability of the baseline
 `auth/login` and `auth/logout` methods.
 
-```json highlight={8-15}
+```json highlight={7-14}
 {
   "jsonrpc": "2.0",
   "id": 0,
@@ -81,14 +82,13 @@ authentication-related extensions, not the availability of the baseline
 }
 ```
 
-Because this response contains an `agent` authentication method, the Agent must
-support both `auth/login` and `auth/logout`.
+Because this response has a non-empty `authMethods` list, the Agent **MUST** support both `auth/login` and `auth/logout`.
 
 ### Authentication method types
 
 The standard authentication method type is `agent`, where the Agent handles
-authentication through `auth/login`. Every authentication method must include a
-`type` discriminator:
+authentication through `auth/login`. Every authentication method **MUST** include a
+`type` discriminator, a `methodId`, and a `name`:
 
 ```json
 {
@@ -98,6 +98,8 @@ authentication through `auth/login`. Every authentication method must include a
   "description": "Sign in using the agent's login flow"
 }
 ```
+
+The `name` is the method's human-readable label, in plain text. Its optional `description` may contain Markdown. In contrast, the `label` and `description` of an [account](#accounts) reported by `auth/status` are plain text.
 
 The `terminal` type tells the Client to run the configured Agent program
 interactively:
@@ -120,7 +122,7 @@ interactively:
 Authentication method `type` values can be custom or future variants. Custom
 method types **MUST** begin with `_`. Unknown non-underscore method types are
 reserved for future ACP variants. Clients that do not understand a method type
-should preserve the raw method payload when storing, replaying, proxying, or
+**SHOULD** preserve the raw method payload when storing, replaying, proxying, or
 forwarding initialization data, and otherwise ignore the method or display it
 generically.
 
@@ -150,8 +152,7 @@ during initialization with `capabilities.auth.terminal`:
 
 If `capabilities.auth.terminal` is omitted or `null`, the Client does not
 advertise support. Supplying `{}` means the Client can reproduce the configured
-Agent invocation in an interactive terminal. An Agent may advertise a
-`terminal` method only when this capability is present.
+Agent invocation in an interactive terminal. Agents **MUST NOT** advertise a `terminal` method unless this capability is present. Clients ignore `terminal` methods they did not enable.
 
 See the [draft schema](/protocol/v2/draft/schema#authmethod) for the full
 `AuthMethod` definitions and the [Terminal Authentication
@@ -176,8 +177,10 @@ method's ID:
 
 <ParamField path="methodId" type="string" required>
   The ID of an advertised authentication method whose type defines the
-  `auth/login` flow. Clients MUST NOT pass a `terminal` method.
+  `auth/login` flow. Clients **MUST NOT** pass a `terminal` method.
 </ParamField>
+
+`auth/login` may stay pending while the user completes an interactive flow. The Agent can run that flow itself, for example by opening a local browser, or through a URL-mode [elicitation](/protocol/v2/draft/elicitation) scoped to the `auth/login` request with `requestId`. Whether authentication outlasts the connection is up to the Agent. Credentials are often stored where other connections can use them.
 
 On success, the Agent returns an empty result:
 
@@ -189,8 +192,11 @@ On success, the Agent returns an empty result:
 }
 ```
 
-After successful authentication, the Client can create new sessions without
-receiving an `auth_required` error for authentication-gated requests.
+If `methodId` is not an advertised method whose type uses `auth/login`, the Agent responds with `-32602` (Invalid params). If login fails or the user abandons it, the Agent responds with `-32000` (Authentication required). A login cancelled with [`$/cancel_request`](/protocol/v2/draft/cancellation) gets `-32800`.
+
+When the Agent requires authentication, any request except `initialize`, `auth/login`, `auth/logout`, and `auth/status` may fail with `-32000` (Authentication required). After successful
+authentication, the Client can create new sessions without receiving a
+`-32000` error for authentication-gated requests.
 
 ## Terminal authentication
 
@@ -199,47 +205,50 @@ For a `terminal` method, the Client:
 1. Launches a separate interactive process using the same configured Agent
    program and base launch configuration as the ACP connection.
 2. Appends the method's `args` and applies its `env`, overriding any same-named
-   variables in the base launch configuration. Every `env` entry **MUST** have a
-   unique `name`.
+   variables in the base launch configuration. Each `env` entry **SHOULD** have a
+   unique `name`. Otherwise the last entry with a given name wins.
 3. Presents the terminal to the user and waits for the process to exit. Exit
-   status zero signals success; a non-zero status, termination without an exit
+   status zero signals success. A non-zero status, termination without an exit
    status, or cancellation signals failure.
-4. Reconnects and reinitializes the ACP Agent, then retries an operation rejected
-   for requiring authentication. For an already-inserted prompt, see
+4. On success, retries an operation rejected for requiring authentication. The Client **SHOULD** first close the existing ACP connection, start and initialize a new one, and resume with `session/resume` any sessions it wants to keep, since the running Agent might not pick up the new credentials. It **MAY** instead retry on the existing connection first, and reconnect only if the retry still fails with `-32000`. For an already-inserted prompt, see
    [Authentication failures during session work](#authentication-failures-during-session-work).
 
 The descriptor cannot provide a command. The Client derives the command from its
 own Agent configuration. Agents **SHOULD** provide arguments that enter a
 login-only flow and exit when it completes. ACP does not define an output
-pattern or other in-band success signal; Clients may recognize
+pattern or other in-band success signal. Clients **MAY** recognize
 implementation-specific signals only as an extension. The terminal process is
 not the ACP connection, so the Client **MUST NOT** send an `auth/login` request
 for a terminal method.
 
+### Launch safety
+
+- Clients **SHOULD** pass `args` as separate arguments rather than building a shell command line from them, and **SHOULD NOT** offer terminal authentication when the launch target re-parses arguments, such as a remote shell or a Windows batch file.
+- Clients **SHOULD NOT** apply `env` entries that change program lookup, dynamic loading, interpreter or shell startup, or proxy and TLS trust without user approval. Examples include `PATH`, `LD_*`, `DYLD_*`, `NODE_OPTIONS`, `PYTHONPATH`, `BASH_ENV`, `HTTPS_PROXY`, and `SSL_CERT_FILE`.
+- Clients **SHOULD** show the appended `args` and `env` before launch. `env` values **SHOULD NOT** contain secrets.
+
 ## Authentication failures during session work
 
-`auth_required` (`-32000`) applies in v2 both to rejected requests and to
+`-32000` (Authentication required) applies both to rejected requests and to
 authentication failures that end foreground work. For `session/prompt`, the
 reporting channel depends on whether the user message was inserted:
 
-- Before insertion, the Agent returns an `auth_required` JSON-RPC error response.
+- Before insertion, the Agent returns a `-32000` (Authentication required) error response.
 - After insertion, the Agent **MUST** respond successfully with the inserted
   `messageId`, even if authentication fails before the response is sent. If the
   failure terminates foreground work, the Agent **MUST** report `idle` and
   **SHOULD** include `stopReason: "error"` with `error.code: -32000`.
 
-Clients may prompt the user to complete an advertised authentication flow.
+Clients **MAY** prompt the user to complete an advertised authentication flow.
 Successful authentication does not itself restart work that already ended.
-Resending the prompt inserts a new message and does not undo the original
-insertion or any tool side effects. Clients **SHOULD NOT** automatically resubmit
+Submitting the prompt as new input can repeat tool side effects. Clients **SHOULD NOT** automatically resubmit
 an inserted prompt as though it had been rejected. See
 [Failures](/protocol/v2/draft/prompt-lifecycle#failures).
 
-## Logging Out
+## Logging out
 
 The `auth/logout` method allows Clients to end the current authenticated state.
-Clients may call it only when the Agent advertised one or more valid
-authentication methods during initialization; there is no separate logout
+Clients **MUST NOT** call it unless the Agent advertised one or more authentication methods during initialization. There is no separate logout
 capability marker.
 
 ```json
@@ -264,12 +273,226 @@ On success, the Agent returns an empty result:
 After a successful `auth/logout`, authentication-gated requests will require the
 user to complete one of the advertised authentication flows again.
 
-## Active Sessions
+Logging out is idempotent. If there is no authenticated state to end, for example because the Client already logged out, the Agent **SHOULD** respond with the same empty result.
+
+## Active sessions
 
 The protocol does not guarantee what happens to already-running sessions after
-`auth/logout`. Agents may terminate them, keep them running, or return
-`auth_required` errors for future session activity.
+`auth/logout`. Agents **MAY** terminate them, keep them running, or return
+`-32000` errors for future session activity.
 
 Clients **SHOULD** be prepared for active session operations to fail with
-authentication-related errors after logout and should prompt the user to
+authentication-related errors after logout and **SHOULD** prompt the user to
 authenticate again when appropriate.
+
+## Authentication status
+
+Agents that advertise `capabilities.auth.status` report whether the user needs to sign in and which accounts the Agent uses. Clients use this to offer sign-in before they create a session and to show the account in use.
+
+The Client asks for the current status with `auth/status`. The Agent sends `auth/status_update` when the status changes.
+
+<br />
+
+```mermaid
+sequenceDiagram
+    participant Client
+    participant Agent
+
+    Client->>Agent: initialize
+    Agent-->>Client: initialize response (auth.status)
+
+    Client->>Agent: auth/status
+    Agent-->>Client: auth/status response (state, accounts)
+
+    alt state is unauthenticated
+        Note over Client: Client offers sign-in
+        Client->>Agent: auth/login (methodId)
+        Agent-->>Client: auth/login response
+        Agent-)Client: auth/status_update (state, accounts)
+    end
+
+    Client->>Agent: session/new
+
+    Note over Agent: User signs out outside the Client
+    Agent-)Client: auth/status_update (state, accounts)
+```
+
+<br />
+
+Agents advertise support during initialization:
+
+```json highlight={7-9}
+{
+  "jsonrpc": "2.0",
+  "id": 0,
+  "result": {
+    "protocolVersion": 2,
+    "capabilities": {
+      "auth": {
+        "status": {}
+      }
+    },
+    "info": {
+      "name": "my-agent",
+      "title": "My Agent",
+      "version": "1.0.0"
+    }
+  }
+}
+```
+
+If `capabilities.auth.status` is omitted or `null`, the Agent does not support `auth/status` and Clients **MUST NOT** call it. Supplying `{}` means the Agent supports `auth/status` and can send `auth/status_update`.
+
+### Querying the status
+
+To get the current status, the Client calls `auth/status`. The request has no parameters:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 3,
+  "method": "auth/status",
+  "params": {}
+}
+```
+
+The Agent responds with its current status:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 3,
+  "result": {
+    "state": "authenticated",
+    "accounts": [
+      {
+        "label": "Claude Max",
+        "active": true,
+        "email": "user@example.com",
+        "organization": "Example Inc."
+      }
+    ]
+  }
+}
+```
+
+<ResponseField name="state" type="AuthState" required>
+  Whether the Agent can start a session without the user signing in first. See
+  [States](#states).
+</ResponseField>
+
+<ResponseField name="accounts" type="AuthAccount[]">
+  The accounts and credentials the Agent has configured, for display only.
+  Omitted and empty are equivalent. See [Accounts](#accounts).
+</ResponseField>
+
+Agents that advertise `capabilities.auth.status` **MUST** accept `auth/status` at any time after `initialize`. Clients **MAY** call it more than once, for example after `auth/login`.
+
+`auth/status` is read-only. The Agent **MUST NOT** change any of its state when it handles the request. The Agent **MUST NOT** reject the request with `-32000` (Authentication required), because Clients call it to learn whether authentication is required.
+
+Agents **SHOULD** respond quickly. The Agent **MAY** determine its status from local information, such as configuration files, environment variables, and stored tokens, or by calling an external service. If a check takes a long time, the Agent **SHOULD** respond with `state: "unknown"` and send `auth/status_update` when the check completes.
+
+### States
+
+`state` says whether the Agent can start a session with its default configuration without the user signing in first. Clients use it to decide whether to offer sign-in.
+
+| `state`           | Meaning                                                                                                 |
+| ----------------- | ------------------------------------------------------------------------------------------------------- |
+| `authenticated`   | Credentials are configured. This does not guarantee that they are valid.                                |
+| `unauthenticated` | The user needs to sign in. This includes credentials that are missing, expired, or known to be invalid. |
+| `not_required`    | No authentication is needed, for example because the Agent uses a local model.                          |
+| `unknown`         | The Agent cannot currently determine the state.                                                         |
+
+For `authenticated` and `not_required`, the Client can create a session. For `unauthenticated`, the Client can offer sign-in first. For `unknown`, a Client **MAY** call `session/new` and handle a `-32000` (Authentication required) error.
+
+Agents **SHOULD** report `unknown` instead of guessing when they cannot determine their state. An Agent that has several accounts reports `authenticated` when the accounts it uses by default are usable, even if others are not.
+
+Values that begin with `_` are reserved for implementation-specific extensions. Other values that are not in the table are reserved for future ACP variants. Clients **MUST** treat a `state` they do not recognize as `unknown`.
+
+### Accounts
+
+Each entry in `accounts` describes an account or credential the Agent itself holds, such as a signed-in user account or an API key. An Agent that uses several providers can list an entry for each:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 3,
+  "result": {
+    "state": "authenticated",
+    "accounts": [
+      {
+        "label": "Anthropic API key",
+        "description": "API key helper",
+        "active": true
+      },
+      {
+        "label": "Vertex AI"
+      },
+      {
+        "label": "GitHub Copilot",
+        "name": "octocat"
+      }
+    ]
+  }
+}
+```
+
+<ResponseField name="label" type="string" required>
+  Human-readable name for the account, for example `Claude Max`, `OpenAI API
+  key`, or `Vertex AI`. Clients can show it on its own.
+</ResponseField>
+
+<ResponseField name="description" type="string">
+  Short description shown with the label, such as the credential source `API key
+  helper`.
+</ResponseField>
+
+<ResponseField name="active" type="boolean">
+  Whether the Agent currently uses this account by default. Several accounts can
+  be active, for example one per provider.
+</ResponseField>
+
+<ResponseField name="name" type="string">
+  Display name of the user, such as a username or full name.
+</ResponseField>
+
+<ResponseField name="email" type="string">
+  Email address of the user.
+</ResponseField>
+
+<ResponseField name="organization" type="string">
+  Display name of the organization, team, or workspace the account is using.
+</ResponseField>
+
+The `label` and `description` are plain text.
+
+`accounts` is for display only:
+
+- Agents **SHOULD** list the accounts and credentials they have configured, including API keys, and **SHOULD** mark the ones in use with `active: true`.
+- Accounts that are missing or need sign-in are not listed. `state` reports whether the user needs to sign in.
+- Agents **MUST NOT** put secrets, such as API keys or tokens, in any field.
+- Clients **MUST NOT** use `accounts` to decide whether the user needs to sign in.
+- Clients **MUST NOT** use an entry or its fields, such as `email`, as a stable account identifier, because they can change or be missing.
+- Clients **SHOULD NOT** log `name`, `email`, or `organization`, or send them anywhere else, such as to telemetry.
+
+### Status updates
+
+The Agent sends `auth/status_update` to report a new status. The status can change without the Client doing anything, for example when the user signs in or out in another terminal, or when a token expires.
+
+```json
+{
+  "jsonrpc": "2.0",
+  "method": "auth/status_update",
+  "params": {
+    "state": "unauthenticated"
+  }
+}
+```
+
+The notification carries the same fields as the `auth/status` response. Each notification is a complete snapshot, not a diff. It replaces the status the Client holds. It applies to the whole connection, not to one session.
+
+Agents that advertise `capabilities.auth.status` **MAY** send `auth/status_update` at any time after `initialize`. They **SHOULD** send it when their status changes, including after `auth/login` or `auth/logout`, and **SHOULD** only send it when the reported status differs from the last one sent on the connection.
+
+A Client that remembered an outcome under an earlier snapshot, such as a `-32000` (Authentication required) error, **MAY** check it again when a new snapshot differs. A change does not identify an account or prove that the credentials are valid. An unchanged snapshot does not prove that the credentials are unchanged.
+
+See the [draft schema](/protocol/v2/draft/schema#authstatusresponse) for the full `AuthStatusResponse` and `AuthAccount` definitions and the [Agent Authentication State Query RFD](/rfds/get-auth-state) for the design.

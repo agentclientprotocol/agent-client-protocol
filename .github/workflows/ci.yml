@@ -28,12 +28,12 @@ jobs:
       - name: Read MSRV from Cargo.toml
         id: msrv
         run: |
-          msrv="$(sed -n 's/^rust-version[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' agent-client-protocol-schema/Cargo.toml)"
+          msrv="$(sed -n 's/^rust-version[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' Cargo.toml)"
           test -n "$msrv"
           echo "version=$msrv" >> "$GITHUB_OUTPUT"
 
       - name: Setup Rust
-        uses: actions-rust-lang/setup-rust-toolchain@ecabd13d1c56bd1345c230e542e9144811ad706f
+        uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30
         with:
           toolchain: ${{ steps.msrv.outputs.version }}
 
@@ -49,14 +49,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
       - name: Use Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: "lts/*"
           check-latest: true
           cache: "npm"
 
       - name: Setup Rust
-        uses: actions-rust-lang/setup-rust-toolchain@ecabd13d1c56bd1345c230e542e9144811ad706f
+        uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30
         with:
           toolchain: nightly,stable
           components: rustfmt,clippy
@@ -68,7 +68,7 @@ jobs:
         run: npm run format:check
 
       - name: Check for typos
-        uses: crate-ci/typos@7f9d0819ca1c008ade73f4b41fa9d258d48f605b
+        uses: crate-ci/typos@530a344fe896d73d3051f14d9985d10463c95fba
         with:
           config: ./typos.toml
 
@@ -89,6 +89,9 @@ jobs:
       - name: Run tests
         run: cargo test --all-features
 
+      - name: Validate published JSON Schemas and protocol examples
+        run: npm run test:json-schema
+
       # The generator builds one schema per feature set, and `--all-features`
       # only selects the unstable v2 one, so test the other published schemas too.
       - name: Run schema generator tests for each published schema
@@ -102,7 +105,6 @@ jobs:
       - name: Run schema tests without every unstable feature
         run: |
           cargo test -p agent-client-protocol-schema --features unstable_protocol_v2
-          cargo test -p agent-client-protocol-schema --features unstable_subagents
 
       - name: Check generated files are up to date
         run: |
@@ -160,12 +162,12 @@ jobs:
           persist-credentials: false
 
       - name: Setup Rust
-        uses: actions-rust-lang/setup-rust-toolchain@ecabd13d1c56bd1345c230e542e9144811ad706f
+        uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30
         with:
           toolchain: stable
 
       - name: Install cargo-hack
-        uses: taiki-e/install-action@8cca0918f8471c33515202b73f56ab27f2bed283
+        uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960
         with:
           tool: cargo-hack
 

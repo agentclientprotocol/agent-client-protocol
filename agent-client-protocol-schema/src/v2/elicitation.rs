@@ -1,11 +1,12 @@
 //! Elicitation types for structured user input.
 //!
-//! This module defines the types used for agent-initiated elicitation,
-//! where the agent requests structured input from the user via forms or URLs.
+//! This module defines the types used for Agent-initiated elicitation,
+//! where the Agent requests structured input from the user via forms or URLs.
 
-use std::{collections::BTreeMap, sync::Arc};
+use std::sync::Arc;
 
 use derive_more::{Display, From};
+use indexmap::IndexMap;
 #[cfg(feature = "schemars")]
 use schemars::Schema;
 use serde::{Deserialize, Serialize};
@@ -49,7 +50,7 @@ pub enum StringFormat {
     /// Custom or future string format.
     ///
     /// Unknown formats are preserved. Implementations that do not understand a
-    /// format should treat it as an annotation rather than rejecting the schema.
+    /// format SHOULD treat it as an annotation rather than rejecting the schema.
     #[serde(untagged)]
     Other(String),
 }
@@ -75,22 +76,20 @@ pub struct EnumOption {
     /// The constant value for this option.
     #[serde(rename = "const")]
     pub value: String,
-    /// Human-readable title for this option.
+    /// Human-readable title for this choice, in plain text. `const` holds the corresponding value.
     pub title: String,
-    /// Human-readable description.
+    /// Plain-text description to help the user choose between options.
     ///
     /// Optional. Omitted and `null` are equivalent and mean no description is provided.
     #[serde_as(deserialize_as = "DefaultOnError")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
     pub description: Option<String>,
-    /// The _meta property is reserved by ACP to allow clients and agents to attach additional
-    /// metadata to their interactions. Implementations MUST NOT make assumptions about values at
-    /// these keys.
+    /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+    /// metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
+    /// Implementations MUST NOT assign meaning to keys they do not recognize.
     ///
-    /// Optional. Omitted and `null` are equivalent and mean no metadata.
-    ///
-    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/extensibility)
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
     #[serde_as(deserialize_as = "DefaultOnError")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
@@ -110,20 +109,20 @@ impl EnumOption {
         }
     }
 
-    /// Human-readable description.
+    /// Plain-text description to help the user choose between options.
     #[must_use]
     pub fn description(mut self, description: impl IntoOption<String>) -> Self {
         self.description = description.into_option();
         self
     }
 
-    /// The _meta property is reserved by ACP to allow clients and agents to attach additional
-    /// metadata to their interactions. Implementations MUST NOT make assumptions about values at
-    /// these keys.
+    /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+    /// metadata to their interactions. Implementations MUST NOT assign meaning to keys they
+    /// do not recognize.
     ///
     /// Optional. Omitted and `null` are equivalent and mean no metadata.
     ///
-    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/extensibility)
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
     #[must_use]
     pub fn meta(mut self, meta: impl IntoOption<Meta>) -> Self {
         self.meta = meta.into_option();
@@ -142,14 +141,14 @@ impl EnumOption {
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
 pub struct StringPropertySchema {
-    /// Optional title for the property.
+    /// Optional plain-text label for this field in the form.
     ///
     /// Optional. Omitted and `null` are equivalent and mean no title is provided.
     #[serde_as(deserialize_as = "DefaultOnError")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
     pub title: Option<String>,
-    /// Human-readable description.
+    /// Plain-text help for the user filling out this field.
     ///
     /// Optional. Omitted and `null` are equivalent and mean no description is provided.
     #[serde_as(deserialize_as = "DefaultOnError")]
@@ -166,12 +165,6 @@ pub struct StringPropertySchema {
     /// Optional. Omitted and `null` are equivalent and mean there is no maximum length constraint.
     #[serde(default)]
     pub max_length: Option<u32>,
-    /// Pattern the string must match.
-    ///
-    /// Optional. Omitted and `null` are equivalent and mean there is no pattern constraint.
-    #[cfg_attr(feature = "schemars", schemars(extend("format" = "regex")))]
-    #[serde(default)]
-    pub pattern: Option<String>,
     /// String format.
     ///
     /// Optional. Omitted and `null` are equivalent and mean there is no format constraint.
@@ -200,13 +193,11 @@ pub struct StringPropertySchema {
     #[serde(default)]
     #[serde(rename = "oneOf")]
     pub one_of: Option<Vec<EnumOption>>,
-    /// The _meta property is reserved by ACP to allow clients and agents to attach additional
-    /// metadata to their interactions. Implementations MUST NOT make assumptions about values at
-    /// these keys.
+    /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+    /// metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
+    /// Implementations MUST NOT assign meaning to keys they do not recognize.
     ///
-    /// Optional. Omitted and `null` are equivalent and mean no metadata.
-    ///
-    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/extensibility)
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
     #[serde_as(deserialize_as = "DefaultOnError")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
@@ -257,14 +248,14 @@ impl StringPropertySchema {
         }
     }
 
-    /// Optional title for the property.
+    /// Optional plain-text label for this field in the form.
     #[must_use]
     pub fn title(mut self, title: impl IntoOption<String>) -> Self {
         self.title = title.into_option();
         self
     }
 
-    /// Human-readable description.
+    /// Plain-text help for the user filling out this field.
     #[must_use]
     pub fn description(mut self, description: impl IntoOption<String>) -> Self {
         self.description = description.into_option();
@@ -282,13 +273,6 @@ impl StringPropertySchema {
     #[must_use]
     pub fn max_length(mut self, max_length: impl IntoOption<u32>) -> Self {
         self.max_length = max_length.into_option();
-        self
-    }
-
-    /// Pattern the string must match.
-    #[must_use]
-    pub fn pattern(mut self, pattern: impl IntoOption<String>) -> Self {
-        self.pattern = pattern.into_option();
         self
     }
 
@@ -320,13 +304,13 @@ impl StringPropertySchema {
         self
     }
 
-    /// The _meta property is reserved by ACP to allow clients and agents to attach additional
-    /// metadata to their interactions. Implementations MUST NOT make assumptions about values at
-    /// these keys.
+    /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+    /// metadata to their interactions. Implementations MUST NOT assign meaning to keys they
+    /// do not recognize.
     ///
     /// Optional. Omitted and `null` are equivalent and mean no metadata.
     ///
-    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/extensibility)
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
     #[must_use]
     pub fn meta(mut self, meta: impl IntoOption<Meta>) -> Self {
         self.meta = meta.into_option();
@@ -342,14 +326,14 @@ impl StringPropertySchema {
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
 pub struct NumberPropertySchema {
-    /// Optional title for the property.
+    /// Optional plain-text label for this field in the form.
     ///
     /// Optional. Omitted and `null` are equivalent and mean no title is provided.
     #[serde_as(deserialize_as = "DefaultOnError")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
     pub title: Option<String>,
-    /// Human-readable description.
+    /// Plain-text help for the user filling out this field.
     ///
     /// Optional. Omitted and `null` are equivalent and mean no description is provided.
     #[serde_as(deserialize_as = "DefaultOnError")]
@@ -373,13 +357,11 @@ pub struct NumberPropertySchema {
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
     pub default: Option<f64>,
-    /// The _meta property is reserved by ACP to allow clients and agents to attach additional
-    /// metadata to their interactions. Implementations MUST NOT make assumptions about values at
-    /// these keys.
+    /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+    /// metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
+    /// Implementations MUST NOT assign meaning to keys they do not recognize.
     ///
-    /// Optional. Omitted and `null` are equivalent and mean no metadata.
-    ///
-    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/extensibility)
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
     #[serde_as(deserialize_as = "DefaultOnError")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
@@ -394,14 +376,14 @@ impl NumberPropertySchema {
         Self::default()
     }
 
-    /// Optional title for the property.
+    /// Optional plain-text label for this field in the form.
     #[must_use]
     pub fn title(mut self, title: impl IntoOption<String>) -> Self {
         self.title = title.into_option();
         self
     }
 
-    /// Human-readable description.
+    /// Plain-text help for the user filling out this field.
     #[must_use]
     pub fn description(mut self, description: impl IntoOption<String>) -> Self {
         self.description = description.into_option();
@@ -429,13 +411,13 @@ impl NumberPropertySchema {
         self
     }
 
-    /// The _meta property is reserved by ACP to allow clients and agents to attach additional
-    /// metadata to their interactions. Implementations MUST NOT make assumptions about values at
-    /// these keys.
+    /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+    /// metadata to their interactions. Implementations MUST NOT assign meaning to keys they
+    /// do not recognize.
     ///
     /// Optional. Omitted and `null` are equivalent and mean no metadata.
     ///
-    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/extensibility)
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
     #[must_use]
     pub fn meta(mut self, meta: impl IntoOption<Meta>) -> Self {
         self.meta = meta.into_option();
@@ -451,14 +433,14 @@ impl NumberPropertySchema {
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
 pub struct IntegerPropertySchema {
-    /// Optional title for the property.
+    /// Optional plain-text label for this field in the form.
     ///
     /// Optional. Omitted and `null` are equivalent and mean no title is provided.
     #[serde_as(deserialize_as = "DefaultOnError")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
     pub title: Option<String>,
-    /// Human-readable description.
+    /// Plain-text help for the user filling out this field.
     ///
     /// Optional. Omitted and `null` are equivalent and mean no description is provided.
     #[serde_as(deserialize_as = "DefaultOnError")]
@@ -482,13 +464,11 @@ pub struct IntegerPropertySchema {
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
     pub default: Option<i64>,
-    /// The _meta property is reserved by ACP to allow clients and agents to attach additional
-    /// metadata to their interactions. Implementations MUST NOT make assumptions about values at
-    /// these keys.
+    /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+    /// metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
+    /// Implementations MUST NOT assign meaning to keys they do not recognize.
     ///
-    /// Optional. Omitted and `null` are equivalent and mean no metadata.
-    ///
-    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/extensibility)
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
     #[serde_as(deserialize_as = "DefaultOnError")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
@@ -503,14 +483,14 @@ impl IntegerPropertySchema {
         Self::default()
     }
 
-    /// Optional title for the property.
+    /// Optional plain-text label for this field in the form.
     #[must_use]
     pub fn title(mut self, title: impl IntoOption<String>) -> Self {
         self.title = title.into_option();
         self
     }
 
-    /// Human-readable description.
+    /// Plain-text help for the user filling out this field.
     #[must_use]
     pub fn description(mut self, description: impl IntoOption<String>) -> Self {
         self.description = description.into_option();
@@ -538,13 +518,13 @@ impl IntegerPropertySchema {
         self
     }
 
-    /// The _meta property is reserved by ACP to allow clients and agents to attach additional
-    /// metadata to their interactions. Implementations MUST NOT make assumptions about values at
-    /// these keys.
+    /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+    /// metadata to their interactions. Implementations MUST NOT assign meaning to keys they
+    /// do not recognize.
     ///
     /// Optional. Omitted and `null` are equivalent and mean no metadata.
     ///
-    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/extensibility)
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
     #[must_use]
     pub fn meta(mut self, meta: impl IntoOption<Meta>) -> Self {
         self.meta = meta.into_option();
@@ -560,14 +540,14 @@ impl IntegerPropertySchema {
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
 pub struct BooleanPropertySchema {
-    /// Optional title for the property.
+    /// Optional plain-text label for this field in the form.
     ///
     /// Optional. Omitted and `null` are equivalent and mean no title is provided.
     #[serde_as(deserialize_as = "DefaultOnError")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
     pub title: Option<String>,
-    /// Human-readable description.
+    /// Plain-text help for the user filling out this field.
     ///
     /// Optional. Omitted and `null` are equivalent and mean no description is provided.
     #[serde_as(deserialize_as = "DefaultOnError")]
@@ -581,13 +561,11 @@ pub struct BooleanPropertySchema {
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
     pub default: Option<bool>,
-    /// The _meta property is reserved by ACP to allow clients and agents to attach additional
-    /// metadata to their interactions. Implementations MUST NOT make assumptions about values at
-    /// these keys.
+    /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+    /// metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
+    /// Implementations MUST NOT assign meaning to keys they do not recognize.
     ///
-    /// Optional. Omitted and `null` are equivalent and mean no metadata.
-    ///
-    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/extensibility)
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
     #[serde_as(deserialize_as = "DefaultOnError")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
@@ -602,14 +580,14 @@ impl BooleanPropertySchema {
         Self::default()
     }
 
-    /// Optional title for the property.
+    /// Optional plain-text label for this field in the form.
     #[must_use]
     pub fn title(mut self, title: impl IntoOption<String>) -> Self {
         self.title = title.into_option();
         self
     }
 
-    /// Human-readable description.
+    /// Plain-text help for the user filling out this field.
     #[must_use]
     pub fn description(mut self, description: impl IntoOption<String>) -> Self {
         self.description = description.into_option();
@@ -623,13 +601,13 @@ impl BooleanPropertySchema {
         self
     }
 
-    /// The _meta property is reserved by ACP to allow clients and agents to attach additional
-    /// metadata to their interactions. Implementations MUST NOT make assumptions about values at
-    /// these keys.
+    /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+    /// metadata to their interactions. Implementations MUST NOT assign meaning to keys they
+    /// do not recognize.
     ///
     /// Optional. Omitted and `null` are equivalent and mean no metadata.
     ///
-    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/extensibility)
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
     #[must_use]
     pub fn meta(mut self, meta: impl IntoOption<Meta>) -> Self {
         self.meta = meta.into_option();
@@ -648,13 +626,11 @@ pub struct StringMultiSelectItems {
     #[cfg_attr(feature = "schemars", schemars(length(min = 1)))]
     #[serde(rename = "enum")]
     pub values: Vec<String>,
-    /// The _meta property is reserved by ACP to allow clients and agents to attach additional
-    /// metadata to their interactions. Implementations MUST NOT make assumptions about values at
-    /// these keys.
+    /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+    /// metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
+    /// Implementations MUST NOT assign meaning to keys they do not recognize.
     ///
-    /// Optional. Omitted and `null` are equivalent and mean no metadata.
-    ///
-    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/extensibility)
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
     #[serde_as(deserialize_as = "DefaultOnError")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
@@ -669,13 +645,13 @@ impl StringMultiSelectItems {
         Self { values, meta: None }
     }
 
-    /// The _meta property is reserved by ACP to allow clients and agents to attach additional
-    /// metadata to their interactions. Implementations MUST NOT make assumptions about values at
-    /// these keys.
+    /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+    /// metadata to their interactions. Implementations MUST NOT assign meaning to keys they
+    /// do not recognize.
     ///
     /// Optional. Omitted and `null` are equivalent and mean no metadata.
     ///
-    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/extensibility)
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
     #[must_use]
     pub fn meta(mut self, meta: impl IntoOption<Meta>) -> Self {
         self.meta = meta.into_option();
@@ -683,10 +659,11 @@ impl StringMultiSelectItems {
     }
 }
 
-/// Items definition for titled multi-select enum properties.
+/// Titled multi-select items use `anyOf` and omit `type`.
 #[serde_as]
 #[skip_serializing_none]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+#[cfg_attr(feature = "schemars", schemars(extend("propertyNames" = {"not": {"const": "type"}})))]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct TitledMultiSelectItems {
@@ -694,13 +671,11 @@ pub struct TitledMultiSelectItems {
     #[cfg_attr(feature = "schemars", schemars(length(min = 1)))]
     #[serde(rename = "anyOf")]
     pub options: Vec<EnumOption>,
-    /// The _meta property is reserved by ACP to allow clients and agents to attach additional
-    /// metadata to their interactions. Implementations MUST NOT make assumptions about values at
-    /// these keys.
+    /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+    /// metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
+    /// Implementations MUST NOT assign meaning to keys they do not recognize.
     ///
-    /// Optional. Omitted and `null` are equivalent and mean no metadata.
-    ///
-    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/extensibility)
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
     #[serde_as(deserialize_as = "DefaultOnError")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
@@ -718,13 +693,13 @@ impl TitledMultiSelectItems {
         }
     }
 
-    /// The _meta property is reserved by ACP to allow clients and agents to attach additional
-    /// metadata to their interactions. Implementations MUST NOT make assumptions about values at
-    /// these keys.
+    /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+    /// metadata to their interactions. Implementations MUST NOT assign meaning to keys they
+    /// do not recognize.
     ///
     /// Optional. Omitted and `null` are equivalent and mean no metadata.
     ///
-    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/extensibility)
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
     #[must_use]
     pub fn meta(mut self, meta: impl IntoOption<Meta>) -> Self {
         self.meta = meta.into_option();
@@ -735,7 +710,7 @@ impl TitledMultiSelectItems {
 /// Custom or future typed item schema for multi-select properties.
 ///
 /// This preserves unknown item `type` values and the rest of the `items`
-/// payload for clients that store, replay, proxy, or forward elicitation
+/// payload for Clients that store, replay, proxy, or forward elicitation
 /// requests.
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -753,14 +728,14 @@ pub struct OtherMultiSelectItems {
     pub type_: String,
     /// Additional fields from the unknown item schema payload.
     #[serde(flatten)]
-    pub fields: BTreeMap<String, serde_json::Value>,
+    pub fields: IndexMap<String, serde_json::Value>,
 }
 
 impl OtherMultiSelectItems {
     /// Builds [`OtherMultiSelectItems`] from an unknown discriminator and preserves the remaining extension fields.
     #[must_use]
-    pub fn new(type_: impl Into<String>, mut fields: BTreeMap<String, serde_json::Value>) -> Self {
-        fields.remove("type");
+    pub fn new(type_: impl Into<String>, mut fields: IndexMap<String, serde_json::Value>) -> Self {
+        fields.shift_remove("type");
         Self {
             type_: type_.into(),
             fields,
@@ -773,9 +748,9 @@ impl<'de> Deserialize<'de> for OtherMultiSelectItems {
     where
         D: serde::Deserializer<'de>,
     {
-        let mut fields = BTreeMap::<String, serde_json::Value>::deserialize(deserializer)?;
+        let mut fields = IndexMap::<String, serde_json::Value>::deserialize(deserializer)?;
         let type_ = fields
-            .remove("type")
+            .shift_remove("type")
             .ok_or_else(|| serde::de::Error::missing_field("type"))?;
         let serde_json::Value::String(type_) = type_ else {
             return Err(serde::de::Error::custom("`type` must be a string"));
@@ -808,7 +783,7 @@ fn other_multi_select_items_schema(schema: &mut Schema) {
 
 /// Items for a multi-select (array) property schema.
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum MultiSelectItems {
@@ -818,8 +793,25 @@ pub enum MultiSelectItems {
     #[serde(untagged)]
     Other(OtherMultiSelectItems),
     /// Titled multi-select items with human-readable labels.
+    ///
+    /// As in MCP, titled items omit `type` and are identified by `anyOf`.
     #[serde(untagged)]
     Titled(TitledMultiSelectItems),
+}
+
+impl<'de> Deserialize<'de> for MultiSelectItems {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let value = serde_json::Value::deserialize(deserializer)?;
+        match value.get("type") {
+            Some(tag) if tag == "string" => serde_json::from_value(value).map(Self::String),
+            Some(_) => serde_json::from_value(value).map(Self::Other),
+            None => serde_json::from_value(value).map(Self::Titled),
+        }
+        .map_err(serde::de::Error::custom)
+    }
 }
 
 /// Schema for multi-select (array) properties in an elicitation form.
@@ -830,14 +822,14 @@ pub enum MultiSelectItems {
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
 pub struct MultiSelectPropertySchema {
-    /// Optional title for the property.
+    /// Optional plain-text label for this field in the form.
     ///
     /// Optional. Omitted and `null` are equivalent and mean no title is provided.
     #[serde_as(deserialize_as = "DefaultOnError")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
     pub title: Option<String>,
-    /// Human-readable description.
+    /// Plain-text help for the user filling out this field.
     ///
     /// Optional. Omitted and `null` are equivalent and mean no description is provided.
     #[serde_as(deserialize_as = "DefaultOnError")]
@@ -863,13 +855,11 @@ pub struct MultiSelectPropertySchema {
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true, "x-deserialize-skip-invalid-items" = true)))]
     #[serde(default)]
     pub default: Option<Vec<String>>,
-    /// The _meta property is reserved by ACP to allow clients and agents to attach additional
-    /// metadata to their interactions. Implementations MUST NOT make assumptions about values at
-    /// these keys.
+    /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+    /// metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
+    /// Implementations MUST NOT assign meaning to keys they do not recognize.
     ///
-    /// Optional. Omitted and `null` are equivalent and mean no metadata.
-    ///
-    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/extensibility)
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
     #[serde_as(deserialize_as = "DefaultOnError")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
@@ -909,14 +899,14 @@ impl MultiSelectPropertySchema {
         }
     }
 
-    /// Optional title for the property.
+    /// Optional plain-text label for this field in the form.
     #[must_use]
     pub fn title(mut self, title: impl IntoOption<String>) -> Self {
         self.title = title.into_option();
         self
     }
 
-    /// Human-readable description.
+    /// Plain-text help for the user filling out this field.
     #[must_use]
     pub fn description(mut self, description: impl IntoOption<String>) -> Self {
         self.description = description.into_option();
@@ -944,13 +934,13 @@ impl MultiSelectPropertySchema {
         self
     }
 
-    /// The _meta property is reserved by ACP to allow clients and agents to attach additional
-    /// metadata to their interactions. Implementations MUST NOT make assumptions about values at
-    /// these keys.
+    /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+    /// metadata to their interactions. Implementations MUST NOT assign meaning to keys they
+    /// do not recognize.
     ///
     /// Optional. Omitted and `null` are equivalent and mean no metadata.
     ///
-    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/extensibility)
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
     #[must_use]
     pub fn meta(mut self, meta: impl IntoOption<Meta>) -> Self {
         self.meta = meta.into_option();
@@ -961,8 +951,8 @@ impl MultiSelectPropertySchema {
 /// Property schema for elicitation form fields.
 ///
 /// Each variant corresponds to a JSON Schema `"type"` value.
-/// Single-select enums use the `String` variant with `enum` or `oneOf` set.
-/// Multi-select enums use the `Array` variant.
+/// Single-select enums use `type: "string"` with `enum` or `oneOf` set.
+/// Multi-select enums use `type: "array"`.
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -984,7 +974,7 @@ pub enum ElicitationPropertySchema {
     /// extensions. Unknown values that do not begin with `_` are reserved for
     /// future ACP variants.
     ///
-    /// Clients that do not understand this property schema type should preserve
+    /// Clients that do not understand this property schema type SHOULD preserve
     /// the raw schema when storing, replaying, proxying, or forwarding
     /// elicitation requests. They MUST NOT render it as a known input control.
     #[serde(untagged)]
@@ -994,7 +984,7 @@ pub enum ElicitationPropertySchema {
 /// Custom or future elicitation property schema payload.
 ///
 /// This preserves the unknown `type` discriminator and the rest of the property
-/// schema object for clients that store, replay, proxy, or forward elicitation
+/// schema object for Clients that store, replay, proxy, or forward elicitation
 /// requests.
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -1012,14 +1002,14 @@ pub struct OtherElicitationPropertySchema {
     pub type_: String,
     /// Additional fields from the unknown property schema payload.
     #[serde(flatten)]
-    pub fields: BTreeMap<String, serde_json::Value>,
+    pub fields: IndexMap<String, serde_json::Value>,
 }
 
 impl OtherElicitationPropertySchema {
     /// Builds [`OtherElicitationPropertySchema`] from an unknown discriminator and preserves the remaining extension fields.
     #[must_use]
-    pub fn new(type_: impl Into<String>, mut fields: BTreeMap<String, serde_json::Value>) -> Self {
-        fields.remove("type");
+    pub fn new(type_: impl Into<String>, mut fields: IndexMap<String, serde_json::Value>) -> Self {
+        fields.shift_remove("type");
         Self {
             type_: type_.into(),
             fields,
@@ -1032,9 +1022,9 @@ impl<'de> Deserialize<'de> for OtherElicitationPropertySchema {
     where
         D: serde::Deserializer<'de>,
     {
-        let mut fields = BTreeMap::<String, serde_json::Value>::deserialize(deserializer)?;
+        let mut fields = IndexMap::<String, serde_json::Value>::deserialize(deserializer)?;
         let type_ = fields
-            .remove("type")
+            .shift_remove("type")
             .ok_or_else(|| serde::de::Error::missing_field("type"))?;
         let serde_json::Value::String(type_) = type_ else {
             return Err(serde::de::Error::custom("`type` must be a string"));
@@ -1111,40 +1101,35 @@ fn default_object_type() -> ElicitationSchemaType {
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
 pub struct ElicitationSchema {
-    /// Type discriminator. Always `"object"`.
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
-    #[serde(rename = "type", default = "default_object_type")]
+    /// Type discriminator. Always `"object"`. Any other value is rejected.
+    #[serde(rename = "type")]
     pub type_: ElicitationSchemaType,
-    /// Optional title for the schema.
+    /// Optional plain-text title for the form as a whole.
     ///
     /// Optional. Omitted and `null` are equivalent and mean no title is provided.
     #[serde_as(deserialize_as = "DefaultOnError")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
     pub title: Option<String>,
-    /// Property definitions (must be primitive types).
-    #[serde(default)]
-    pub properties: BTreeMap<String, ElicitationPropertySchema>,
+    /// Property definitions (MUST be primitive types).
+    pub properties: IndexMap<String, ElicitationPropertySchema>,
     /// List of required property names.
     ///
     /// Optional. Omitted and `null` are equivalent and mean no property names are required.
     #[serde(default)]
     pub required: Option<Vec<String>>,
-    /// Optional description of what this schema represents.
+    /// Optional plain-text description of what the form asks the user to provide.
     ///
     /// Optional. Omitted and `null` are equivalent and mean no schema description is provided.
     #[serde_as(deserialize_as = "DefaultOnError")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
     pub description: Option<String>,
-    /// The _meta property is reserved by ACP to allow clients and agents to attach additional
-    /// metadata to their interactions. Implementations MUST NOT make assumptions about values at
-    /// these keys.
+    /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+    /// metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
+    /// Implementations MUST NOT assign meaning to keys they do not recognize.
     ///
-    /// Optional. Omitted and `null` are equivalent and mean no metadata.
-    ///
-    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/extensibility)
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
     #[serde_as(deserialize_as = "DefaultOnError")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
@@ -1157,7 +1142,7 @@ impl Default for ElicitationSchema {
         Self {
             type_: default_object_type(),
             title: None,
-            properties: BTreeMap::new(),
+            properties: IndexMap::new(),
             required: None,
             description: None,
             meta: None,
@@ -1172,27 +1157,27 @@ impl ElicitationSchema {
         Self::default()
     }
 
-    /// Optional title for the schema.
+    /// Optional plain-text title for the form as a whole.
     #[must_use]
     pub fn title(mut self, title: impl IntoOption<String>) -> Self {
         self.title = title.into_option();
         self
     }
 
-    /// Optional description of what this schema represents.
+    /// Optional plain-text description of what the form asks the user to provide.
     #[must_use]
     pub fn description(mut self, description: impl IntoOption<String>) -> Self {
         self.description = description.into_option();
         self
     }
 
-    /// The _meta property is reserved by ACP to allow clients and agents to attach additional
-    /// metadata to their interactions. Implementations MUST NOT make assumptions about values at
-    /// these keys.
+    /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+    /// metadata to their interactions. Implementations MUST NOT assign meaning to keys they
+    /// do not recognize.
     ///
     /// Optional. Omitted and `null` are equivalent and mean no metadata.
     ///
-    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/extensibility)
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
     #[must_use]
     pub fn meta(mut self, meta: impl IntoOption<Meta>) -> Self {
         self.meta = meta.into_option();
@@ -1281,7 +1266,7 @@ impl ElicitationSchema {
     }
 }
 
-/// Elicitation capabilities supported by the client.
+/// Elicitation capabilities supported by the Client.
 #[serde_as]
 #[skip_serializing_none]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -1289,7 +1274,7 @@ impl ElicitationSchema {
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
 pub struct ElicitationCapabilities {
-    /// Whether the client supports form-based elicitation.
+    /// Whether the Client supports form-based elicitation.
     ///
     /// Optional. Omitted and `null` are equivalent and mean form support is not advertised.
     /// Supplying `{}` explicitly advertises form support.
@@ -1297,21 +1282,19 @@ pub struct ElicitationCapabilities {
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
     pub form: Option<ElicitationFormCapabilities>,
-    /// Whether the client supports URL-based elicitation.
+    /// Whether the Client supports URL-based elicitation.
     ///
-    /// Optional. Omitted or `null` both mean the client does not advertise support.
-    /// Supplying `{}` means the client supports URL-based elicitation.
+    /// Optional. Omitted and `null` are equivalent and mean the Client does not advertise support.
+    /// Supplying `{}` means the Client supports URL-based elicitation.
     #[serde_as(deserialize_as = "DefaultOnError")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
     pub url: Option<ElicitationUrlCapabilities>,
-    /// The _meta property is reserved by ACP to allow clients and agents to attach additional
-    /// metadata to their interactions. Implementations MUST NOT make assumptions about values at
-    /// these keys.
+    /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+    /// metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
+    /// Implementations MUST NOT assign meaning to keys they do not recognize.
     ///
-    /// Optional. Omitted and `null` are equivalent and mean no metadata.
-    ///
-    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/extensibility)
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
     #[serde_as(deserialize_as = "DefaultOnError")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
@@ -1342,7 +1325,7 @@ impl ElicitationCapabilities {
         self.url.is_some()
     }
 
-    /// Whether the client supports form-based elicitation.
+    /// Whether the Client supports form-based elicitation.
     ///
     /// Omitted and `null` are equivalent and mean form support is not advertised.
     /// Supplying `{}` explicitly advertises form-based elicitation.
@@ -1352,23 +1335,23 @@ impl ElicitationCapabilities {
         self
     }
 
-    /// Whether the client supports URL-based elicitation.
+    /// Whether the Client supports URL-based elicitation.
     ///
-    /// Omitted or `null` both mean the client does not advertise support.
-    /// Supplying `{}` means the client supports URL-based elicitation.
+    /// Omitted and `null` are equivalent and mean the Client does not advertise support.
+    /// Supplying `{}` means the Client supports URL-based elicitation.
     #[must_use]
     pub fn url(mut self, url: impl IntoOption<ElicitationUrlCapabilities>) -> Self {
         self.url = url.into_option();
         self
     }
 
-    /// The _meta property is reserved by ACP to allow clients and agents to attach additional
-    /// metadata to their interactions. Implementations MUST NOT make assumptions about values at
-    /// these keys.
+    /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+    /// metadata to their interactions. Implementations MUST NOT assign meaning to keys they
+    /// do not recognize.
     ///
     /// Optional. Omitted and `null` are equivalent and mean no metadata.
     ///
-    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/extensibility)
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
     #[must_use]
     pub fn meta(mut self, meta: impl IntoOption<Meta>) -> Self {
         self.meta = meta.into_option();
@@ -1378,7 +1361,7 @@ impl ElicitationCapabilities {
 
 /// Form-based elicitation capabilities.
 ///
-/// Supplying `{}` means the client supports form-based elicitation.
+/// Supplying `{}` means the Client supports form-based elicitation.
 #[serde_as]
 #[skip_serializing_none]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -1386,13 +1369,11 @@ impl ElicitationCapabilities {
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
 pub struct ElicitationFormCapabilities {
-    /// The _meta property is reserved by ACP to allow clients and agents to attach additional
-    /// metadata to their interactions. Implementations MUST NOT make assumptions about values at
-    /// these keys.
+    /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+    /// metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
+    /// Implementations MUST NOT assign meaning to keys they do not recognize.
     ///
-    /// Optional. Omitted and `null` are equivalent and mean no metadata.
-    ///
-    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/extensibility)
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
     #[serde_as(deserialize_as = "DefaultOnError")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
@@ -1401,19 +1382,19 @@ pub struct ElicitationFormCapabilities {
 }
 
 impl ElicitationFormCapabilities {
-    /// Builds an empty [`ElicitationFormCapabilities`]; use builder methods to advertise supported sub-capabilities.
+    /// Builds an empty [`ElicitationFormCapabilities`]. Use builder methods to advertise supported sub-capabilities.
     #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// The _meta property is reserved by ACP to allow clients and agents to attach additional
-    /// metadata to their interactions. Implementations MUST NOT make assumptions about values at
-    /// these keys.
+    /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+    /// metadata to their interactions. Implementations MUST NOT assign meaning to keys they
+    /// do not recognize.
     ///
     /// Optional. Omitted and `null` are equivalent and mean no metadata.
     ///
-    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/extensibility)
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
     #[must_use]
     pub fn meta(mut self, meta: impl IntoOption<Meta>) -> Self {
         self.meta = meta.into_option();
@@ -1423,7 +1404,7 @@ impl ElicitationFormCapabilities {
 
 /// URL-based elicitation capabilities.
 ///
-/// Supplying `{}` means the client supports URL-based elicitation.
+/// Supplying `{}` means the Client supports URL-based elicitation.
 #[serde_as]
 #[skip_serializing_none]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -1431,13 +1412,11 @@ impl ElicitationFormCapabilities {
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
 pub struct ElicitationUrlCapabilities {
-    /// The _meta property is reserved by ACP to allow clients and agents to attach additional
-    /// metadata to their interactions. Implementations MUST NOT make assumptions about values at
-    /// these keys.
+    /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+    /// metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
+    /// Implementations MUST NOT assign meaning to keys they do not recognize.
     ///
-    /// Optional. Omitted and `null` are equivalent and mean no metadata.
-    ///
-    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/extensibility)
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
     #[serde_as(deserialize_as = "DefaultOnError")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
@@ -1446,19 +1425,19 @@ pub struct ElicitationUrlCapabilities {
 }
 
 impl ElicitationUrlCapabilities {
-    /// Builds an empty [`ElicitationUrlCapabilities`]; use builder methods to advertise supported sub-capabilities.
+    /// Builds an empty [`ElicitationUrlCapabilities`]. Use builder methods to advertise supported sub-capabilities.
     #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// The _meta property is reserved by ACP to allow clients and agents to attach additional
-    /// metadata to their interactions. Implementations MUST NOT make assumptions about values at
-    /// these keys.
+    /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+    /// metadata to their interactions. Implementations MUST NOT assign meaning to keys they
+    /// do not recognize.
     ///
     /// Optional. Omitted and `null` are equivalent and mean no metadata.
     ///
-    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/extensibility)
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
     #[must_use]
     pub fn meta(mut self, meta: impl IntoOption<Meta>) -> Self {
         self.meta = meta.into_option();
@@ -1467,8 +1446,11 @@ impl ElicitationUrlCapabilities {
 }
 
 /// The scope of an elicitation request, determining what context it's tied to.
+///
+/// Exactly one of `sessionId` or `requestId` MUST be present.
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(feature = "schemars", schemars(transform = elicitation_scope_schema))]
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(untagged)]
 #[non_exhaustive]
 pub enum ElicitationScope {
@@ -1479,14 +1461,59 @@ pub enum ElicitationScope {
     Request(ElicitationRequestScope),
 }
 
+impl<'de> Deserialize<'de> for ElicitationScope {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let mut fields = serde_json::Map::deserialize(deserializer)?;
+        let scope = match (
+            fields.shift_remove("sessionId"),
+            fields.shift_remove("requestId"),
+        ) {
+            (Some(session_id), None) => {
+                let mut scope = serde_json::Map::new();
+                scope.insert("sessionId".into(), session_id);
+                if let Some(tool_call_id) = fields.shift_remove("toolCallId") {
+                    scope.insert("toolCallId".into(), tool_call_id);
+                }
+                serde_json::from_value(scope.into()).map(Self::Session)
+            }
+            (None, Some(request_id)) => {
+                if fields.contains_key("toolCallId") {
+                    return Err(serde::de::Error::custom(
+                        "`toolCallId` requires `sessionId`",
+                    ));
+                }
+                serde_json::from_value(serde_json::json!({ "requestId": request_id }))
+                    .map(Self::Request)
+            }
+            _ => {
+                return Err(serde::de::Error::custom(
+                    "elicitation scope must include exactly one of `sessionId` or `requestId`",
+                ));
+            }
+        };
+        scope.map_err(serde::de::Error::custom)
+    }
+}
+
+#[cfg(feature = "schemars")]
+fn elicitation_scope_schema(schema: &mut Schema) {
+    if let Some(variants) = schema.remove("anyOf") {
+        schema.insert("oneOf".into(), variants);
+    }
+}
+
 /// Session-scoped elicitation, optionally tied to a specific tool call.
 ///
-/// When `tool_call_id` is set, the elicitation is tied to a specific tool call.
-/// This is useful when an agent receives an elicitation from an MCP server
+/// When `toolCallId` is set, the elicitation is tied to a specific tool call.
+/// This is useful when an Agent receives an elicitation from an MCP server
 /// during a tool call and needs to redirect it to the user.
 #[serde_as]
 #[skip_serializing_none]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+#[cfg_attr(feature = "schemars", schemars(extend("propertyNames" = {"not": {"const": "requestId"}})))]
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
@@ -1504,7 +1531,7 @@ pub struct ElicitationSessionScope {
 }
 
 impl ElicitationSessionScope {
-    /// Builds [`ElicitationSessionScope`] with the required fields set; optional fields start unset or empty.
+    /// Builds [`ElicitationSessionScope`] with the required fields set. Optional fields start unset or empty.
     #[must_use]
     pub fn new(session_id: impl Into<SessionId>) -> Self {
         Self {
@@ -1524,16 +1551,17 @@ impl ElicitationSessionScope {
 /// Request-scoped elicitation, tied to a specific JSON-RPC request outside of a session
 /// (e.g., during auth/configuration phases before any session is started).
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+#[cfg_attr(feature = "schemars", schemars(extend("propertyNames" = {"not": {"enum": ["sessionId", "toolCallId"]}})))]
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
 pub struct ElicitationRequestScope {
-    /// The request this elicitation is tied to.
+    /// The pending Client-to-Agent request this elicitation is tied to.
     pub request_id: RequestId,
 }
 
 impl ElicitationRequestScope {
-    /// Builds [`ElicitationRequestScope`] with the required fields set; optional fields start unset or empty.
+    /// Builds [`ElicitationRequestScope`] with the required fields set. Optional fields start unset or empty.
     #[must_use]
     pub fn new(request_id: impl Into<RequestId>) -> Self {
         Self {
@@ -1554,43 +1582,43 @@ impl From<ElicitationRequestScope> for ElicitationScope {
     }
 }
 
-/// Request from the agent to elicit structured user input.
+/// Request from the Agent to elicit structured user input.
 ///
-/// The agent sends this to the client to request information from the user,
+/// The Agent sends this to the Client to request information from the user,
 /// either via a form or by directing them to a URL.
 /// Elicitations are tied to a session (optionally a tool call) or a request.
 ///
 /// A session-scoped request follows the aggregate foreground-state contract:
-/// agents SHOULD report `requires_action` when the whole foreground workflow is
+/// Agents SHOULD report `requires_action` when the whole foreground workflow is
 /// blocked on user action. Once reported, they MUST report `running` when progress
 /// resumes, or `idle` if work ends without resuming. Independent background requests
 /// and request-scoped elicitations do not themselves change session state.
 /// Accepting a URL does not mean the external interaction completed.
 ///
-/// Agents SHOULD cancel pending elicitations no longer needed by cancelled work.
+/// When an Agent stops waiting for an elicitation because its work was cancelled,
+/// it MUST cancel the request with `$/cancel_request`.
 /// The request's scope alone does not establish that dependency.
 ///
-/// See protocol docs: [Elicitation](https://agentclientprotocol.com/protocol/elicitation)
+/// See protocol docs: [Elicitation](https://agentclientprotocol.com/protocol/v2/elicitation)
 #[serde_as]
 #[skip_serializing_none]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[cfg_attr(feature = "schemars", schemars(extend("x-side" = "client", "x-method" = ELICITATION_CREATE_METHOD_NAME)))]
+#[cfg_attr(feature = "schemars", schemars(extend("x-scope" = {"request": ["requestId"], "session": ["sessionId"], "toolCall": ["toolCallId"]})))]
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
 pub struct CreateElicitationRequest {
     /// The elicitation mode and its mode-specific fields.
     #[serde(flatten)]
     pub mode: ElicitationMode,
-    /// A human-readable message describing what input is needed.
+    /// A plain-text message explaining to the user what the Agent needs and why.
     pub message: String,
-    /// The _meta property is reserved by ACP to allow clients and agents to attach additional
-    /// metadata to their interactions. Implementations MUST NOT make assumptions about values at
-    /// these keys.
+    /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+    /// metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
+    /// Implementations MUST NOT assign meaning to keys they do not recognize.
     ///
-    /// Optional. Omitted and `null` are equivalent and mean no metadata.
-    ///
-    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/extensibility)
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
     #[serde_as(deserialize_as = "DefaultOnError")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
@@ -1599,7 +1627,7 @@ pub struct CreateElicitationRequest {
 }
 
 impl CreateElicitationRequest {
-    /// Builds [`CreateElicitationRequest`] with the required request fields set; optional fields start unset or empty.
+    /// Builds [`CreateElicitationRequest`] with the required request fields set. Optional fields start unset or empty.
     #[must_use]
     pub fn new(mode: impl Into<ElicitationMode>, message: impl Into<String>) -> Self {
         Self {
@@ -1615,13 +1643,13 @@ impl CreateElicitationRequest {
         self.mode.scope()
     }
 
-    /// The _meta property is reserved by ACP to allow clients and agents to attach additional
-    /// metadata to their interactions. Implementations MUST NOT make assumptions about values at
-    /// these keys.
+    /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+    /// metadata to their interactions. Implementations MUST NOT assign meaning to keys they
+    /// do not recognize.
     ///
     /// Optional. Omitted and `null` are equivalent and mean no metadata.
     ///
-    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/extensibility)
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
     #[must_use]
     pub fn meta(mut self, meta: impl IntoOption<Meta>) -> Self {
         self.meta = meta.into_option();
@@ -1635,9 +1663,9 @@ impl CreateElicitationRequest {
 #[serde(tag = "mode", rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum ElicitationMode {
-    /// Form-based elicitation where the client renders a form from the provided schema.
+    /// Form-based elicitation where the Client renders a form from the provided schema.
     Form(ElicitationFormMode),
-    /// URL-based elicitation where the client directs the user to a URL.
+    /// URL-based elicitation where the Client directs the user to a URL.
     Url(ElicitationUrlMode),
     /// Custom or future elicitation mode.
     ///
@@ -1645,7 +1673,7 @@ pub enum ElicitationMode {
     /// extensions. Unknown values that do not begin with `_` are reserved for
     /// future ACP variants.
     ///
-    /// Clients that do not understand this mode should preserve the raw payload
+    /// Clients that do not understand this mode SHOULD preserve the raw payload
     /// when storing, replaying, proxying, or forwarding elicitation requests.
     /// They MUST NOT render it as a known elicitation mode.
     #[serde(untagged)]
@@ -1655,7 +1683,7 @@ pub enum ElicitationMode {
 /// Custom or future elicitation mode payload.
 ///
 /// This preserves the unknown `mode` discriminator and the rest of the mode
-/// object for clients that store, replay, proxy, or forward elicitation
+/// object for Clients that store, replay, proxy, or forward elicitation
 /// requests.
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -1675,7 +1703,7 @@ pub struct OtherElicitationMode {
     pub scope: ElicitationScope,
     /// Additional fields from the unknown elicitation mode payload.
     #[serde(flatten)]
-    pub fields: BTreeMap<String, serde_json::Value>,
+    pub fields: IndexMap<String, serde_json::Value>,
 }
 
 impl OtherElicitationMode {
@@ -1684,9 +1712,9 @@ impl OtherElicitationMode {
     pub fn new(
         mode: impl Into<String>,
         scope: impl Into<ElicitationScope>,
-        mut fields: BTreeMap<String, serde_json::Value>,
+        mut fields: IndexMap<String, serde_json::Value>,
     ) -> Self {
-        fields.remove("mode");
+        fields.shift_remove("mode");
         remove_elicitation_scope_fields(&mut fields);
         Self {
             mode: mode.into(),
@@ -1701,9 +1729,9 @@ impl<'de> Deserialize<'de> for OtherElicitationMode {
     where
         D: serde::Deserializer<'de>,
     {
-        let mut fields = BTreeMap::<String, serde_json::Value>::deserialize(deserializer)?;
+        let mut fields = IndexMap::<String, serde_json::Value>::deserialize(deserializer)?;
         let mode = fields
-            .remove("mode")
+            .shift_remove("mode")
             .ok_or_else(|| serde::de::Error::missing_field("mode"))?;
         let serde_json::Value::String(mode) = mode else {
             return Err(serde::de::Error::custom("`mode` must be a string"));
@@ -1735,10 +1763,10 @@ fn is_known_elicitation_mode(mode: &str) -> bool {
     KNOWN_ELICITATION_MODES.contains(&mode)
 }
 
-fn remove_elicitation_scope_fields(fields: &mut BTreeMap<String, serde_json::Value>) {
-    fields.remove("sessionId");
-    fields.remove("toolCallId");
-    fields.remove("requestId");
+fn remove_elicitation_scope_fields(fields: &mut IndexMap<String, serde_json::Value>) {
+    fields.shift_remove("sessionId");
+    fields.shift_remove("toolCallId");
+    fields.shift_remove("requestId");
 }
 
 #[cfg(feature = "schemars")]
@@ -1776,7 +1804,7 @@ impl ElicitationMode {
     }
 }
 
-/// Form-based elicitation mode where the client renders a form from the provided schema.
+/// Form-based elicitation mode where the Client renders a form from the provided schema.
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -1790,7 +1818,7 @@ pub struct ElicitationFormMode {
 }
 
 impl ElicitationFormMode {
-    /// Builds [`ElicitationFormMode`] with the required fields set; optional fields start unset or empty.
+    /// Builds [`ElicitationFormMode`] with the required fields set. Optional fields start unset or empty.
     #[must_use]
     pub fn new(scope: impl Into<ElicitationScope>, requested_schema: ElicitationSchema) -> Self {
         Self {
@@ -1800,7 +1828,7 @@ impl ElicitationFormMode {
     }
 }
 
-/// URL-based elicitation mode where the client directs the user to a URL.
+/// URL-based elicitation mode where the Client directs the user to a URL.
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -1817,7 +1845,7 @@ pub struct ElicitationUrlMode {
 }
 
 impl ElicitationUrlMode {
-    /// Builds [`ElicitationUrlMode`] with the required fields set; optional fields start unset or empty.
+    /// Builds [`ElicitationUrlMode`] with the required fields set. Optional fields start unset or empty.
     #[must_use]
     pub fn new(
         scope: impl Into<ElicitationScope>,
@@ -1832,7 +1860,7 @@ impl ElicitationUrlMode {
     }
 }
 
-/// Response from the client to an elicitation request.
+/// Response from the Client to an elicitation request.
 #[serde_as]
 #[skip_serializing_none]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -1844,13 +1872,11 @@ pub struct CreateElicitationResponse {
     /// The user's action in response to the elicitation.
     #[serde(flatten)]
     pub action: ElicitationAction,
-    /// The _meta property is reserved by ACP to allow clients and agents to attach additional
-    /// metadata to their interactions. Implementations MUST NOT make assumptions about values at
-    /// these keys.
+    /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+    /// metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
+    /// Implementations MUST NOT assign meaning to keys they do not recognize.
     ///
-    /// Optional. Omitted and `null` are equivalent and mean no metadata.
-    ///
-    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/extensibility)
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
     #[serde_as(deserialize_as = "DefaultOnError")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
@@ -1859,7 +1885,7 @@ pub struct CreateElicitationResponse {
 }
 
 impl CreateElicitationResponse {
-    /// Builds [`CreateElicitationResponse`] with the required response fields set; optional fields start unset or empty.
+    /// Builds [`CreateElicitationResponse`] with the required response fields set. Optional fields start unset or empty.
     #[must_use]
     pub fn new(action: impl Into<ElicitationAction>) -> Self {
         Self {
@@ -1868,13 +1894,13 @@ impl CreateElicitationResponse {
         }
     }
 
-    /// The _meta property is reserved by ACP to allow clients and agents to attach additional
-    /// metadata to their interactions. Implementations MUST NOT make assumptions about values at
-    /// these keys.
+    /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+    /// metadata to their interactions. Implementations MUST NOT assign meaning to keys they
+    /// do not recognize.
     ///
     /// Optional. Omitted and `null` are equivalent and mean no metadata.
     ///
-    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/extensibility)
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
     #[must_use]
     pub fn meta(mut self, meta: impl IntoOption<Meta>) -> Self {
         self.meta = meta.into_option();
@@ -1900,9 +1926,9 @@ pub enum ElicitationAction {
     /// extensions. Unknown values that do not begin with `_` are reserved for
     /// future ACP variants.
     ///
-    /// Agents that do not understand this action should preserve the raw
+    /// Agents that do not understand this action SHOULD preserve the raw
     /// payload when storing, replaying, proxying, or forwarding elicitation
-    /// responses. They MUST NOT treat it as a known elicitation action.
+    /// responses, and otherwise MUST handle it as `cancel`.
     #[serde(untagged)]
     Other(OtherElicitationAction),
 }
@@ -1910,7 +1936,7 @@ pub enum ElicitationAction {
 /// Custom or future elicitation action payload.
 ///
 /// This preserves the unknown `action` discriminator and the rest of the
-/// response object for agents that store, replay, proxy, or forward elicitation
+/// response object for Agents that store, replay, proxy, or forward elicitation
 /// responses.
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -1927,14 +1953,14 @@ pub struct OtherElicitationAction {
     pub action: String,
     /// Additional fields from the unknown elicitation action payload.
     #[serde(flatten)]
-    pub fields: BTreeMap<String, serde_json::Value>,
+    pub fields: IndexMap<String, serde_json::Value>,
 }
 
 impl OtherElicitationAction {
     /// Builds [`OtherElicitationAction`] from an unknown discriminator and preserves the remaining extension fields.
     #[must_use]
-    pub fn new(action: impl Into<String>, mut fields: BTreeMap<String, serde_json::Value>) -> Self {
-        fields.remove("action");
+    pub fn new(action: impl Into<String>, mut fields: IndexMap<String, serde_json::Value>) -> Self {
+        fields.shift_remove("action");
         Self {
             action: action.into(),
             fields,
@@ -1947,9 +1973,9 @@ impl<'de> Deserialize<'de> for OtherElicitationAction {
     where
         D: serde::Deserializer<'de>,
     {
-        let mut fields = BTreeMap::<String, serde_json::Value>::deserialize(deserializer)?;
+        let mut fields = IndexMap::<String, serde_json::Value>::deserialize(deserializer)?;
         let action = fields
-            .remove("action")
+            .shift_remove("action")
             .ok_or_else(|| serde::de::Error::missing_field("action"))?;
         let serde_json::Value::String(action) = action else {
             return Err(serde::de::Error::custom("`action` must be a string"));
@@ -2001,12 +2027,14 @@ impl From<OtherElicitationAction> for ElicitationAction {
 #[non_exhaustive]
 pub struct ElicitationAcceptAction {
     /// The user-provided content, if any, as an object matching the requested schema.
+    ///
+    /// Omitted and `null` are equivalent and mean no content is provided.
     #[serde(default)]
-    pub content: Option<BTreeMap<String, ElicitationContentValue>>,
+    pub content: Option<IndexMap<String, ElicitationContentValue>>,
 }
 
 impl ElicitationAcceptAction {
-    /// Builds [`ElicitationAcceptAction`] with the required fields set; optional fields start unset or empty.
+    /// Builds [`ElicitationAcceptAction`] with the required fields set. Optional fields start unset or empty.
     #[must_use]
     pub fn new() -> Self {
         Self { content: None }
@@ -2016,14 +2044,14 @@ impl ElicitationAcceptAction {
     #[must_use]
     pub fn content(
         mut self,
-        content: impl IntoOption<BTreeMap<String, ElicitationContentValue>>,
+        content: impl IntoOption<IndexMap<String, ElicitationContentValue>>,
     ) -> Self {
         self.content = content.into_option();
         self
     }
 }
 
-/// Allowed wire representations for [`ElicitationContentValue`].
+/// Allowed wire representations for `ElicitationContentValue`.
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(untagged)]
@@ -2039,6 +2067,11 @@ pub enum ElicitationContentValue {
     Boolean(bool),
     /// String array value accepted in elicitation response content.
     StringArray(Vec<String>),
+    /// Any other JSON value, such as the value of a custom or future property type.
+    ///
+    /// Preserved as sent. Agents validate it against the requested schema like any
+    /// other value.
+    Other(serde_json::Value),
 }
 
 impl From<String> for ElicitationContentValue {
@@ -2095,7 +2128,7 @@ impl Default for ElicitationAcceptAction {
     }
 }
 
-/// Notification sent by the agent when a URL-based elicitation is complete.
+/// Notification sent by the Agent when a URL-based elicitation is complete.
 ///
 /// This notification is not a foreground state update.
 #[serde_as]
@@ -2103,18 +2136,17 @@ impl Default for ElicitationAcceptAction {
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[cfg_attr(feature = "schemars", schemars(extend("x-side" = "client", "x-method" = ELICITATION_COMPLETE_NOTIFICATION)))]
+#[cfg_attr(feature = "schemars", schemars(extend("x-scope" = {"elicitation": ["elicitationId"]})))]
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
 pub struct CompleteElicitationNotification {
     /// The ID of the elicitation that completed.
     pub elicitation_id: ElicitationId,
-    /// The _meta property is reserved by ACP to allow clients and agents to attach additional
-    /// metadata to their interactions. Implementations MUST NOT make assumptions about values at
-    /// these keys.
+    /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+    /// metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
+    /// Implementations MUST NOT assign meaning to keys they do not recognize.
     ///
-    /// Optional. Omitted and `null` are equivalent and mean no metadata.
-    ///
-    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/extensibility)
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
     #[serde_as(deserialize_as = "DefaultOnError")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
@@ -2123,7 +2155,7 @@ pub struct CompleteElicitationNotification {
 }
 
 impl CompleteElicitationNotification {
-    /// Builds [`CompleteElicitationNotification`] with the required notification fields set; optional fields start unset or empty.
+    /// Builds [`CompleteElicitationNotification`] with the required notification fields set. Optional fields start unset or empty.
     #[must_use]
     pub fn new(elicitation_id: impl Into<ElicitationId>) -> Self {
         Self {
@@ -2132,13 +2164,13 @@ impl CompleteElicitationNotification {
         }
     }
 
-    /// The _meta property is reserved by ACP to allow clients and agents to attach additional
-    /// metadata to their interactions. Implementations MUST NOT make assumptions about values at
-    /// these keys.
+    /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+    /// metadata to their interactions. Implementations MUST NOT assign meaning to keys they
+    /// do not recognize.
     ///
     /// Optional. Omitted and `null` are equivalent and mean no metadata.
     ///
-    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/extensibility)
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
     #[must_use]
     pub fn meta(mut self, meta: impl IntoOption<Meta>) -> Self {
         self.meta = meta.into_option();
@@ -2150,6 +2182,39 @@ impl CompleteElicitationNotification {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn content_values_accept_other_shapes() {
+        let wire = json!({
+            "name": "Ada",
+            "age": 36,
+            "ratio": 0.5,
+            "agree": true,
+            "tags": ["a", "b"],
+            "_custom": { "lat": 1.0, "lng": 2.0 },
+            "mixed": ["a", 1]
+        });
+        let content: IndexMap<String, ElicitationContentValue> =
+            serde_json::from_value(wire.clone()).unwrap();
+        assert_eq!(
+            content["name"],
+            ElicitationContentValue::String("Ada".into())
+        );
+        assert_eq!(content["age"], ElicitationContentValue::Integer(36));
+        assert_eq!(
+            content["tags"],
+            ElicitationContentValue::StringArray(vec!["a".into(), "b".into()])
+        );
+        assert_eq!(
+            content["_custom"],
+            ElicitationContentValue::Other(json!({ "lat": 1.0, "lng": 2.0 }))
+        );
+        assert_eq!(
+            content["mixed"],
+            ElicitationContentValue::Other(json!(["a", 1]))
+        );
+        assert_eq!(serde_json::to_value(&content).unwrap(), wire);
+    }
 
     #[test]
     fn form_mode_request_serialization() {
@@ -2212,7 +2277,7 @@ mod tests {
     #[test]
     fn response_accept_serialization() {
         let resp = CreateElicitationResponse::new(ElicitationAction::Accept(
-            ElicitationAcceptAction::new().content(BTreeMap::from([(
+            ElicitationAcceptAction::new().content(IndexMap::from([(
                 "name".to_string(),
                 ElicitationContentValue::from("Alice"),
             )])),
@@ -2354,6 +2419,42 @@ mod tests {
     }
 
     #[test]
+    fn scope_requires_exactly_one_non_null_id() {
+        let request = |scope: serde_json::Value| {
+            let mut json = json!({
+                "mode": "form",
+                "message": "Enter your name",
+                "requestedSchema": { "type": "object", "properties": {} }
+            });
+            json.as_object_mut()
+                .unwrap()
+                .extend(scope.as_object().unwrap().clone());
+            serde_json::from_value::<CreateElicitationRequest>(json)
+        };
+
+        assert!(request(json!({ "sessionId": "sess_1", "requestId": 42 })).is_err());
+        assert!(request(json!({ "sessionId": "sess_1", "requestId": null })).is_err());
+        assert!(request(json!({ "sessionId": null, "requestId": 42 })).is_err());
+        assert!(request(json!({ "requestId": 42, "toolCallId": null })).is_err());
+        assert!(request(json!({ "requestId": 42, "toolCallId": "call_1" })).is_err());
+        assert!(request(json!({})).is_err());
+        assert!(request(json!({ "sessionId": 42, "requestId": 42 })).is_err());
+        assert!(request(json!({ "sessionId": 42 })).is_err());
+        assert_eq!(
+            *request(json!({ "sessionId": "sess_1", "toolCallId": "call_1" }))
+                .unwrap()
+                .scope(),
+            ElicitationSessionScope::new("sess_1")
+                .tool_call_id("call_1")
+                .into()
+        );
+        assert_eq!(
+            *request(json!({ "requestId": "req_1" })).unwrap().scope(),
+            ElicitationRequestScope::new("req_1".to_string()).into()
+        );
+    }
+
+    #[test]
     fn request_scope_request_serialization() {
         let req = CreateElicitationRequest::new(
             ElicitationFormMode::new(
@@ -2383,7 +2484,7 @@ mod tests {
 
         let resp =
             ClientResponse::CreateElicitationResponse(Box::new(CreateElicitationResponse::new(
-                ElicitationAction::Accept(ElicitationAcceptAction::new().content(BTreeMap::from(
+                ElicitationAction::Accept(ElicitationAcceptAction::new().content(IndexMap::from(
                     [("name".to_string(), ElicitationContentValue::from("Alice"))],
                 ))),
             )));
@@ -2422,6 +2523,34 @@ mod tests {
 
         let roundtripped: CreateElicitationResponse = serde_json::from_value(json).unwrap();
         assert!(matches!(roundtripped.action, ElicitationAction::Cancel));
+    }
+
+    #[test]
+    fn requested_schema_properties_keep_their_order() {
+        // Parsing and writing a schema keeps the order the sender chose.
+        let wire = r#"{"type":"object","properties":{"zeta":{"type":"string"},"alpha":{"type":"boolean"},"mid":{"type":"integer"}}}"#;
+        let schema: ElicitationSchema = serde_json::from_str(wire).unwrap();
+        assert_eq!(
+            schema.properties.keys().collect::<Vec<_>>(),
+            ["zeta", "alpha", "mid"]
+        );
+        assert_eq!(serde_json::to_string(&schema).unwrap(), wire);
+
+        // The builder keeps the order the properties were added in.
+        let built = ElicitationSchema::new()
+            .string("zeta", false)
+            .boolean("alpha", false);
+        assert_eq!(
+            built.properties.keys().collect::<Vec<_>>(),
+            ["zeta", "alpha"]
+        );
+    }
+
+    #[test]
+    fn accepted_content_keeps_its_order() {
+        let wire = r#"{"action":"accept","content":{"zeta":"z","alpha":true}}"#;
+        let response: CreateElicitationResponse = serde_json::from_str(wire).unwrap();
+        assert_eq!(serde_json::to_string(&response).unwrap(), wire);
     }
 
     /// Guard against serde regressions with the `flatten` + internally-tagged combination.
@@ -2535,6 +2664,28 @@ mod tests {
 
         let json = serde_json::to_value(&schema).unwrap();
         assert_eq!(json["type"], "object");
+    }
+
+    #[test]
+    fn schema_root_requires_object_type_and_properties() {
+        let schema: ElicitationSchema =
+            serde_json::from_value(json!({ "type": "object", "properties": {} })).unwrap();
+        assert_eq!(schema.type_, ElicitationSchemaType::Object);
+        for missing in [json!({ "properties": {} }), json!({ "type": "object" })] {
+            assert!(
+                serde_json::from_value::<ElicitationSchema>(missing.clone()).is_err(),
+                "{missing}"
+            );
+        }
+        for bad in [json!("array"), json!(42), json!(null)] {
+            assert!(
+                serde_json::from_value::<ElicitationSchema>(
+                    json!({ "type": bad, "properties": {} })
+                )
+                .is_err(),
+                "{bad}"
+            );
+        }
     }
 
     #[test]
@@ -2660,6 +2811,20 @@ mod tests {
 
     #[test]
     fn multi_select_items_unknown_does_not_hide_malformed_string_type() {
+        for tag in [json!("string"), json!(null), json!(42)] {
+            let items = json!({
+                "type": tag, "enum": 7,
+                "anyOf": [{"const": "red", "title": "Red"}]
+            });
+            assert!(serde_json::from_value::<MultiSelectItems>(items.clone()).is_err());
+            let form = json!({
+                "mode": "form", "sessionId": "s", "message": "Choose",
+                "requestedSchema": {"type": "object", "properties": {
+                    "colors": {"type": "array", "items": items}
+                }}
+            });
+            assert!(serde_json::from_value::<CreateElicitationRequest>(form).is_err());
+        }
         assert!(
             serde_json::from_value::<MultiSelectItems>(json!({
                 "type": "string"
@@ -2795,29 +2960,29 @@ mod tests {
     }
 
     #[test]
-    fn schema_string_pattern_serialization() {
-        let schema = ElicitationSchema::new().property(
-            "name",
-            StringPropertySchema::new()
-                .min_length(1)
-                .max_length(64)
-                .pattern("^[a-zA-Z_][a-zA-Z0-9_]*$"),
-            true,
-        );
+    fn schema_string_ignores_pattern() {
+        let schema: ElicitationSchema = serde_json::from_value(json!({
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64,
+                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$"
+                }
+            },
+            "required": ["name"]
+        }))
+        .unwrap();
+
+        let ElicitationPropertySchema::String(name) = schema.properties.get("name").unwrap() else {
+            panic!("expected String variant");
+        };
+        assert_eq!(name.min_length, Some(1));
+        assert_eq!(name.max_length, Some(64));
 
         let json = serde_json::to_value(&schema).unwrap();
-        assert_eq!(json["properties"]["name"]["type"], "string");
-        assert_eq!(
-            json["properties"]["name"]["pattern"],
-            "^[a-zA-Z_][a-zA-Z0-9_]*$"
-        );
-
-        let roundtripped: ElicitationSchema = serde_json::from_value(json).unwrap();
-        if let ElicitationPropertySchema::String(s) = roundtripped.properties.get("name").unwrap() {
-            assert_eq!(s.pattern.as_deref(), Some("^[a-zA-Z_][a-zA-Z0-9_]*$"));
-        } else {
-            panic!("expected String variant");
-        }
+        assert_eq!(json["properties"]["name"].get("pattern"), None);
     }
 
     #[test]
@@ -2829,22 +2994,6 @@ mod tests {
         let json = serde_json::to_value(&schema).unwrap();
         assert!(json.get("required").is_none());
         assert_eq!(json["properties"]["name"]["format"], "email");
-    }
-
-    #[test]
-    fn schema_defaults_invalid_object_type() {
-        let schema = serde_json::from_value::<ElicitationSchema>(json!({
-            "type": "array",
-            "properties": {
-                "name": {
-                    "type": "string"
-                }
-            }
-        }))
-        .unwrap();
-
-        assert_eq!(schema.type_, ElicitationSchemaType::Object);
-        assert!(schema.properties.contains_key("name"));
     }
 
     #[test]
@@ -2891,24 +3040,23 @@ mod tests {
     }
 
     #[test]
-    fn response_accept_rejects_nested_object_content() {
-        assert!(
-            serde_json::from_value::<CreateElicitationResponse>(json!({
-                "action": "accept",
-                "content": {
-                    "profile": {
-                        "name": "Alice"
-                    }
+    fn response_accept_preserves_nested_object_content() {
+        let wire = json!({
+            "action": "accept",
+            "content": {
+                "profile": {
+                    "name": "Alice"
                 }
-            }))
-            .is_err()
-        );
+            }
+        });
+        let response: CreateElicitationResponse = serde_json::from_value(wire.clone()).unwrap();
+        assert_eq!(serde_json::to_value(&response).unwrap(), wire);
     }
 
     #[test]
     fn response_accept_allows_primitive_and_string_array_content() {
         let response = CreateElicitationResponse::new(ElicitationAction::Accept(
-            ElicitationAcceptAction::new().content(BTreeMap::from([
+            ElicitationAcceptAction::new().content(IndexMap::from([
                 ("name".to_string(), ElicitationContentValue::from("Alice")),
                 ("age".to_string(), ElicitationContentValue::from(30_i32)),
                 ("score".to_string(), ElicitationContentValue::from(9.5_f64)),

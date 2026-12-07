@@ -1,0 +1,896 @@
+---
+title: "Quotas and Limits"
+---
+
+- Author(s): [@EugeneTheDev](https://github.com/EugeneTheDev)
+- Champion: [@benbrandt](https://github.com/benbrandt)
+
+## Elevator pitch
+
+> What are you proposing to change?
+
+Add a standard way for Agents to tell Clients how much of the user's quota is used and when it resets:
+
+- A `quota/status` request that returns a snapshot of every quota pool the Agent knows about. It takes no session, so a
+  Client can call it before it creates one.
+- A `quota/status_update` notification that sends a new snapshot when the quota changes.
+- A `Quota exceeded` error that tells the Client which limit was reached and when it resets.
+
+Quota belongs to the account the Agent uses, not to a session. The two messages therefore work like [`auth/status` and
+`auth/status_update`](/rfds/get-auth-state), which report account state for the whole connection.
+
+The shape is the same for every provider. A snapshot is an ordered list of **pools**, such as a plan allowance, a
+per-model allowance, a credit balance or a budget for extra usage. Each pool holds **meters**, such as a 5-hour window,
+a weekly window, a balance or a spend cap. Every value is optional. An Agent sends what its provider reports and does
+not make up the rest.
+
+## Status quo
+
+> How do things work today and what problems does this cause? Why would we change things?
+
+ACP has no way to report account quota. An Agent that has quota data either drops it or puts it in a field that was
+designed for something else.
+
+### What agents know today
+
+We looked at how eleven coding agents get quota data from their providers, and at how much of it reaches an ACP Client
+today.
+
+| Agent                           | What it knows                                                                                                                                                                                                                                      | How it gets it                                                                                                                       | Over ACP today                                                                                                                              |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Claude Code                     | Subscription windows (5-hour, 7-day, per-model weekly) with utilization and reset time. An overage ("extra usage") pool with state, disabled reason and a monthly spend cap.                                                                       | Pushed in response headers with every API response. Polled from a usage endpoint.                                                    | A raw SDK object in a vendor `_meta` key on another session update, which is not always sent. Otherwise only Markdown from a slash command. |
+| Codex                           | One snapshot per metered bucket (`codex`, per-model buckets). Each has a primary and a secondary window with percent used, window length and reset time. Also a credits balance, a per-user spend cap, the plan type and a "limit reached" reason. | Pushed with token-count events. Polled every 60 s, or every 5 s close to a limit.                                                    | Not forwarded. Only Markdown from `/status`.                                                                                                |
+| Gemini CLI                      | Per-model daily buckets with remaining fraction and reset time. An AI credits balance.                                                                                                                                                             | Polled at startup, on `/stats`, and after a response when the cached data is older than 30 s. Credits are pushed with each response. | Nothing. A quota error becomes a JSON-RPC `429` error with text, and the retry delay is dropped.                                            |
+| Copilot CLI                     | A monthly entitlement per category (`chat`, `completions`, `premium_interactions`) with entitlement, used, remaining percent, overage count and reset date.                                                                                        | Polled through an SDK method. Rate-limit and quota errors are pushed as events.                                                      | Nothing.                                                                                                                                    |
+| Kimi CLI                        | Rows with used, limit, remaining, window length and reset time (5-hour, weekly).                                                                                                                                                                   | Polled by a slash command.                                                                                                           | Nothing.                                                                                                                                    |
+| Cursor                          | Two monthly pools, plus on-demand usage with a spend limit.                                                                                                                                                                                        | An undocumented dashboard endpoint.                                                                                                  | Nothing.                                                                                                                                    |
+| Cline                           | A credit balance, and a daily or monthly spend limit.                                                                                                                                                                                              | The balance is polled. The limit is only visible in the error returned when it is reached.                                           | Nothing. Errors are plain text.                                                                                                             |
+| OpenCode, Amp, Goose, Qwen Code | No structured quota.                                                                                                                                                                                                                               | Provider errors only.                                                                                                                | Errors as plain text. Goose has a structured "credits exhausted" error.                                                                     |
+
+The agents have these things in common:
+
+1. **Most agents have a percentage and a reset time.** Every agent with structured data reports how much of a limit is
+   used or remaining, as a percentage or a fraction, and most report a reset time. Few report absolute amounts, and
+   their units differ: requests, currency (in major units, minor units or micro-dollars), credits as decimal strings,
+   and units that only the server understands.
+2. **Several limits apply at once.** Examples are a short rolling window together with a weekly window, per-model
+   windows, monthly allowances, and a pool for credits or for overage, which is paid usage beyond the plan.
+3. **No field other than an identifier is reported by every agent.** Reset time, window length, label, absolute amounts,
+   plan and status are each missing somewhere. A user who signs in with an API key usually gets no quota data at all.
+4. **Quota belongs to the account.** All sessions share it.
+5. **Agents both receive and poll.** Some providers send quota data with every API response or when it changes. Others
+   have to be asked, on demand or on a timer.
+6. **An error is the most common signal, and it loses the most.** In every agent we looked at, an error about a limit
+   reaches the Client without the reset time, the retry delay, the window or the reason.
+
+### Problems this causes
+
+- **Users reach limits without warning.** The Agent has the data, but ACP gives the Client no way to receive it. The
+  Client cannot show "5-hour limit: 42% used, resets at 18:00" or warn at 90%.
+- **Quota gets mixed up with other counters.** Adapters attach quota to other session updates under vendor `_meta` keys.
+  In two adapters, a `_meta.quota` key holds token counts, not quota. A Client that reads these values can show a quota
+  indicator that measures something else.
+- **Errors say too little.** When a limit rejects a request, the Client gets a generic error. It cannot say which limit
+  was reached or when to retry.
+- **Every Client needs code for every Agent.** Without a shared shape, a Client has to learn each Agent's vendor `_meta`
+  keys, units and window names.
+
+## What we propose to do about it
+
+> What are you proposing to improve the situation?
+
+### Concepts
+
+- **Provider**: the service behind the Agent that sets the limits and counts the usage.
+- **Pool**: an allowance that usage counts against. Examples are "Plan usage", "Opus weekly", "Extra usage", "AI
+  credits" and "Premium requests". A pool has a `poolId`, an optional `label` and `description`, an optional `state` and
+  a list of meters.
+- **Meter**: one measurement of a pool. Examples are a 5-hour window, a weekly window, a balance and a monthly spend
+  cap. A meter has a `meterId`, an optional `label` and optional values: `usedPercent`, `used`, `limit`, `remaining`,
+  `unit`, `window`, `resetsAt` and `status`.
+- **Snapshot**: every pool the Agent knows about, in display order.
+
+To a Client, every pool is a limit on usage. ACP does not tell "plan" pools apart from "overage" pools. The `label` says
+what a pool is, and the Agent chooses the order.
+
+### Delivery
+
+- **Request.** The Client sends `quota/status` to get the current snapshot, for example after `initialize` or when the
+  user opens a quota panel.
+- **Notification.** The Agent sends a `quota/status_update` notification with a full snapshot when the quota data it
+  holds changes. Each snapshot replaces the one the Client holds. Like `auth/status_update`, the notification belongs to
+  the connection, not to a session.
+- **Error.** When a prompt fails because a limit was reached, the Agent reports a `Quota exceeded` error that names the
+  pool and the meter. The error arrives where ACP reports any prompt failure. That is the error response to
+  `session/prompt`, or the idle `state_update` with `stopReason: "error"` if the user message was already inserted.
+
+### Capabilities
+
+Quota is optional for an Agent:
+
+- An Agent that supports it advertises `quota: {}` in its capabilities. Without that capability, the Client MUST NOT
+  call `quota/status`, and the Agent MUST NOT send `quota/status_update`.
+- There is no Client capability. `quota/status_update` is a notification, and a Client ignores a notification it does
+  not recognize.
+
+The Agent sends its capabilities in the `initialize` response, before it knows which account the user will sign in with.
+It advertises `quota` if it can report quota for at least one kind of account it supports. When it has no quota data for
+the accounts it uses, it returns an empty `pools` list. With most agents, that is the case for a user who signs in with
+an API key.
+
+### Example
+
+A user with a subscription has used up the 5-hour window. The weekly window still has room, and extra usage is billed
+against a monthly spend limit.
+
+```json
+{
+  "jsonrpc": "2.0",
+  "method": "quota/status_update",
+  "params": {
+    "pools": [
+      {
+        "poolId": "plan",
+        "label": "Plan usage",
+        "state": "exhausted",
+        "meters": [
+          {
+            "meterId": "five_hour",
+            "label": "5-hour limit",
+            "usedPercent": 100,
+            "window": "PT5H",
+            "resetsAt": "2026-10-06T18:00:00Z",
+            "status": "exceeded"
+          },
+          {
+            "meterId": "seven_day",
+            "label": "Weekly limit",
+            "usedPercent": 64,
+            "window": "P7D",
+            "resetsAt": "2026-10-09T09:00:00Z",
+            "status": "ok"
+          }
+        ]
+      },
+      {
+        "poolId": "extra_usage",
+        "label": "Extra usage",
+        "state": "available",
+        "meters": [
+          {
+            "meterId": "monthly_cap",
+            "label": "Monthly spend limit",
+            "used": 12.4,
+            "limit": 50,
+            "unit": "USD",
+            "usedPercent": 24.8,
+            "resetsAt": "2026-11-01T00:00:00Z",
+            "status": "ok"
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+## Shiny future
+
+> How will things play out once this feature exists?
+
+A Client shows a **quota panel** built from `quota/status` and `quota/status_update`, with lines such as "5-hour limit:
+42% used, resets at 18:00", "Weekly limit: 64% used" and "Extra usage: \$12.40 of \$50.00".
+
+The panel lists every pool and meter in the Agent's order. It shows a percentage and a reset time when that is all the
+Agent knows, and absolute amounts when the Agent has them. It never shows zero for a value the Agent did not report. It
+warns when a meter's `status` becomes `warning`. When a limit stops a prompt, it shows which limit and when it resets.
+The panel is the same in every session on the connection, and the Client can show it before the first session exists. If
+the Agent does not support quota, the Client shows no panel.
+
+An Agent author maps the provider's data once. Codex buckets become pools, Claude windows become meters, and Gemini
+per-model buckets become pools. Every ACP Client can then show it.
+
+## Implementation details and plan
+
+> Tell me more about your implementation. What is your detailed implementation plan?
+
+### The `quota` capability
+
+The Agent advertises `quota` in the capabilities of its `initialize` response. The value is an empty object of a new
+type, `QuotaCapabilities`, like the values of `providers` and `auth.status`:
+
+```json
+// InitializeResponse.capabilities (agentCapabilities in v1)
+{ "quota": {} }
+```
+
+`{}` means the Agent supports `quota/status` and can send `quota/status_update`. An omitted key and `null` both mean it
+does not. `QuotaCapabilities` has no fields other than `_meta`.
+
+The capability is at the top level, next to `providers`, because neither message belongs to a session.
+
+Neither protocol version has a Client capability for quota. `auth/status_update` works the same way. The Agent's
+capability allows the notification, and a Client that does not know the method ignores it.
+
+### `quota/status` request
+
+The Client sends `quota/status` to the Agent to get the current snapshot. As with `auth/status`, the trait method is
+`quota_status` and the types are `QuotaStatusRequest` and `QuotaStatusResponse`. The request has no parameters other
+than `_meta`. The result is a [snapshot](#snapshot).
+
+```json
+// Request
+{
+  "jsonrpc": "2.0",
+  "id": 7,
+  "method": "quota/status",
+  "params": {}
+}
+
+// Response
+{
+  "jsonrpc": "2.0",
+  "id": 7,
+  "result": {
+    "pools": [ ... ]
+  }
+}
+```
+
+- The Client MUST NOT call `quota/status` unless the Agent advertised `quota`.
+- The Client can call it at any time after `initialize`. It needs no session.
+- The Agent MAY answer from data it already holds, or MAY ask its provider first.
+- If the Agent has no quota data for the accounts it uses, it returns an empty `pools` list.
+- Until the user has signed in, an Agent that requires authentication can answer with `-32000` (Authentication
+  required), as it can for other requests.
+- If the Agent cannot get quota data, it returns an error. The Client SHOULD then treat quota as unknown, and nothing
+  else as failed.
+
+### `quota/status_update` notification
+
+The Agent sends `quota/status_update` to the Client when the quota changes. The params type is
+`QuotaStatusUpdateNotification`, as `auth/status_update` has `AuthStatusUpdateNotification`. The params are a
+[snapshot](#snapshot), the same as the result of `quota/status`. The [example](#example) above shows one.
+
+- The Agent MUST NOT send `quota/status_update` unless it advertised `quota`. It MAY send it at any time after
+  `initialize`.
+- Each `quota/status_update` carries a **full snapshot** that replaces the one the Client holds. A pool or meter that is
+  missing from the new snapshot no longer applies. There is no way to send only what changed.
+- The Agent SHOULD send `quota/status_update` when the quota data it holds changes. Examples are an API response with
+  new rate-limit data, a poll, and an account change through `auth/login` or `auth/logout`. The Agent SHOULD NOT send a
+  snapshot that is the same as the last one it sent on the connection.
+- The notification belongs to the connection, not to a session. The snapshot lists every pool the Agent knows about for
+  the accounts it uses. See [Can quota differ per session?](#can-quota-differ-per-session).
+- `quota/status_update` is not a session update. It is not part of any session's history, and the Agent never replays
+  it. A new connection starts without a snapshot, and the Client calls `quota/status` to get one.
+
+### Ordering
+
+A Client holds one quota snapshot per connection. Each `quota/status` result and each `quota/status_update` replaces it,
+in the order the Client receives them. Transports [deliver messages in the order they were
+sent](/protocol/v2/transports#message-order), so the Client does not need to compare snapshots.
+
+One case needs a rule for the Agent. A `quota/status` request can be in progress when the Agent sends a
+`quota/status_update`. If the Agent then answers the request from older data, the Client ends up with the older
+snapshot.
+
+The Agent MUST answer `quota/status` with data at least as recent as the last snapshot it sent on the connection. An
+Agent that keeps one current snapshot and uses it for both messages meets this rule without extra work.
+
+### Types
+
+#### Snapshot
+
+`QuotaStatusResponse` and `QuotaStatusUpdateNotification` have the same fields, as `AuthStatusResponse` and
+`AuthStatusUpdateNotification` do. This document calls those fields a snapshot.
+
+| Field   | Type          | Required | Meaning                                                           |
+| ------- | ------------- | -------- | ----------------------------------------------------------------- |
+| `pools` | `QuotaPool[]` | yes      | Every pool the Agent knows about, in display order. Can be empty. |
+| `_meta` | object        | no       | Extension metadata.                                               |
+
+A snapshot has no timestamp. A Client that wants to show how old the data is records when it received the snapshot.
+
+#### `QuotaPool`
+
+An allowance that usage counts against.
+
+| Field         | Type             | Required | Meaning                                                                                                                                                                                                                          |
+| ------------- | ---------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `poolId`      | `QuotaPoolId`    | yes      | Identifies the pool. Unique within the snapshot. The Agent chooses it, for example `plan`, `codex`, `gemini-2.5-pro` or `credits`, and SHOULD keep it the same across snapshots and connections. A Client does not interpret it. |
+| `label`       | string           | no       | Name to show the user, in plain text.                                                                                                                                                                                            |
+| `description` | string           | no       | Short plain-text description shown with the label, for example the reason the pool is unavailable.                                                                                                                               |
+| `state`       | `QuotaPoolState` | no       | Whether the pool can be used now. Absent means the Agent does not know.                                                                                                                                                          |
+| `meters`      | `QuotaMeter[]`   | yes      | The pool's meters, in display order. Can be empty, for example for an overage pool that is not enabled.                                                                                                                          |
+| `_meta`       | object           | no       | Extension metadata.                                                                                                                                                                                                              |
+
+`label` and `description` follow the other ACP types that pair a short name with an optional description, such as auth
+accounts and session config options. An Agent can use `description` to say why a pool is `unavailable`:
+
+```json
+{
+  "poolId": "extra_usage",
+  "label": "Extra usage",
+  "description": "Disabled by your organization",
+  "state": "unavailable",
+  "meters": []
+}
+```
+
+`QuotaPoolId` and `QuotaMeterId` are strings, like the other identifier types in the schema. The fields are named
+`poolId` and `meterId` because objects in the v2 schema name their own identifier that way, as in `providerId` and
+`configId`.
+
+#### `QuotaPoolState`
+
+Whether a pool can be used.
+
+| Value         | Meaning                                                                    |
+| ------------- | -------------------------------------------------------------------------- |
+| `available`   | The pool can be used.                                                      |
+| `exhausted`   | A limit of the pool has been reached, or its balance is used up.           |
+| `unavailable` | The pool cannot be used for another reason, such as a setting or a policy. |
+
+Values starting with `_` are reserved for implementation-specific extensions. Other unknown values are reserved for
+future ACP states. A Client MUST treat a value it does not know as `unavailable`.
+
+#### `QuotaMeter`
+
+One measurement of a pool.
+
+| Field         | Type                       | Required | Meaning                                                                                                                                                                                                                                |
+| ------------- | -------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `meterId`     | `QuotaMeterId`             | yes      | Identifies the meter. Unique within its pool, for example `five_hour`, `seven_day`, `primary`, `balance` or `monthly_cap`. The Agent chooses it and keeps it stable, as for `poolId`.                                                  |
+| `label`       | string                     | no       | Name to show the user, in plain text, such as "5-hour limit".                                                                                                                                                                          |
+| `usedPercent` | number                     | no       | Percentage of the limit that is used, from 0 to 100. Can be above 100 when the provider reports usage over the limit.                                                                                                                  |
+| `used`        | number                     | no       | Amount used in the current window or period, in `unit`.                                                                                                                                                                                |
+| `limit`       | number                     | no       | Size of the limit, in `unit`. Absent means the Agent did not report a limit.                                                                                                                                                           |
+| `remaining`   | number                     | no       | Amount left, in `unit`, for example a balance.                                                                                                                                                                                         |
+| `unit`        | string                     | no       | Unit of `used`, `limit` and `remaining`. An ISO 4217 currency code (three uppercase letters, such as `USD`), or another unit in lowercase, such as `requests`, `tokens` or `credits`. Absent means the provider did not report a unit. |
+| `window`      | string (ISO 8601 duration) | no       | Length of the window or period, such as `PT5H`, `P7D` or `P1M`.                                                                                                                                                                        |
+| `resetsAt`    | string (RFC 3339)          | no       | When the window or period resets.                                                                                                                                                                                                      |
+| `status`      | `QuotaMeterStatus`         | no       | How close the meter is to its limit, as judged by the Agent or its provider.                                                                                                                                                           |
+| `_meta`       | object                     | no       | Extension metadata.                                                                                                                                                                                                                    |
+
+An Agent reports what its provider reports:
+
+- It SHOULD send `usedPercent` when the provider reports a percentage or a fraction, used or remaining. For example,
+  `remainingFraction: 0.3` becomes `usedPercent: 70`.
+- It MUST NOT make up a value that the provider did not report. For example, it does not work out a `limit` from a
+  remaining amount and a fraction, and it does not send `0` for an amount it does not know.
+
+`usedPercent`, `used`, `limit` and `remaining` all describe this meter's own window. Two windows of one pool are always
+two meters, so "42%" always belongs to one window.
+
+`used`, `limit` and `remaining` are amounts in the meter's `unit`:
+
+- A currency amount is in the currency's main unit: `12.5` with `USD`, not `1250` cents. An Agent converts cents,
+  micro-units and decimal strings before it sends them.
+- Units other than currencies are not a fixed list. An Agent can send any lowercase unit.
+- A Client shows a currency unit as money, another unit as a number followed by the unit, and an amount without a unit
+  as a plain number.
+- An Agent MUST NOT guess a unit that the provider did not report.
+
+`window` is an ISO 8601 duration, such as `PT1M`, `PT5H`, `P7D` or `P1M`. Agents SHOULD send it whenever the provider
+reports the length. A `meterId` does not say which window the meter measures. For example, an implementation of the
+Codex mapping below reported a `primary` meter whose window was seven days, on an account with no 5-hour window. A
+Client that needs to tell windows apart reads `window`.
+
+#### `QuotaMeterStatus`
+
+How close a meter is to its limit.
+
+| Value      | Meaning                     |
+| ---------- | --------------------------- |
+| `ok`       | Within the limit.           |
+| `warning`  | Close to the limit.         |
+| `exceeded` | The limit has been reached. |
+
+Values starting with `_` are reserved for implementation-specific extensions. Other unknown values are reserved for
+future ACP statuses. A Client SHOULD show a meter with an unknown `status` in a neutral way. When `status` is absent, a
+Client MAY work out its own warning from `usedPercent`.
+
+A pool's `state` and a meter's `status` answer different questions. `status` says how close one meter is to its limit.
+`state` says whether the pool can be used at all. That can depend on things no meter measures, such as overage that is
+not enabled or a policy that forbids it.
+
+### `Quota exceeded` error
+
+`Quota exceeded` is a new ACP error code for a request or a prompt that fails because a quota limit was reached. Its
+number is `-32003`.
+
+The number comes from `-32000` to `-32019`, where ACP's `-32000` and `-32002` already are. That is the first part of the
+block that JSON-RPC reserves for implementation-defined errors, `-32000` to `-32099`. [MCP's error code
+policy](https://modelcontextprotocol.io/specification/2026-07-28/basic#error-codes) allocates no new codes in that part,
+so MCP will not give `-32003` another meaning. MCP defines its own codes in `-32020` to `-32099`. ACP uses a number from
+there only for the same error, as with `-32022` (Unsupported protocol version).
+
+For a prompt, the Agent reports the error where ACP [reports any prompt
+failure](/protocol/v2/prompt-lifecycle#failures):
+
+- Before the user message is inserted, it is the error response to `session/prompt`. In v1, it is always the error
+  response to `session/prompt`.
+- After the user message is inserted, it is the `error` on the idle `state_update` with `stopReason: "error"`. A limit
+  that the provider reports on a model request arrives this way.
+
+For any other request, it is the error response.
+
+A limit is not a failure if the Agent recovers from it and the work continues. For example, the Agent waits and retries,
+or it switches to another pool. The Agent can tell the user with a notice, and the next snapshot shows the meter.
+
+The `data` of the error is a `QuotaExceededErrorData` object, as `-32022` (Unsupported protocol version) has
+`UnsupportedProtocolVersionErrorData`. `data` is optional, and so is each of its fields:
+
+| Field      | Type              | Meaning                                                                                                                           |
+| ---------- | ----------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `poolId`   | `QuotaPoolId`     | The pool whose limit was reached. Matches a `poolId` in the snapshot.                                                             |
+| `meterId`  | `QuotaMeterId`    | The meter whose limit was reached. Matches a `meterId` in that pool.                                                              |
+| `resetsAt` | string (RFC 3339) | When the limit resets, if the Agent knows. It repeats the meter's `resetsAt`, so a Client can use the error without the snapshot. |
+| `_meta`    | object            | Extension metadata.                                                                                                               |
+
+If the provider reports a delay instead of a reset time, the Agent adds the delay to the time it received the provider's
+response and sends the result as `resetsAt`.
+
+After the user message is inserted:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "method": "session/update",
+  "params": {
+    "sessionId": "sess_abc123",
+    "update": {
+      "sessionUpdate": "state_update",
+      "state": "idle",
+      "stopReason": "error",
+      "error": {
+        "code": -32003,
+        "message": "5-hour limit reached",
+        "data": {
+          "poolId": "plan",
+          "meterId": "five_hour",
+          "resetsAt": "2026-10-06T18:00:00Z"
+        }
+      }
+    }
+  }
+}
+```
+
+Before the user message is inserted, or in v1:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 3,
+  "error": {
+    "code": -32003,
+    "message": "5-hour limit reached",
+    "data": {
+      "poolId": "plan",
+      "meterId": "five_hour",
+      "resetsAt": "2026-10-06T18:00:00Z"
+    }
+  }
+}
+```
+
+When it can, the Agent SHOULD send a `quota/status_update` before the error, in which the meter has `status: "exceeded"`
+and the pool has the matching `state`. `poolId` and `meterId` then match the snapshot the Client holds when the error
+arrives.
+
+An Agent MAY report `Quota exceeded` without advertising `quota`. There is then no snapshot for `poolId` and `meterId`
+to match, and the Agent SHOULD omit them. A Client that does not know the code handles it as it handles any error code
+it does not know.
+
+### Optional fields
+
+For every optional field in `QuotaPool`, `QuotaMeter` and `QuotaExceededErrorData`, an omitted key and `null` mean the
+same thing: the value is not reported. Neither means zero, unlimited or "remove this value". Every snapshot is complete,
+so there is never a value to remove.
+
+The lists `pools` and `meters` are required, but can be empty.
+
+### Mapping provider data
+
+An Agent chooses how to group meters into pools. The mappings below are examples. Each one lists the pools for one
+agent, the meters in each pool, and the provider fields each meter comes from. The pool and meter identifiers are
+examples too. ACP does not define any.
+
+These conversions apply to every agent:
+
+- A fraction from 0 to 1 becomes a `usedPercent` from 0 to 100. A remaining percentage `r` becomes a `usedPercent` of
+  `100 - r`.
+- Unix seconds and other timestamp formats become RFC 3339 strings.
+- A window length becomes an ISO 8601 duration. For example, `300` minutes becomes `PT5H`.
+- Cents and other minor currency units become the currency's main unit. For example, `1240` cents becomes `12.4` with
+  `USD`.
+- A decimal string becomes a number. For example, `"118.5"` becomes `118.5`.
+- A value the provider does not report stays absent.
+
+#### Claude Code
+
+The data comes from rate-limit events, which arrive with every API response, and from the usage endpoint, which the
+agent polls.
+
+##### Pool `plan` ("Plan usage")
+
+- `state`: `exhausted` while a plan window rejects requests, `available` otherwise.
+- Meter `five_hour` ("5-hour limit"): from the `five_hour` window. `utilization` becomes `usedPercent`, `resetsAt`
+  becomes `resetsAt`, and `window` is `PT5H`. The event statuses `allowed`, `allowed_warning` and `rejected` become
+  `ok`, `warning` and `exceeded`.
+- Meter `seven_day` ("Weekly limit"): from the `seven_day` window, the same way, with `window: "P7D"`.
+
+##### One pool per model that has its own weekly window (for example `seven_day_opus`, "Opus weekly")
+
+- Meter `seven_day`: from that model's window, as above. The model name goes into the pool's `label`.
+
+##### Pool `extra_usage` ("Extra usage")
+
+- `state`: from the overage status and the reason it is disabled. Out of credits becomes `exhausted`. Disabled by the
+  organization or not set up becomes `unavailable`, and `description` says which.
+- Meter `monthly_cap` ("Monthly spend limit"): `used_credits` and `monthly_limit`, which are in minor units, become
+  `used` and `limit` in the account's currency. `overageResetsAt` becomes `resetsAt`. When there is no cap,
+  `monthly_limit` is absent and the meter has only `used`.
+
+The [example](#example) above shows this mapping.
+
+#### Codex
+
+The data comes from the rate-limit snapshots that arrive with token-count events, and from the rate-limits read, which
+the agent polls. An event can cover only some of the buckets, so the Agent merges the events into one full snapshot
+before it sends it.
+
+##### One pool per `limitId` (for example `codex`)
+
+- `label`: from `limitName`, when present.
+- `state`: `exhausted` when the limit-reached reason names this bucket.
+- Meter `primary`: from the primary window. `usedPercent` is copied, `windowDurationMins` becomes `window`, and
+  `resetsAt` (Unix seconds) becomes `resetsAt`.
+- Meter `secondary`: from the secondary window, the same way.
+
+##### Pool `credits` ("Credits")
+
+- `state`: `available` when `hasCredits` or `unlimited` is true, `exhausted` when the balance is used up or the spend
+  cap is reached.
+- Meter `balance`: `balance`, a decimal string, becomes `remaining` in `credits`. The meter is omitted when `unlimited`
+  is true, because there is no balance to show.
+- Meter `spend_cap` ("Monthly spend limit"): from the per-user spend limit. `used` and `limit` are in `credits`, and
+  `window` is `P1M`.
+
+```json
+{
+  "pools": [
+    {
+      "poolId": "codex",
+      "state": "available",
+      "meters": [
+        {
+          "meterId": "primary",
+          "usedPercent": 42,
+          "window": "PT5H",
+          "resetsAt": "2026-10-06T18:00:00Z"
+        },
+        {
+          "meterId": "secondary",
+          "usedPercent": 17,
+          "window": "P7D",
+          "resetsAt": "2026-10-11T09:00:00Z"
+        }
+      ]
+    },
+    {
+      "poolId": "credits",
+      "label": "Credits",
+      "state": "available",
+      "meters": [
+        {
+          "meterId": "balance",
+          "remaining": 118.5,
+          "unit": "credits"
+        },
+        {
+          "meterId": "spend_cap",
+          "label": "Monthly spend limit",
+          "used": 31.5,
+          "limit": 150,
+          "unit": "credits",
+          "window": "P1M"
+        }
+      ]
+    }
+  ]
+}
+```
+
+#### Gemini CLI
+
+The data comes from the user-quota call and from the credits balance that arrives with each response. The agent makes
+the call at startup, on demand, and after a response when its cached data is too old.
+
+##### One pool per model bucket (for example `gemini-2.5-pro`)
+
+- `label`: the model name.
+- Meter `quota`: `remainingFraction` becomes `usedPercent`, and `resetTime` becomes `resetsAt`. `window` is omitted,
+  because the provider does not report it. `remainingAmount` is omitted, because its unit is not reported.
+
+##### Pool `ai_credits` ("AI credits")
+
+- `state`: `unavailable` when the user turned credits off, with a `description` that says so, and `available` otherwise.
+  The snapshot does not say which models can use them.
+- Meter `balance`: `remainingCredits`, an integer in a string, becomes `remaining` in `credits`.
+
+```json
+{
+  "pools": [
+    {
+      "poolId": "gemini-2.5-pro",
+      "label": "Gemini 2.5 Pro",
+      "meters": [
+        {
+          "meterId": "quota",
+          "usedPercent": 70,
+          "resetsAt": "2026-10-07T07:00:00Z"
+        }
+      ]
+    },
+    {
+      "poolId": "gemini-2.5-flash",
+      "label": "Gemini 2.5 Flash",
+      "meters": [
+        {
+          "meterId": "quota",
+          "usedPercent": 12,
+          "resetsAt": "2026-10-07T07:00:00Z"
+        }
+      ]
+    },
+    {
+      "poolId": "ai_credits",
+      "label": "AI credits",
+      "state": "available",
+      "meters": [
+        {
+          "meterId": "balance",
+          "remaining": 950,
+          "unit": "credits"
+        }
+      ]
+    }
+  ]
+}
+```
+
+#### Copilot CLI
+
+The data comes from the account quota call, which the agent polls.
+
+##### One pool per category (`chat`, `completions`, `premium_interactions`)
+
+- `state`: `exhausted` when the category has no quota left and is not unlimited, `available` otherwise.
+- Meter `monthly`: `usedRequests` and `entitlementRequests` become `used` and `limit` in `requests`.
+  `remainingPercentage` becomes `usedPercent`, `resetDate` becomes `resetsAt`, and `window` is `P1M`. For an unlimited
+  entitlement (`-1`), `limit` and `usedPercent` are omitted and only `used` is sent.
+
+##### Pool `premium_overage` ("Additional premium requests")
+
+- `state`: `available` when `overageAllowedWithExhaustedQuota` is true, and `unavailable` when it is false.
+- Meter `overage`: `overage` becomes `used` in `requests`, with no `limit`.
+
+```json
+{
+  "pools": [
+    {
+      "poolId": "premium_interactions",
+      "label": "Premium requests",
+      "state": "exhausted",
+      "meters": [
+        {
+          "meterId": "monthly",
+          "used": 300,
+          "limit": 300,
+          "unit": "requests",
+          "usedPercent": 100,
+          "window": "P1M",
+          "resetsAt": "2026-11-01T00:00:00Z",
+          "status": "exceeded"
+        }
+      ]
+    },
+    {
+      "poolId": "premium_overage",
+      "label": "Additional premium requests",
+      "state": "available",
+      "meters": [
+        {
+          "meterId": "overage",
+          "used": 12,
+          "unit": "requests"
+        }
+      ]
+    }
+  ]
+}
+```
+
+#### Kimi CLI
+
+The data comes from the usage endpoint, which a slash command calls.
+
+##### Pool `plan`
+
+- One meter per row, for example `weekly` for the summary row and `five_hour` for a window row. `name` or `title`
+  becomes `label`, `duration` and `timeUnit` become `window`, and the reset time becomes `resetsAt`. `used`, `limit` and
+  `remaining` are integers whose unit the provider does not report, so the meter has no `unit`.
+
+```json
+{
+  "pools": [
+    {
+      "poolId": "plan",
+      "meters": [
+        {
+          "meterId": "weekly",
+          "label": "Weekly limit",
+          "used": 350,
+          "limit": 1000,
+          "remaining": 650,
+          "window": "P7D",
+          "resetsAt": "2026-10-10T00:00:00Z"
+        },
+        {
+          "meterId": "five_hour",
+          "label": "5h limit",
+          "used": 80,
+          "limit": 100,
+          "remaining": 20,
+          "window": "PT5H",
+          "resetsAt": "2026-10-06T16:30:00Z"
+        }
+      ]
+    }
+  ]
+}
+```
+
+### Plan
+
+1. Add the capability, `quota/status`, `quota/status_update`, the types and the `Quota exceeded` error code to both
+   schema versions as unstable. They sit behind a new `unstable_quota` Cargo feature of the Rust schema crate, which the
+   `unstable` feature includes.
+2. Give the v2 schema the hints that `auth/status` and `auth/status_update` have. `QuotaStatusResponse` and
+   `QuotaStatusUpdateNotification` get the `x-state` rule
+   `{ "agent": [{ "action": "replace", "target": "quotaStatus" }] }`. `QuotaStatusUpdateNotification` also gets the
+   `x-scope` value `{}`, which means the Agent as a whole.
+3. Update the example Agents and Clients in the SDKs.
+4. Map the provider data in the adapters for Claude Code, Codex and Gemini CLI. The adapters keep their existing vendor
+   `_meta` keys for a transition period, so that Clients that read them keep working.
+5. Stabilize after at least two Agents and one Client have shipped it.
+
+## Frequently asked questions
+
+> What questions have arisen over the course of authoring this document or during subsequent discussions?
+
+### What alternative approaches did you consider, and why did you settle on this one?
+
+- **Only a notification, or only a request.** Some agents get quota with every API response, and others have to poll for
+  it. A notification delivers a warning as soon as the Agent has it. A request lets a Client get the snapshot right
+  after `initialize` and refresh it when the user opens the panel. ACP needs both.
+- **A `session/update` variant.** Quota belongs to the account in every agent we surveyed. A session update would repeat
+  the same snapshot in every session and every child session, and could not reach a Client that has no session yet.
+  `auth/status` and `auth/status_update` already report account state for the whole connection. In v1, a new
+  `SessionUpdate` variant would also need a Client capability, and a notification needs none.
+- **A timestamp on the snapshot.** Message order already decides which snapshot is current, and `auth/status` has no
+  timestamp either. A Client can record when it received a snapshot, and a meter whose `resetsAt` has passed shows that
+  the data is out of date.
+- **Sending only what changed.** An update for a single pool or meter needs rules for what an omitted field and `null`
+  mean. Full snapshots are small, a removed pool needs no special message, `null` cannot be mistaken for "unlimited",
+  and the notification and the response have the same shape. An Agent whose provider sends partial updates, such as
+  Codex, merges them before it sends a snapshot.
+- **A `kind` field that separates plan pools from overage pools.** To a Client, every pool is a limit on usage. The line
+  between the kinds is not clear in practice. Examples are a spend cap on credits, a weekly window that includes
+  overage, and a spend limit on an account with no plan allowance. Agents would not label them the same way. The display
+  order and the labels are enough.
+- **A required `usedPercent`.** Some events carry only a status. Some meters have no limit to take a percentage of, such
+  as an overage count or a balance. Some limits are unlimited. A required percentage would force an Agent to drop data
+  or make it up.
+- **Decimal strings for amounts.** A decimal string keeps an amount of money exact. But quota amounts are shown to a
+  user and compared with a limit. They are not used for accounting. A decimal string would also be a number format that
+  ACP uses nowhere else, and every Client would have to parse it.
+
+### Can quota differ per session?
+
+Not in this proposal. It gives the same answer as
+[`auth/status`](/rfds/get-auth-state#can-auth-state-differ-per-session-or-working-directory). Authentication in ACP
+applies to the whole connection, and `auth/login` and `auth/logout` take no session.
+
+An Agent that uses several accounts, for example one per provider, lists the pools of all of them, as `auth/status`
+lists every account. A pool's `label` says which account or provider it belongs to.
+
+A pool's `state` describes the account too. The snapshot does not say whether a session's model or other config options
+can use a pool. See [How does a Client know which model a pool applies
+to?](#how-does-a-client-know-which-model-a-pool-applies-to).
+
+If Clients need quota for one session, a later proposal can add it, for example as a `session/update` variant.
+
+### Why not report quota on the `auth/status` accounts?
+
+The `auth/status` RFD left quota and credits out of `accounts` on purpose, because they are specific to a vendor or need
+a network call. Quota also changes much more often than auth state, with almost every model response. A pool does not
+point at an account, because an account has no stable identifier that a pool could use.
+
+### How does a Client know which model a pool applies to?
+
+It can't, except from the pool's `label`. This is an open question that this proposal does not answer.
+
+Limits per model are common. Claude Code has weekly windows per model, and Codex and Gemini CLI report buckets per
+model. A Client does not interpret a `poolId`. A Client that wants to pick a model by its remaining quota therefore
+can't match a pool to a value of the `model` config option unless it knows the Agent.
+
+A later revision could let a pool list the config option values it applies to. A Client could then work out, for any
+session, which pools its current options use. The session would need no quota state of its own.
+
+### Why only three pool states?
+
+`available`, `exhausted` and `unavailable` mean usable, used up, and not usable for another reason. A Client handles
+each one differently. An exhausted pool comes back when a meter resets, and an unavailable pool does not.
+
+The reason a pool is unavailable is text in the pool's `description`, not a state. Few agents report a reason, the
+reasons differ from one provider to the next, and a reason only changes the text that a Client shows. ACP can add a
+state later without breaking existing Clients, because a Client treats a value it does not know as `unavailable`.
+
+### How does this relate to the error classification RFD?
+
+The [error classification RFD](https://github.com/agentclientprotocol/agent-client-protocol/pull/2755) proposes three
+optional fields in `error.data`: `kind`, `retryable` and `retryAfterMs`. `kind` has values such as `usage_limit` and
+`rate_limited`. The RFD adds no error codes. The two proposals overlap for failures caused by a limit, and they have to
+agree before either is stabilized.
+
+The [prompt lifecycle RFD](/rfds/v2/prompt) allows both approaches. It says that more specific categories "can be added
+later as codes or as structured `data`". This RFD uses a code for two reasons. The Errors page defines the shape of
+`data` for each code, and Clients already act on codes such as `-32000`. If `kind` is adopted, `poolId`, `meterId` and
+`resetsAt` can stay as they are next to `kind: "usage_limit"`, with or without the code.
+
+This RFD defines no retry delay. `retryAfterMs` in that RFD reports a delay for any error, and `resetsAt` says when the
+limit resets.
+
+### Why is there no "active pool" marker?
+
+We looked at whether an Agent can tell which pool the current usage counts against. For plan allowances, most agents can
+only guess. Usage often counts against several pools at once, such as a 5-hour window and a weekly window together, or
+the bucket of a helper model. The signals that exist describe the last finished response, not the next one. Only some
+agents report directly that overage is in use. A marker that is usually a guess would mislead users, so there is none. A
+pool with `state: "exhausted"` next to one that is `available` already tells the user most of it.
+
+### What about API key users, who only get rate-limit headers?
+
+An Agent MAY map the usual rate-limit headers, for requests or tokens per minute, to meters with `window: "PT1M"`. Most
+agents don't pass these on today, and this RFD does not require it.
+
+### Does this cover asking the user before spending credits?
+
+No. Asking the user before money is spent, for example "Use AI credits?", is a question to the user, not quota data.
+Only one surveyed agent asks each time. A later proposal could cover it, for example with elicitation. Prompts to buy or
+upgrade are out of scope for the same reason.
+
+### Why is `window` an ISO 8601 duration and not seconds?
+
+A calendar period such as a month has no fixed length in seconds. `P1M` is exact, and `2592000` is not. An ISO 8601
+duration also goes with the RFC 3339 timestamps that ACP uses.
+
+## Revision history
+
+- 2026-12-07: Steps 1 and 2 of the plan landed. The v1 and v2 unstable schemas have `quota/status`,
+  `quota/status_update`, the `quota` capability, the quota types and the `-32003` (Quota exceeded) error code, behind
+  the `unstable_quota` feature. `-32003` is no longer a placeholder.
+- 2026-12-07: Rename `quota/read` and `quota/update` to `quota/status` and `quota/status_update`, after `auth/status`
+  and `auth/status_update`. Rename the pool and meter `id` fields to `poolId` and `meterId`. Remove `updatedAt`. Replace
+  `Quantity` with plain numbers and a `unit` on the meter. Remove the rule that every meter has at least one value.
+  Reduce the pool states to `available`, `exhausted` and `unavailable`, and add a pool `description` for the reason.
+  Rewrite the prose in plain language.
+- 2026-12-04: Align with the spec as it stands. Replace the `quota_update` session update with a `quota/update`
+  notification for the connection, which follows `auth/status_update`. Remove `sessionId` from `quota/read`, and remove
+  the v1 Client capability. Order snapshots by message order, not by `updatedAt`. Report `Quota exceeded` on the `error`
+  stop reason, and drop `retryAfter`. Send amounts as numbers. Add the `unavailable` pool state and remove
+  `not_eligible`. Remove the comparison with context and token usage.
+- 2026-10-06: Initial draft.
