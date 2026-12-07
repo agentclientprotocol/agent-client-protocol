@@ -7,7 +7,8 @@ ACP authentication is negotiated during
 [initialization](/protocol/v1/draft/initialization). Agents advertise available
 authentication methods in `authMethods`. Each authentication method type defines
 the flow a Client uses. Agents that support ending an authenticated state
-advertise the `logout` capability.
+advertise the `logout` capability. Agents that advertise the `status`
+capability report their [authentication status](#authentication-status).
 
 <br />
 
@@ -230,3 +231,208 @@ The protocol does not guarantee what happens to already-running sessions after
 Clients **SHOULD** be prepared for active session operations to fail with
 authentication-related errors after logout and **SHOULD** prompt the user to
 authenticate again when appropriate.
+
+## Authentication status
+
+Agents that advertise `agentCapabilities.auth.status` report whether the user needs to sign in and which accounts the Agent uses. Clients use this to offer sign-in before they create a session and to show the account in use.
+
+The Client asks for the current status with `auth/status`. The Agent sends `auth/status_update` when the status changes.
+
+<br />
+
+```mermaid
+sequenceDiagram
+    participant Client
+    participant Agent
+
+    Client->>Agent: initialize
+    Agent-->>Client: initialize response (auth.status)
+
+    Client->>Agent: auth/status
+    Agent-->>Client: auth/status response (state, accounts)
+
+    alt state is unauthenticated
+        Note over Client: Client offers sign-in
+        Client->>Agent: authenticate (methodId)
+        Agent-->>Client: authenticate response
+        Agent-)Client: auth/status_update (state, accounts)
+    end
+
+    Client->>Agent: session/new
+
+    Note over Agent: User signs out outside the Client
+    Agent-)Client: auth/status_update (state, accounts)
+```
+
+<br />
+
+Agents advertise support during initialization:
+
+```json highlight={7-9}
+{
+  "jsonrpc": "2.0",
+  "id": 0,
+  "result": {
+    "protocolVersion": 1,
+    "agentCapabilities": {
+      "auth": {
+        "status": {}
+      }
+    }
+  }
+}
+```
+
+If `agentCapabilities.auth.status` is omitted or `null`, the Agent does not support `auth/status` and Clients **MUST NOT** call it. Supplying `{}` means the Agent supports `auth/status` and can send `auth/status_update`.
+
+### Querying the status
+
+To get the current status, the Client calls `auth/status`. The request has no parameters:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 3,
+  "method": "auth/status",
+  "params": {}
+}
+```
+
+The Agent responds with its current status:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 3,
+  "result": {
+    "state": "authenticated",
+    "accounts": [
+      {
+        "label": "Claude Max",
+        "active": true,
+        "email": "user@example.com",
+        "organization": "Example Inc."
+      }
+    ]
+  }
+}
+```
+
+<ResponseField name="state" type="AuthState" required>
+  Whether the Agent can start a session without the user signing in first. See
+  [States](#states).
+</ResponseField>
+
+<ResponseField name="accounts" type="AuthAccount[]">
+  The accounts and credentials the Agent has configured, for display only.
+  Omitted and empty are equivalent. See [Accounts](#accounts).
+</ResponseField>
+
+Agents that advertise `agentCapabilities.auth.status` **MUST** accept `auth/status` at any time after `initialize`. Clients **MAY** call it more than once, for example after `authenticate`.
+
+`auth/status` is read-only. The Agent **MUST NOT** change any of its state when it handles the request. The Agent **MUST NOT** reject the request with `-32000` (Authentication required), because Clients call it to learn whether authentication is required.
+
+Agents **SHOULD** respond quickly. The Agent **MAY** determine its status from local information, such as configuration files, environment variables, and stored tokens, or by calling an external service. If a check takes a long time, the Agent **SHOULD** respond with `state: "unknown"` and send `auth/status_update` when the check completes.
+
+### States
+
+`state` says whether the Agent can start a session with its default configuration without the user signing in first. Clients use it to decide whether to offer sign-in.
+
+| `state`           | Meaning                                                                                                 |
+| ----------------- | ------------------------------------------------------------------------------------------------------- |
+| `authenticated`   | Credentials are configured. This does not guarantee that they are valid.                                |
+| `unauthenticated` | The user needs to sign in. This includes credentials that are missing, expired, or known to be invalid. |
+| `not_required`    | No authentication is needed, for example because the Agent uses a local model.                          |
+| `unknown`         | The Agent cannot currently determine the state.                                                         |
+
+For `authenticated` and `not_required`, the Client can create a session. For `unauthenticated`, the Client can offer sign-in first. For `unknown`, a Client **MAY** call `session/new` and handle a `-32000` (Authentication required) error.
+
+Agents **SHOULD** report `unknown` instead of guessing when they cannot determine their state. An Agent that has several accounts reports `authenticated` when the accounts it uses by default are usable, even if others are not.
+
+Values that begin with `_` are reserved for implementation-specific extensions. Other values that are not in the table are reserved for future ACP variants. Clients **MUST** treat a `state` they do not recognize as `unknown`.
+
+### Accounts
+
+Each entry in `accounts` describes an account or credential the Agent itself holds, such as a signed-in user account or an API key. An Agent that uses several providers can list an entry for each:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 3,
+  "result": {
+    "state": "authenticated",
+    "accounts": [
+      {
+        "label": "Anthropic API key",
+        "description": "API key helper",
+        "active": true
+      },
+      {
+        "label": "Vertex AI"
+      },
+      {
+        "label": "GitHub Copilot",
+        "name": "octocat"
+      }
+    ]
+  }
+}
+```
+
+<ResponseField name="label" type="string" required>
+  Human-readable name for the account, for example `Claude Max`, `OpenAI API
+  key`, or `Vertex AI`. Clients can show it on its own.
+</ResponseField>
+
+<ResponseField name="description" type="string">
+  Short description shown with the label, such as the credential source `API key
+  helper`.
+</ResponseField>
+
+<ResponseField name="active" type="boolean">
+  Whether the Agent currently uses this account by default. Several accounts can
+  be active, for example one per provider.
+</ResponseField>
+
+<ResponseField name="name" type="string">
+  Display name of the user, such as a username or full name.
+</ResponseField>
+
+<ResponseField name="email" type="string">
+  Email address of the user.
+</ResponseField>
+
+<ResponseField name="organization" type="string">
+  Display name of the organization, team, or workspace the account is using.
+</ResponseField>
+
+`accounts` is for display only:
+
+- Agents **SHOULD** list the accounts and credentials they have configured, including API keys, and **SHOULD** mark the ones in use with `active: true`.
+- Accounts that are missing or need sign-in are not listed. `state` reports whether the user needs to sign in.
+- Agents **MUST NOT** put secrets, such as API keys or tokens, in any field.
+- Clients **MUST NOT** use `accounts` to decide whether the user needs to sign in.
+- Clients **MUST NOT** use an entry or its fields, such as `email`, as a stable account identifier, because they can change or be missing.
+- Clients **SHOULD NOT** log `name`, `email`, or `organization`, or send them anywhere else, such as to telemetry.
+
+### Status updates
+
+The Agent sends `auth/status_update` to report a new status. The status can change without the Client doing anything, for example when the user signs in or out in another terminal, or when a token expires.
+
+```json
+{
+  "jsonrpc": "2.0",
+  "method": "auth/status_update",
+  "params": {
+    "state": "unauthenticated"
+  }
+}
+```
+
+The notification carries the same fields as the `auth/status` response. Each notification is a complete snapshot, not a diff. It replaces the status the Client holds. It applies to the whole connection, not to one session.
+
+Agents that advertise `agentCapabilities.auth.status` **MAY** send `auth/status_update` at any time after `initialize`. They **SHOULD** send it when their status changes, including after `authenticate` or `logout`, and **SHOULD** only send it when the reported status differs from the last one sent on the connection.
+
+A Client that remembered an outcome under an earlier snapshot, such as a `-32000` (Authentication required) error, **MAY** check it again when a new snapshot differs. A change does not identify an account or prove that the credentials are valid. An unchanged snapshot does not prove that the credentials are unchanged.
+
+See the [draft schema](/protocol/v1/draft/schema#authstatusresponse) for the full `AuthStatusResponse` and `AuthAccount` definitions and the [Agent Authentication State Query RFD](/rfds/get-auth-state) for the design.

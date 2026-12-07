@@ -125,6 +125,15 @@ Some baseline methods are optional as a group. An Agent that returns a non-empty
 ### Optional methods
 
 <ResponseField
+  name="auth/status"
+  post={[<a href="/protocol/v2/schema#auth%2Fstatus">Schema</a>]}
+>
+  [Query the Agent's authentication
+  status](/protocol/v2/authentication#authentication-status) (requires the
+  `auth.status` capability).
+</ResponseField>
+
+<ResponseField
   name="session/set_config_option"
   post={[<a href="/protocol/v2/schema#session%2Fset_config_option">Schema</a>]}
 >
@@ -202,6 +211,14 @@ Clients provide the interface between users and Agents. They are typically code 
 </ResponseField>
 
 <ResponseField
+  name="auth/status_update"
+  post={[<a href="/protocol/v2/schema#auth%2Fstatus_update">Schema</a>]}
+>
+  [Report a change to the Agent's authentication
+  status](/protocol/v2/authentication#status-updates) (no response expected).
+</ResponseField>
+
+<ResponseField
   name="session/update"
   post={[<a href="/protocol/v2/schema#session%2Fupdate">Schema</a>]}
 >
@@ -240,6 +257,7 @@ Requests the Client sends:
 | `initialize`                          | Not retried | The Client can repeat it before its first other request, and the latest successful one applies. It is not sent again after that. See [Version negotiation](/protocol/v2/initialization#version-negotiation).   |
 | `auth/login`                          | Idempotent  | Leads to the same authenticated state. The Agent may show the user a second login flow.                                                                                                                        |
 | `auth/logout`                         | Idempotent  | Succeeds when the authenticated state has already ended.                                                                                                                                                       |
+| `auth/status`                         | Idempotent  | Read-only.                                                                                                                                                                                                     |
 | `session/new`                         | Duplicating | Creates a second session. If the first response was lost, the Client never learned that session's ID. The Agent [can discard](/protocol/v2/session-setup#session-lifecycle) a session that was never prompted. |
 | `session/resume`                      | Idempotent  | Synchronizes the session again. The request's MCP servers and workspace roots replace the previous ones, which are the same on a retry.                                                                        |
 | `session/prompt`                      | Keyed       | A missing or forgotten key can mean a second insertion, even immediately after reconnecting. See [Retrying a prompt](/protocol/v2/prompt-lifecycle#retrying-a-prompt).                                         |
@@ -264,6 +282,7 @@ Notifications:
 | `$/cancel_request`     | Not retried | Receivers ignore a request ID that is unknown or already answered.                                                                                                                                               |
 | `session/update`       | Not retried | Upserts replace state by entity ID, but chunks append, so a resent chunk duplicates content. A Client that missed updates requests replay with [`session/resume`](/protocol/v2/session-setup#resuming-sessions). |
 | `elicitation/complete` | Not retried | Reports the same state again.                                                                                                                                                                                    |
+| `auth/status_update`   | Not retried | Reports the same state again.                                                                                                                                                                                    |
 
 ## Argument requirements
 

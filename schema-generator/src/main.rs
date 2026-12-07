@@ -342,6 +342,73 @@ mod schema_annotation_tests {
     }
 
     #[test]
+    fn generated_auth_status_schema_is_available_without_unstable_features() {
+        let schema = root_schema_value();
+        for (name, method) in [
+            ("AuthStatusRequest", Some("auth/status")),
+            ("AuthStatusResponse", Some("auth/status")),
+            ("AuthStatusUpdateNotification", Some("auth/status_update")),
+            ("AuthState", None),
+            ("AuthAccount", None),
+            ("AuthStatusCapabilities", None),
+        ] {
+            let def = def_schema(&schema, name);
+            let description = def["description"]
+                .as_str()
+                .unwrap_or_else(|| panic!("`{name}` has no description"));
+            assert!(!description.contains("UNSTABLE"), "{name}");
+            assert_eq!(
+                def.get("x-method").and_then(Value::as_str),
+                method,
+                "{name}"
+            );
+        }
+
+        // Clients act on `state`, so it is required and has no fallback.
+        // Everything in `accounts` is display information.
+        for name in ["AuthStatusResponse", "AuthStatusUpdateNotification"] {
+            assert_eq!(
+                def_schema(&schema, name)["required"],
+                serde_json::json!(["state"])
+            );
+            assert_no_extension(
+                property_schema(&schema, name, "state"),
+                DEFAULT_ON_ERROR_EXTENSION,
+            );
+            for extension in [DEFAULT_ON_ERROR_EXTENSION, SKIP_INVALID_ITEMS_EXTENSION] {
+                assert_bool_extension(property_schema(&schema, name, "accounts"), extension);
+            }
+        }
+        assert_eq!(
+            def_schema(&schema, "AuthAccount")["required"],
+            serde_json::json!(["label"])
+        );
+        let states = def_schema(&schema, "AuthState")["anyOf"]
+            .as_array()
+            .unwrap();
+        for state in [
+            "authenticated",
+            "unauthenticated",
+            "not_required",
+            "unknown",
+        ] {
+            assert!(states.iter().any(|variant| variant["const"] == state));
+        }
+
+        let capability = property_schema(&schema, "AgentAuthCapabilities", "status");
+        assert!(schema_contains_ref(
+            capability,
+            "#/$defs/AuthStatusCapabilities"
+        ));
+        assert!(
+            !capability["description"]
+                .as_str()
+                .unwrap()
+                .contains("UNSTABLE")
+        );
+    }
+
+    #[test]
     fn generated_notice_schema_is_available_without_unstable_features() {
         let schema = root_schema_value();
         let notice = def_schema(&schema, "Notice");

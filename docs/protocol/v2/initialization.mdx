@@ -212,6 +212,13 @@ The Agent **SHOULD** specify whether it supports the following capabilities:
   `auth/login` or `auth/logout`.
 </ResponseField>
 
+<ResponseField name="auth.status" type="AuthStatusCapabilities Object">
+  The Agent supports
+  [`auth/status`](/protocol/v2/authentication#authentication-status) and can
+  send `auth/status_update`. Omitted or `null` means the Agent does not
+  advertise support. Supplying `{}` means the Agent supports both.
+</ResponseField>
+
 #### Session capabilities
 
 Supplying `session: {}` means the Agent supports `session/new`,

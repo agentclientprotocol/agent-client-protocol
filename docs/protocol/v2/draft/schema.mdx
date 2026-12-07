@@ -136,27 +136,27 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/d
 <a id="auth-status"></a>
 ### <span class="font-mono">auth/status</span>
 
-**UNSTABLE**
-
-This capability is not part of the spec yet, and may be removed or changed at any point.
-
-Queries the Agent's current authentication state.
+Queries the Agent's current authentication status.
 
 This method is only available if the Agent advertises the `auth.status` capability.
-It MUST NOT change any Agent state, and Agents MUST NOT reject it with `-32000` (Authentication required).
+Agents MUST NOT change any state when they handle it, and MUST NOT reject it
+with `-32000` (Authentication required).
+
+See protocol docs: [Querying the status](https://agentclientprotocol.com/protocol/v2/draft/authentication#querying-the-status)
 
 #### <span class="font-mono">AuthStatusRequest</span>
 
-**UNSTABLE**
-
-This capability is not part of the spec yet, and may be removed or changed at any point.
-
 Request parameters for the `auth/status` method.
 
-Queries the Agent's current authentication state without changing it.
+Asks the Agent for its current authentication status. The request has no
+parameters of its own.
 
-Agents MUST NOT reject it with `-32000` (Authentication required), since Clients call it to learn
-whether authentication is required.
+Clients MUST NOT call this method unless the Agent advertises the `auth.status`
+capability. Agents MUST NOT change any state when they handle it, and MUST NOT
+reject it with `-32000` (Authentication required), because Clients call it to
+learn whether authentication is required.
+
+See protocol docs: [Querying the status](https://agentclientprotocol.com/protocol/v2/draft/authentication#querying-the-status)
 
 **Type:** Object
 
@@ -173,11 +173,11 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/d
 
 #### <span class="font-mono">AuthStatusResponse</span>
 
-**UNSTABLE**
-
-This capability is not part of the spec yet, and may be removed or changed at any point.
-
 Response to the `auth/status` method.
+
+Reports whether the user needs to sign in and which accounts the Agent uses.
+
+See protocol docs: [Querying the status](https://agentclientprotocol.com/protocol/v2/draft/authentication#querying-the-status)
 
 **Type:** Object
 
@@ -192,18 +192,18 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/d
 
 </ResponseField>
 <ResponseField name="accounts" type={<a href="#authaccount">AuthAccount[]</a>} >
-  The accounts the Agent has configured, for display.
+  The accounts and credentials the Agent has configured, for display only.
 
 Optional. Omitted and empty are equivalent and mean no accounts are reported.
-Agents that hold credentials for several providers or accounts SHOULD list each
-of them and mark the ones in effect with `active`.
+Agents that hold several accounts or credentials SHOULD list each of them and
+mark the ones in use with `active`.
 
 </ResponseField>
 <ResponseField name="state" type={<a href="#authstate">AuthState</a>} required>
-  Whether the Agent can start sessions without the user signing in first.
+  Whether the Agent can start a session without the user signing in first.
 
-Clients use this field to decide whether sign-in is needed. Clients MUST treat
-values they do not recognize as `unknown`.
+Clients use this field to decide whether to offer sign-in. Clients MUST treat
+a value they do not recognize as `unknown`.
 
 </ResponseField>
 
@@ -2024,25 +2024,25 @@ and control access to resources.
 <a id="auth-status_update"></a>
 ### <span class="font-mono">auth/status_update</span>
 
-**UNSTABLE**
-
-This capability is not part of the spec yet, and may be removed or changed at any point.
-
-Notification that the Agent's authentication state changed.
+Notification that the Agent's authentication status changed.
 
 Only sent by Agents that advertise the `auth.status` capability.
 
+See protocol docs: [Status updates](https://agentclientprotocol.com/protocol/v2/draft/authentication#status-updates)
+
 #### <span class="font-mono">AuthStatusUpdateNotification</span>
 
-**UNSTABLE**
+Notification the Agent sends when its authentication status changes.
 
-This capability is not part of the spec yet, and may be removed or changed at any point.
+Carries the same fields as the `auth/status` response. Each notification is a
+complete snapshot that replaces the status the Client holds. It applies to the
+whole connection, not to one session.
 
-Notification sent by the Agent when its authentication status changes.
+Agents that advertise the `auth.status` capability MAY send it at any time after
+`initialize`, and SHOULD only send it when the reported status differs from the
+last one sent on the connection.
 
-Carries the same fields as the `auth/status` response. Agents that advertise the
-`auth.status` capability MAY send it at any time after `initialize`, and SHOULD only
-send it when the reported status differs from the last one sent on the connection.
+See protocol docs: [Status updates](https://agentclientprotocol.com/protocol/v2/draft/authentication#status-updates)
 
 **Type:** Object
 
@@ -2057,18 +2057,18 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/d
 
 </ResponseField>
 <ResponseField name="accounts" type={<a href="#authaccount">AuthAccount[]</a>} >
-  The accounts the Agent has configured, for display.
+  The accounts and credentials the Agent has configured, for display only.
 
 Optional. Omitted and empty are equivalent and mean no accounts are reported.
-Agents that hold credentials for several providers or accounts SHOULD list each
-of them and mark the ones in effect with `active`.
+Agents that hold several accounts or credentials SHOULD list each of them and
+mark the ones in use with `active`.
 
 </ResponseField>
 <ResponseField name="state" type={<a href="#authstate">AuthState</a>} required>
-  Whether the Agent can start sessions without the user signing in first.
+  Whether the Agent can start a session without the user signing in first.
 
-Clients use this field to decide whether sign-in is needed. Clients MUST treat
-values they do not recognize as `unknown`.
+Clients use this field to decide whether to offer sign-in. Clients MUST treat
+a value they do not recognize as `unknown`.
 
 </ResponseField>
 
@@ -2955,14 +2955,11 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/d
 
 </ResponseField>
 <ResponseField name="status" type={<><span><a href="#authstatuscapabilities">AuthStatusCapabilities</a></span><span> | null</span></>} >
-  **UNSTABLE**
-
-This capability is not part of the spec yet, and may be removed or changed at any point.
-
-Whether the Agent supports the `auth/status` method.
+  Whether the Agent supports the `auth/status` method.
 
 Optional. Omitted and `null` are equivalent and mean the Agent does not advertise support.
-Supplying `{}` means the Agent supports the `auth/status` method.
+Supplying `{}` means the Agent supports the `auth/status` method and can send
+`auth/status_update` notifications.
 
 </ResponseField>
 
@@ -3183,16 +3180,15 @@ Omitted and `null` are equivalent and mean no annotations are provided.
 
 ## <span class="font-mono">AuthAccount</span>
 
-**UNSTABLE**
-
-This capability is not part of the spec yet, and may be removed or changed at any point.
-
 An account or credential the Agent has configured, such as a signed-in user
 account or an API key.
 
-All fields are display information only. Clients MUST NOT use them as stable
-account identifiers, and SHOULD NOT log them or send them elsewhere, such as to
-telemetry.
+All fields are for display only. Agents MUST NOT put secrets in any field.
+Clients MUST NOT use the fields as stable account identifiers.
+Clients SHOULD NOT log `name`, `email`, or `organization`, or send them
+elsewhere, such as to telemetry.
+
+See protocol docs: [Accounts](https://agentclientprotocol.com/protocol/v2/draft/authentication#accounts)
 
 **Type:** Object
 
@@ -3209,14 +3205,14 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/d
 <ResponseField name="active" type={"boolean | null"} >
   Whether the Agent currently uses this account by default.
 
-Several accounts MAY be active, for example one per provider.
+Several accounts can be active, for example one per provider.
 
-Optional. Omitted and `null` are equivalent and mean the Agent does not indicate whether this account is in effect.
+Optional. Omitted and `null` are equivalent and mean the Agent does not say whether it uses this account.
 
 </ResponseField>
 <ResponseField name="description" type={"string | null"} >
-  Short plain-text description shown with the label, such as the credential source
-`API key helper`. Agents MUST NOT put credentials in this field.
+  Short description shown with the label, in plain text, such as the credential
+source `API key helper`. Agents MUST NOT put credentials in this field.
 
 Optional. Omitted and `null` are equivalent and mean no description is reported.
 
@@ -3228,8 +3224,8 @@ Optional. Omitted and `null` are equivalent and mean no email is reported.
 
 </ResponseField>
 <ResponseField name="label" type={"string"} required>
-  Human-readable name for the account, suitable for display on its own as plain text,
-for example `Claude Max`, `OpenAI API key`, or `Vertex AI`.
+  Human-readable name for the account, in plain text, for example `Claude Max`,
+`OpenAI API key`, or `Vertex AI`. Clients can show it on its own.
 </ResponseField>
 <ResponseField name="name" type={"string | null"} >
   Display name of the user, such as a username or full name.
@@ -3444,11 +3440,11 @@ same-named variables in the base launch configuration.
 
 ## <span class="font-mono">AuthState</span>
 
-**UNSTABLE**
+The Agent's authentication state.
 
-This capability is not part of the spec yet, and may be removed or changed at any point.
+It says whether the user needs to sign in before the Agent can start a session.
 
-The Agent's overall authentication state.
+See protocol docs: [States](https://agentclientprotocol.com/protocol/v2/draft/authentication#states)
 
 **Type:** Union
 
@@ -3480,13 +3476,12 @@ future ACP variants.
 
 ## <span class="font-mono">AuthStatusCapabilities</span>
 
-**UNSTABLE**
+Authentication status capabilities supported by the Agent.
 
-This capability is not part of the spec yet, and may be removed or changed at any point.
+Supplying `{}` means the Agent supports the `auth/status` method and can send
+`auth/status_update` notifications.
 
-Auth status capabilities supported by the Agent.
-
-Supplying `{}` means the Agent supports the `auth/status` method.
+See protocol docs: [Authentication status](https://agentclientprotocol.com/protocol/v2/draft/authentication#authentication-status)
 
 **Type:** Object
 

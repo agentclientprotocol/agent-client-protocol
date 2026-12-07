@@ -101,6 +101,15 @@ Agents are programs that use generative AI to autonomously modify code. They typ
 </ResponseField>
 
 <ResponseField
+  name="auth/status"
+  post={[<a href="/protocol/v1/draft/schema#auth%2Fstatus">Schema</a>]}
+>
+  [Query the Agent's authentication
+  status](/protocol/v1/draft/authentication#authentication-status) (requires
+  `agentCapabilities.auth.status` capability).
+</ResponseField>
+
+<ResponseField
   name="session/set_mode"
   post={[<a href="/protocol/v1/draft/schema#session%2Fset_mode">Schema</a>]}
 >
@@ -207,6 +216,15 @@ Clients provide the interface between users and agents. They are typically code 
 >
   [Report completion of an out-of-band URL
   interaction](/protocol/v1/draft/elicitation#url-completion) (no response
+  expected).
+</ResponseField>
+
+<ResponseField
+  name="auth/status_update"
+  post={[<a href="/protocol/v1/draft/schema#auth%2Fstatus_update">Schema</a>]}
+>
+  [Report a change to the Agent's authentication
+  status](/protocol/v1/draft/authentication#status-updates) (no response
   expected).
 </ResponseField>
 

@@ -3786,7 +3786,7 @@
       "type": "object",
       "properties": {
         "status": {
-          "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nWhether the Agent supports the `auth/status` method.\n\nOptional. Omitted and `null` are equivalent and mean the Agent does not advertise support.\nSupplying `{}` means the Agent supports the `auth/status` method.",
+          "description": "Whether the Agent supports the `auth/status` method.\n\nOptional. Omitted and `null` are equivalent and mean the Agent does not advertise support.\nSupplying `{}` means the Agent supports the `auth/status` method and can send\n`auth/status_update` notifications.",
           "anyOf": [
             {
               "$ref": "#/$defs/AuthStatusCapabilities"
@@ -3806,7 +3806,7 @@
       }
     },
     "AuthStatusCapabilities": {
-      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nAuth status capabilities supported by the Agent.\n\nSupplying `{}` means the Agent supports the `auth/status` method.",
+      "description": "Authentication status capabilities supported by the Agent.\n\nSupplying `{}` means the Agent supports the `auth/status` method and can send\n`auth/status_update` notifications.\n\nSee protocol docs: [Authentication status](https://agentclientprotocol.com/protocol/v2/draft/authentication#authentication-status)",
       "type": "object",
       "properties": {
         "_meta": {
@@ -4217,11 +4217,11 @@
       "x-method": "auth/logout"
     },
     "AuthStatusResponse": {
-      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nResponse to the `auth/status` method.",
+      "description": "Response to the `auth/status` method.\n\nReports whether the user needs to sign in and which accounts the Agent uses.\n\nSee protocol docs: [Querying the status](https://agentclientprotocol.com/protocol/v2/draft/authentication#querying-the-status)",
       "type": "object",
       "properties": {
         "state": {
-          "description": "Whether the Agent can start sessions without the user signing in first.\n\nClients use this field to decide whether sign-in is needed. Clients MUST treat\nvalues they do not recognize as `unknown`.",
+          "description": "Whether the Agent can start a session without the user signing in first.\n\nClients use this field to decide whether to offer sign-in. Clients MUST treat\na value they do not recognize as `unknown`.",
           "allOf": [
             {
               "$ref": "#/$defs/AuthState"
@@ -4229,7 +4229,7 @@
           ]
         },
         "accounts": {
-          "description": "The accounts the Agent has configured, for display.\n\nOptional. Omitted and empty are equivalent and mean no accounts are reported.\nAgents that hold credentials for several providers or accounts SHOULD list each\nof them and mark the ones in effect with `active`.",
+          "description": "The accounts and credentials the Agent has configured, for display only.\n\nOptional. Omitted and empty are equivalent and mean no accounts are reported.\nAgents that hold several accounts or credentials SHOULD list each of them and\nmark the ones in use with `active`.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/AuthAccount"
@@ -4257,7 +4257,7 @@
       }
     },
     "AuthState": {
-      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nThe Agent's overall authentication state.",
+      "description": "The Agent's authentication state.\n\nIt says whether the user needs to sign in before the Agent can start a session.\n\nSee protocol docs: [States](https://agentclientprotocol.com/protocol/v2/draft/authentication#states)",
       "anyOf": [
         {
           "description": "Credentials are configured. This does not guarantee that they are valid.",
@@ -4287,20 +4287,20 @@
       ]
     },
     "AuthAccount": {
-      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nAn account or credential the Agent has configured, such as a signed-in user\naccount or an API key.\n\nAll fields are display information only. Clients MUST NOT use them as stable\naccount identifiers, and SHOULD NOT log them or send them elsewhere, such as to\ntelemetry.",
+      "description": "An account or credential the Agent has configured, such as a signed-in user\naccount or an API key.\n\nAll fields are for display only. Agents MUST NOT put secrets in any field.\nClients MUST NOT use the fields as stable account identifiers.\nClients SHOULD NOT log `name`, `email`, or `organization`, or send them\nelsewhere, such as to telemetry.\n\nSee protocol docs: [Accounts](https://agentclientprotocol.com/protocol/v2/draft/authentication#accounts)",
       "type": "object",
       "properties": {
         "label": {
-          "description": "Human-readable name for the account, suitable for display on its own as plain text,\nfor example `Claude Max`, `OpenAI API key`, or `Vertex AI`.",
+          "description": "Human-readable name for the account, in plain text, for example `Claude Max`,\n`OpenAI API key`, or `Vertex AI`. Clients can show it on its own.",
           "type": "string"
         },
         "description": {
-          "description": "Short plain-text description shown with the label, such as the credential source\n`API key helper`. Agents MUST NOT put credentials in this field.\n\nOptional. Omitted and `null` are equivalent and mean no description is reported.",
+          "description": "Short description shown with the label, in plain text, such as the credential\nsource `API key helper`. Agents MUST NOT put credentials in this field.\n\nOptional. Omitted and `null` are equivalent and mean no description is reported.",
           "type": ["string", "null"],
           "x-deserialize-default-on-error": true
         },
         "active": {
-          "description": "Whether the Agent currently uses this account by default.\n\nSeveral accounts MAY be active, for example one per provider.\n\nOptional. Omitted and `null` are equivalent and mean the Agent does not indicate whether this account is in effect.",
+          "description": "Whether the Agent currently uses this account by default.\n\nSeveral accounts can be active, for example one per provider.\n\nOptional. Omitted and `null` are equivalent and mean the Agent does not say whether it uses this account.",
           "type": ["boolean", "null"],
           "x-deserialize-default-on-error": true
         },
@@ -6453,7 +6453,7 @@
                 },
                 {
                   "title": "AuthStatusUpdateNotification",
-                  "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nNotification that the Agent's authentication state changed.\n\nOnly sent by Agents that advertise the `auth.status` capability.",
+                  "description": "Notification that the Agent's authentication status changed.\n\nOnly sent by Agents that advertise the `auth.status` capability.\n\nSee protocol docs: [Status updates](https://agentclientprotocol.com/protocol/v2/draft/authentication#status-updates)",
                   "allOf": [
                     {
                       "$ref": "#/$defs/AuthStatusUpdateNotification"
@@ -9053,11 +9053,11 @@
       }
     },
     "AuthStatusUpdateNotification": {
-      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nNotification sent by the Agent when its authentication status changes.\n\nCarries the same fields as the `auth/status` response. Agents that advertise the\n`auth.status` capability MAY send it at any time after `initialize`, and SHOULD only\nsend it when the reported status differs from the last one sent on the connection.",
+      "description": "Notification the Agent sends when its authentication status changes.\n\nCarries the same fields as the `auth/status` response. Each notification is a\ncomplete snapshot that replaces the status the Client holds. It applies to the\nwhole connection, not to one session.\n\nAgents that advertise the `auth.status` capability MAY send it at any time after\n`initialize`, and SHOULD only send it when the reported status differs from the\nlast one sent on the connection.\n\nSee protocol docs: [Status updates](https://agentclientprotocol.com/protocol/v2/draft/authentication#status-updates)",
       "type": "object",
       "properties": {
         "state": {
-          "description": "Whether the Agent can start sessions without the user signing in first.\n\nClients use this field to decide whether sign-in is needed. Clients MUST treat\nvalues they do not recognize as `unknown`.",
+          "description": "Whether the Agent can start a session without the user signing in first.\n\nClients use this field to decide whether to offer sign-in. Clients MUST treat\na value they do not recognize as `unknown`.",
           "allOf": [
             {
               "$ref": "#/$defs/AuthState"
@@ -9065,7 +9065,7 @@
           ]
         },
         "accounts": {
-          "description": "The accounts the Agent has configured, for display.\n\nOptional. Omitted and empty are equivalent and mean no accounts are reported.\nAgents that hold credentials for several providers or accounts SHOULD list each\nof them and mark the ones in effect with `active`.",
+          "description": "The accounts and credentials the Agent has configured, for display only.\n\nOptional. Omitted and empty are equivalent and mean no accounts are reported.\nAgents that hold several accounts or credentials SHOULD list each of them and\nmark the ones in use with `active`.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/AuthAccount"
@@ -9207,7 +9207,7 @@
                 },
                 {
                   "title": "AuthStatusRequest",
-                  "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nQueries the Agent's current authentication state.\n\nThis method is only available if the Agent advertises the `auth.status` capability.\nIt MUST NOT change any Agent state, and Agents MUST NOT reject it with `-32000` (Authentication required).",
+                  "description": "Queries the Agent's current authentication status.\n\nThis method is only available if the Agent advertises the `auth.status` capability.\nAgents MUST NOT change any state when they handle it, and MUST NOT reject it\nwith `-32000` (Authentication required).\n\nSee protocol docs: [Querying the status](https://agentclientprotocol.com/protocol/v2/draft/authentication#querying-the-status)",
                   "allOf": [
                     {
                       "$ref": "#/$defs/AuthStatusRequest"
@@ -9837,7 +9837,7 @@
       "x-method": "auth/logout"
     },
     "AuthStatusRequest": {
-      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nRequest parameters for the `auth/status` method.\n\nQueries the Agent's current authentication state without changing it.\n\nAgents MUST NOT reject it with `-32000` (Authentication required), since Clients call it to learn\nwhether authentication is required.",
+      "description": "Request parameters for the `auth/status` method.\n\nAsks the Agent for its current authentication status. The request has no\nparameters of its own.\n\nClients MUST NOT call this method unless the Agent advertises the `auth.status`\ncapability. Agents MUST NOT change any state when they handle it, and MUST NOT\nreject it with `-32000` (Authentication required), because Clients call it to\nlearn whether authentication is required.\n\nSee protocol docs: [Querying the status](https://agentclientprotocol.com/protocol/v2/draft/authentication#querying-the-status)",
       "type": "object",
       "properties": {
         "_meta": {
