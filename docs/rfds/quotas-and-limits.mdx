@@ -772,25 +772,17 @@ The data comes from the usage endpoint, which a slash command calls.
 - **Only a notification, or only a request.** Some agents get quota with every API response, and others have to poll for
   it. A notification delivers a warning as soon as the Agent has it. A request lets a Client get the snapshot right
   after `initialize` and refresh it when the user opens the panel. ACP needs both.
-- **A `session/update` variant instead of a notification for the connection.** The first draft sent a `quota_update`
-  session update and gave the request an optional `sessionId`, because the account can depend on a session's workspace
-  or provider. We changed it for four reasons:
-  - Quota belongs to the account in every agent we surveyed.
-  - A session update repeats the same snapshot in every session and every child session, and cannot reach a Client that
-    has no session yet.
-  - `auth/status` and `auth/status_update` already report account state for the whole connection.
-  - In v1, a new `SessionUpdate` variant needs a Client capability, because older Clients do not expect variants they do
-    not know. A notification needs none.
-- **A timestamp on the snapshot.** The first draft had a required `updatedAt` and ordered snapshots by it. A Client kept
-  the snapshot with the latest `updatedAt` for each session. Transports deliver messages in order, and the other
-  full-state messages in ACP, such as `auth/status_update` and `state_update`, rely on that. With one snapshot per
-  connection, [one rule for the Agent](#ordering) covers the case that is left. After that, `updatedAt` only said how
-  old the data was, and it needed four rules of its own. `auth/status` has no timestamp either. A Client can record when
-  it received a snapshot, and a meter whose `resetsAt` has passed shows that the data is out of date.
-- **Sending only what changed.** We considered updates for single pools or meters, in which an omitted field means
-  "unchanged" and `null` means "remove". We chose full snapshots because they are small, a removed pool needs no special
-  message, `null` cannot be mistaken for "unlimited", and the notification and the response have the same shape. An
-  Agent whose provider sends partial updates, such as Codex, merges them before it sends a snapshot.
+- **A `session/update` variant.** Quota belongs to the account in every agent we surveyed. A session update would repeat
+  the same snapshot in every session and every child session, and could not reach a Client that has no session yet.
+  `auth/status` and `auth/status_update` already report account state for the whole connection. In v1, a new
+  `SessionUpdate` variant would also need a Client capability, and a notification needs none.
+- **A timestamp on the snapshot.** Message order already decides which snapshot is current, and `auth/status` has no
+  timestamp either. A Client can record when it received a snapshot, and a meter whose `resetsAt` has passed shows that
+  the data is out of date.
+- **Sending only what changed.** An update for a single pool or meter needs rules for what an omitted field and `null`
+  mean. Full snapshots are small, a removed pool needs no special message, `null` cannot be mistaken for "unlimited",
+  and the notification and the response have the same shape. An Agent whose provider sends partial updates, such as
+  Codex, merges them before it sends a snapshot.
 - **A `kind` field that separates plan pools from overage pools.** To a Client, every pool is a limit on usage. The line
   between the kinds is not clear in practice. Examples are a spend cap on credits, a weekly window that includes
   overage, and a spend limit on an account with no plan allowance. Agents would not label them the same way. The display
@@ -798,16 +790,9 @@ The data comes from the usage endpoint, which a slash command calls.
 - **A required `usedPercent`.** Some events carry only a status. Some meters have no limit to take a percentage of, such
   as an overage count or a balance. Some limits are unlimited. A required percentage would force an Agent to drop data
   or make it up.
-- **An amount type with its own unit.** Earlier revisions had a `Quantity` object, with an `amount` and a `unit`, for
-  each of `used`, `limit` and `remaining`. The amounts of one meter are always in the same unit, so the unit is now a
-  field of the meter and the amounts are plain numbers.
-- **Decimal strings for amounts.** The first draft sent amounts as decimal strings, so that an amount of money keeps its
-  exact value. Quota amounts are shown to a user and compared with a limit. They are not used for accounting. A decimal
-  string would be a number format that ACP uses nowhere else, and every Client would have to parse it.
-- **Naming the methods `quota/read` and `quota/update`.** Earlier revisions used these names. ACP already asks for
-  current state with `auth/status` and `session/status`, and `quota/update` reads like a request to change the quota.
-  This proposal behaves like `auth/status` and `auth/status_update`, so it uses the same names. `status` is also the
-  name of a meter field, but the types stay distinct: `QuotaStatusResponse` and `QuotaMeterStatus`.
+- **Decimal strings for amounts.** A decimal string keeps an amount of money exact. But quota amounts are shown to a
+  user and compared with a limit. They are not used for accounting. A decimal string would also be a number format that
+  ACP uses nowhere else, and every Client would have to parse it.
 
 ### Can quota differ per session?
 
@@ -838,10 +823,6 @@ Limits per model are common. Claude Code has weekly windows per model, and Codex
 model. A Client does not interpret a `poolId`. A Client that wants to pick a model by its remaining quota therefore
 can't match a pool to a value of the `model` config option unless it knows the Agent.
 
-The first draft had a `not_eligible` pool state for a pool that the current model or feature can't use. That is a fact
-about one session, and a snapshot no longer belongs to a session. Only one surveyed agent, Gemini CLI, reports it, for
-AI credits. We removed the state.
-
 A later revision could let a pool list the config option values it applies to. A Client could then work out, for any
 session, which pools its current options use. The session would need no quota state of its own.
 
@@ -850,11 +831,9 @@ session, which pools its current options use. The session would need no quota st
 `available`, `exhausted` and `unavailable` mean usable, used up, and not usable for another reason. A Client handles
 each one differently. An exhausted pool comes back when a meter resets, and an unavailable pool does not.
 
-Earlier revisions also had values that gave the reason a pool is unavailable: `not_enabled`, `not_permitted` and
-`not_eligible`. Few agents report a reason. Claude Code and Gemini CLI report the first, and one agent reports each of
-the other two. A reason only changes the text that a Client shows, so the pool's `description` now carries it as text.
-That covers every reason a provider has, without a new value for each. ACP can still add a value later without breaking
-existing Clients, because a Client treats a value it does not know as `unavailable`.
+The reason a pool is unavailable is text in the pool's `description`, not a state. Few agents report a reason, the
+reasons differ from one provider to the next, and a reason only changes the text that a Client shows. ACP can add a
+state later without breaking existing Clients, because a Client treats a value it does not know as `unavailable`.
 
 ### How does this relate to the error classification RFD?
 
@@ -868,8 +847,8 @@ later as codes or as structured `data`". This RFD uses a code for two reasons. T
 `data` for each code, and Clients already act on codes such as `-32000`. If `kind` is adopted, `poolId`, `meterId` and
 `resetsAt` can stay as they are next to `kind: "usage_limit"`, with or without the code.
 
-The first draft also had a `retryAfter` duration on the error. `retryAfterMs` in that RFD reports a delay for any error,
-so this RFD does not define a second field for it. `resetsAt` says when the limit resets.
+This RFD defines no retry delay. `retryAfterMs` in that RFD reports a delay for any error, and `resetsAt` says when the
+limit resets.
 
 ### Why is there no "active pool" marker?
 
