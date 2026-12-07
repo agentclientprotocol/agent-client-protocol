@@ -11,9 +11,9 @@ title: "Quotas and Limits"
 
 Add a standard way for Agents to tell Clients how much of the user's quota is used and when it resets:
 
-- A `quota/read` request that returns a snapshot of every quota pool the Agent knows about. It takes no session, so a
+- A `quota/status` request that returns a snapshot of every quota pool the Agent knows about. It takes no session, so a
   Client can call it before it creates one.
-- A `quota/update` notification that sends a new snapshot when the quota changes.
+- A `quota/status_update` notification that sends a new snapshot when the quota changes.
 - A `Quota exceeded` error that tells the Client which limit was reached and when it resets.
 
 Quota belongs to the account the Agent uses, not to a session. The two messages therefore work like [`auth/status` and
@@ -95,11 +95,11 @@ what a pool is, and the Agent chooses the order.
 
 ### Delivery
 
-- **Read.** The Client sends `quota/read` to get the current snapshot, for example after `initialize` or when the user
-  opens a quota panel.
-- **Update.** The Agent sends a `quota/update` notification with a full snapshot when the quota data it holds changes.
-  Each snapshot replaces the one the Client holds. Like `auth/status_update`, the notification belongs to the
-  connection, not to a session.
+- **Request.** The Client sends `quota/status` to get the current snapshot, for example after `initialize` or when the
+  user opens a quota panel.
+- **Notification.** The Agent sends a `quota/status_update` notification with a full snapshot when the quota data it
+  holds changes. Each snapshot replaces the one the Client holds. Like `auth/status_update`, the notification belongs to
+  the connection, not to a session.
 - **Error.** When a prompt fails because a limit was reached, the Agent reports a `Quota exceeded` error that names the
   pool and the meter. The error arrives where ACP reports any prompt failure. That is the error response to
   `session/prompt`, or the idle `state_update` with `stopReason: "error"` if the user message was already inserted.
@@ -109,9 +109,9 @@ what a pool is, and the Agent chooses the order.
 Quota is optional for an Agent:
 
 - An Agent that supports it advertises `quota: {}` in its capabilities. Without that capability, the Client MUST NOT
-  call `quota/read`, and the Agent MUST NOT send `quota/update`.
-- There is no Client capability. `quota/update` is a notification, and a Client ignores a notification it does not
-  recognize.
+  call `quota/status`, and the Agent MUST NOT send `quota/status_update`.
+- There is no Client capability. `quota/status_update` is a notification, and a Client ignores a notification it does
+  not recognize.
 
 The Agent sends its capabilities in the `initialize` response, before it knows which account the user will sign in with.
 It advertises `quota` if it can report quota for at least one kind of account it supports. When it has no quota data for
@@ -126,7 +126,7 @@ against a monthly spend limit.
 ```json
 {
   "jsonrpc": "2.0",
-  "method": "quota/update",
+  "method": "quota/status_update",
   "params": {
     "updatedAt": "2026-10-06T13:10:00Z",
     "pools": [
@@ -178,8 +178,8 @@ against a monthly spend limit.
 
 > How will things play out once this feature exists?
 
-A Client shows a **quota panel** built from `quota/read` and `quota/update`, with lines such as "5-hour limit: 42% used,
-resets at 18:00", "Weekly limit: 64% used" and "Extra usage: \$12.40 of \$50.00".
+A Client shows a **quota panel** built from `quota/status` and `quota/status_update`, with lines such as "5-hour limit:
+42% used, resets at 18:00", "Weekly limit: 64% used" and "Extra usage: \$12.40 of \$50.00".
 
 The panel lists every pool and meter in the Agent's order. It shows a percentage and a reset time when that is all the
 Agent knows, and absolute amounts when the Agent has them. It never shows zero for a value the Agent did not report. It
@@ -204,18 +204,18 @@ type, `QuotaCapabilities`, like the values of `providers` and `auth.status`:
 { "quota": {} }
 ```
 
-`{}` means the Agent supports `quota/read` and can send `quota/update`. An omitted key and `null` both mean it does not.
-`QuotaCapabilities` has no fields other than `_meta`.
+`{}` means the Agent supports `quota/status` and can send `quota/status_update`. An omitted key and `null` both mean it
+does not. `QuotaCapabilities` has no fields other than `_meta`.
 
 The capability is at the top level, next to `providers`, because neither message belongs to a session.
 
 Neither protocol version has a Client capability for quota. `auth/status_update` works the same way. The Agent's
 capability allows the notification, and a Client that does not know the method ignores it.
 
-### `quota/read` request
+### `quota/status` request
 
-The Client sends `quota/read` to the Agent to get the current snapshot. Under the repository's naming rule, the trait
-method is `read_quota` and the types are `ReadQuotaRequest` and `ReadQuotaResponse`. The request has no parameters other
+The Client sends `quota/status` to the Agent to get the current snapshot. As with `auth/status`, the trait method is
+`quota_status` and the types are `QuotaStatusRequest` and `QuotaStatusResponse`. The request has no parameters other
 than `_meta`. The result is a [snapshot](#snapshot).
 
 ```json
@@ -223,7 +223,7 @@ than `_meta`. The result is a [snapshot](#snapshot).
 {
   "jsonrpc": "2.0",
   "id": 7,
-  "method": "quota/read",
+  "method": "quota/status",
   "params": {}
 }
 
@@ -238,7 +238,7 @@ than `_meta`. The result is a [snapshot](#snapshot).
 }
 ```
 
-- The Client MUST NOT call `quota/read` unless the Agent advertised `quota`.
+- The Client MUST NOT call `quota/status` unless the Agent advertised `quota`.
 - The Client can call it at any time after `initialize`. It needs no session.
 - The Agent MAY answer from data it already holds, or MAY ask its provider first.
 - If the Agent has no quota data for the accounts it uses, it returns an empty `pools` list.
@@ -247,35 +247,37 @@ than `_meta`. The result is a [snapshot](#snapshot).
 - If the Agent cannot get quota data, it returns an error. The Client SHOULD then treat quota as unknown, and nothing
   else as failed.
 
-### `quota/update` notification
+### `quota/status_update` notification
 
-The Agent sends `quota/update` to the Client when the quota changes. The params type is `UpdateQuotaNotification`, named
-like `UpdateSessionNotification` for `session/update`. The params are a [snapshot](#snapshot), the same as the result of
-`quota/read`. The [example](#example) above shows one.
+The Agent sends `quota/status_update` to the Client when the quota changes. The params type is
+`QuotaStatusUpdateNotification`, as `auth/status_update` has `AuthStatusUpdateNotification`. The params are a
+[snapshot](#snapshot), the same as the result of `quota/status`. The [example](#example) above shows one.
 
-- The Agent MUST NOT send `quota/update` unless it advertised `quota`. It MAY send it at any time after `initialize`.
-- Each `quota/update` carries a **full snapshot** that replaces the one the Client holds. A pool or meter that is
+- The Agent MUST NOT send `quota/status_update` unless it advertised `quota`. It MAY send it at any time after
+  `initialize`.
+- Each `quota/status_update` carries a **full snapshot** that replaces the one the Client holds. A pool or meter that is
   missing from the new snapshot no longer applies. There is no way to send only what changed.
-- The Agent SHOULD send `quota/update` when the quota data it holds changes. Examples are an API response with new
-  rate-limit data, a poll, and an account change through `auth/login` or `auth/logout`. The Agent SHOULD NOT send a
+- The Agent SHOULD send `quota/status_update` when the quota data it holds changes. Examples are an API response with
+  new rate-limit data, a poll, and an account change through `auth/login` or `auth/logout`. The Agent SHOULD NOT send a
   snapshot whose `pools` are the same as in the last snapshot it sent on the connection.
 - The notification belongs to the connection, not to a session. The snapshot lists every pool the Agent knows about for
   the accounts it uses. See [Can quota differ per session?](#can-quota-differ-per-session).
-- `quota/update` is not a session update. It is not part of any session's history, and the Agent never replays it. A new
-  connection starts without a snapshot, and the Client calls `quota/read` to get one.
+- `quota/status_update` is not a session update. It is not part of any session's history, and the Agent never replays
+  it. A new connection starts without a snapshot, and the Client calls `quota/status` to get one.
 
 ### Ordering and freshness
 
-A Client holds one quota snapshot per connection. Each `quota/read` result and each `quota/update` replaces it, in the
-order the Client receives them. Transports [deliver messages in the order they were
+A Client holds one quota snapshot per connection. Each `quota/status` result and each `quota/status_update` replaces it,
+in the order the Client receives them. Transports [deliver messages in the order they were
 sent](/protocol/v2/transports#message-order), so the Client does not need to compare snapshots.
 
-One case needs a rule for the Agent. A `quota/read` can be in progress when the Agent sends a `quota/update`. If the
-Agent then answers the read from older data, the Client ends up with the older snapshot.
+One case needs a rule for the Agent. A `quota/status` request can be in progress when the Agent sends a
+`quota/status_update`. If the Agent then answers the request from older data, the Client ends up with the older
+snapshot.
 
 Rules for the Agent:
 
-- The Agent MUST answer `quota/read` with data at least as recent as the last snapshot it sent on the connection. An
+- The Agent MUST answer `quota/status` with data at least as recent as the last snapshot it sent on the connection. An
   Agent that keeps one current snapshot and uses it for both messages meets this rule without extra work.
 - `updatedAt` is the time the Agent last received quota data from its provider, for example in an API response, a
   rate-limit event or a poll. It is not the time the message is sent. An Agent that sends the same data again keeps the
@@ -292,7 +294,7 @@ Rules for the Client:
 
 #### Snapshot
 
-`ReadQuotaResponse` and `UpdateQuotaNotification` have the same fields, as `AuthStatusResponse` and
+`QuotaStatusResponse` and `QuotaStatusUpdateNotification` have the same fields, as `AuthStatusResponse` and
 `AuthStatusUpdateNotification` do. This document calls those fields a snapshot.
 
 | Field       | Type              | Required | Meaning                                                                                                           |
@@ -495,8 +497,8 @@ Before the user message is inserted, or in v1:
 }
 ```
 
-When it can, the Agent SHOULD send a `quota/update` before the error, in which the meter has `status: "exceeded"` and
-the pool has the matching `state`. `poolId` and `meterId` then match the snapshot the Client holds when the error
+When it can, the Agent SHOULD send a `quota/status_update` before the error, in which the meter has `status: "exceeded"`
+and the pool has the matching `state`. `poolId` and `meterId` then match the snapshot the Client holds when the error
 arrives.
 
 An Agent MAY report `Quota exceeded` without advertising `quota`. There is then no snapshot for `poolId` and `meterId`
@@ -776,12 +778,13 @@ The data comes from the usage endpoint, which a slash command calls.
 
 ### Plan
 
-1. Add the capability, `quota/read`, `quota/update`, the types and the `Quota exceeded` error code to both schema
-   versions as unstable. They sit behind a new `unstable_quota` Cargo feature of the Rust schema crate, which the
+1. Add the capability, `quota/status`, `quota/status_update`, the types and the `Quota exceeded` error code to both
+   schema versions as unstable. They sit behind a new `unstable_quota` Cargo feature of the Rust schema crate, which the
    `unstable` feature includes.
-2. Give the v2 schema the hints that `auth/status` and `auth/status_update` have. `ReadQuotaResponse` and
-   `UpdateQuotaNotification` get the `x-state` rule `{ "agent": [{ "action": "replace", "target": "quota" }] }`.
-   `UpdateQuotaNotification` gets the `x-scope` value `{}`, which means the Agent as a whole.
+2. Give the v2 schema the hints that `auth/status` and `auth/status_update` have. `QuotaStatusResponse` and
+   `QuotaStatusUpdateNotification` get the `x-state` rule
+   `{ "agent": [{ "action": "replace", "target": "quotaStatus" }] }`. `QuotaStatusUpdateNotification` also gets the
+   `x-scope` value `{}`, which means the Agent as a whole.
 3. Update the example Agents and Clients in the SDKs.
 4. Map the provider data in the adapters for Claude Code, Codex and Gemini CLI. The adapters keep their existing vendor
    `_meta` keys for a transition period, so that Clients that read them keep working.
@@ -797,7 +800,7 @@ The data comes from the usage endpoint, which a slash command calls.
   it. A notification delivers a warning as soon as the Agent has it. A request lets a Client get the snapshot right
   after `initialize` and refresh it when the user opens the panel. ACP needs both.
 - **A `session/update` variant instead of a notification for the connection.** The first draft sent a `quota_update`
-  session update and gave `quota/read` an optional `sessionId`, because the account can depend on a session's workspace
+  session update and gave the request an optional `sessionId`, because the account can depend on a session's workspace
   or provider. We changed it for four reasons:
   - Quota belongs to the account in every agent we surveyed.
   - A session update repeats the same snapshot in every session and every child session, and cannot reach a Client that
@@ -823,9 +826,10 @@ The data comes from the usage endpoint, which a slash command calls.
 - **Decimal strings for amounts.** The first draft sent amounts as decimal strings, so that an amount of money keeps its
   exact value. Quota amounts are shown to a user and compared with a limit. They are not used for accounting. A decimal
   string would be a number format that ACP uses nowhere else, and every Client would have to parse it.
-- **Naming the methods after `auth/status`.** `quota/status` and `quota/status_update` would match the auth methods. But
-  `status` is already the name of a meter field, and a snapshot holds more than a status. `quota/read` has the
-  `noun/verb` form of most ACP methods, and `quota/update` is named like `session/update`.
+- **Naming the methods `quota/read` and `quota/update`.** Earlier revisions used these names. ACP already asks for
+  current state with `auth/status` and `session/status`, and `quota/update` reads like a request to change the quota.
+  This proposal behaves like `auth/status` and `auth/status_update`, so it uses the same names. `status` is also the
+  name of a meter field, but the types stay distinct: `QuotaStatusResponse` and `QuotaMeterStatus`.
 
 ### Can quota differ per session?
 
@@ -918,10 +922,12 @@ duration also goes with the RFC 3339 timestamps that ACP uses.
 
 ## Revision history
 
+- 2026-12-07: Rename `quota/read` and `quota/update` to `quota/status` and `quota/status_update`, after `auth/status`
+  and `auth/status_update`. Rename the pool and meter `id` fields to `poolId` and `meterId`. Rewrite the prose in plain
+  language.
 - 2026-12-04: Align with the spec as it stands. Replace the `quota_update` session update with a `quota/update`
   notification for the connection, which follows `auth/status_update`. Remove `sessionId` from `quota/read`, and remove
   the v1 Client capability. Order snapshots by message order, not by `updatedAt`. Report `Quota exceeded` on the `error`
-  stop reason, and drop `retryAfter`. Send amounts as numbers. Rename the pool and meter `id` fields to `poolId` and
-  `meterId`. Add the `unavailable` pool state and remove `not_eligible`. Remove the comparison with context and token
-  usage.
+  stop reason, and drop `retryAfter`. Send amounts as numbers. Add the `unavailable` pool state and remove
+  `not_eligible`. Remove the comparison with context and token usage.
 - 2026-10-06: Initial draft.
