@@ -86,9 +86,8 @@ The agents have these things in common:
   credits" and "Premium requests". A pool has a `poolId`, an optional `label`, an optional `state` and a list of meters.
 - **Meter**: one measurement of a pool. Examples are a 5-hour window, a weekly window, a balance and a monthly spend
   cap. A meter has a `meterId`, an optional `label` and optional values: `usedPercent`, `used`, `limit`, `remaining`,
-  `window`, `resetsAt` and `status`.
-- **Snapshot**: every pool the Agent knows about, in display order, with an `updatedAt` that says when the Agent got the
-  data.
+  `unit`, `window`, `resetsAt` and `status`.
+- **Snapshot**: every pool the Agent knows about, in display order.
 
 To a Client, every pool is a limit on usage. ACP does not tell "plan" pools apart from "overage" pools. The `label` says
 what a pool is, and the Agent chooses the order.
@@ -128,7 +127,6 @@ against a monthly spend limit.
   "jsonrpc": "2.0",
   "method": "quota/status_update",
   "params": {
-    "updatedAt": "2026-10-06T13:10:00Z",
     "pools": [
       {
         "poolId": "plan",
@@ -161,8 +159,9 @@ against a monthly spend limit.
           {
             "meterId": "monthly_cap",
             "label": "Monthly spend limit",
-            "used": { "amount": 12.4, "unit": "USD" },
-            "limit": { "amount": 50, "unit": "USD" },
+            "used": 12.4,
+            "limit": 50,
+            "unit": "USD",
             "usedPercent": 24.8,
             "resetsAt": "2026-11-01T00:00:00Z",
             "status": "ok"
@@ -184,8 +183,8 @@ A Client shows a **quota panel** built from `quota/status` and `quota/status_upd
 The panel lists every pool and meter in the Agent's order. It shows a percentage and a reset time when that is all the
 Agent knows, and absolute amounts when the Agent has them. It never shows zero for a value the Agent did not report. It
 warns when a meter's `status` becomes `warning`. When a limit stops a prompt, it shows which limit and when it resets.
-The panel is the same in every session on the connection, and the Client can show it before the first session exists.
-`updatedAt` lets the Client say how old the data is. If the Agent does not support quota, the Client shows no panel.
+The panel is the same in every session on the connection, and the Client can show it before the first session exists. If
+the Agent does not support quota, the Client shows no panel.
 
 An Agent author maps the provider's data once. Codex buckets become pools, Claude windows become meters, and Gemini
 per-model buckets become pools. Every ACP Client can then show it.
@@ -232,7 +231,6 @@ than `_meta`. The result is a [snapshot](#snapshot).
   "jsonrpc": "2.0",
   "id": 7,
   "result": {
-    "updatedAt": "2026-10-06T13:10:00Z",
     "pools": [ ... ]
   }
 }
@@ -259,13 +257,13 @@ The Agent sends `quota/status_update` to the Client when the quota changes. The 
   missing from the new snapshot no longer applies. There is no way to send only what changed.
 - The Agent SHOULD send `quota/status_update` when the quota data it holds changes. Examples are an API response with
   new rate-limit data, a poll, and an account change through `auth/login` or `auth/logout`. The Agent SHOULD NOT send a
-  snapshot whose `pools` are the same as in the last snapshot it sent on the connection.
+  snapshot that is the same as the last one it sent on the connection.
 - The notification belongs to the connection, not to a session. The snapshot lists every pool the Agent knows about for
   the accounts it uses. See [Can quota differ per session?](#can-quota-differ-per-session).
 - `quota/status_update` is not a session update. It is not part of any session's history, and the Agent never replays
   it. A new connection starts without a snapshot, and the Client calls `quota/status` to get one.
 
-### Ordering and freshness
+### Ordering
 
 A Client holds one quota snapshot per connection. Each `quota/status` result and each `quota/status_update` replaces it,
 in the order the Client receives them. Transports [deliver messages in the order they were
@@ -275,20 +273,8 @@ One case needs a rule for the Agent. A `quota/status` request can be in progress
 `quota/status_update`. If the Agent then answers the request from older data, the Client ends up with the older
 snapshot.
 
-Rules for the Agent:
-
-- The Agent MUST answer `quota/status` with data at least as recent as the last snapshot it sent on the connection. An
-  Agent that keeps one current snapshot and uses it for both messages meets this rule without extra work.
-- `updatedAt` is the time the Agent last received quota data from its provider, for example in an API response, a
-  rate-limit event or a poll. It is not the time the message is sent. An Agent that sends the same data again keeps the
-  same `updatedAt`. An Agent with no quota data sends the time it learned that.
-- Some providers report quota only when it changes. `updatedAt` is then the time of the last change, and the data can be
-  more current than `updatedAt` suggests.
-
-Rules for the Client:
-
-- A Client keeps the snapshot it received last, whatever its `updatedAt`.
-- A Client MAY use `updatedAt` to show how old the data is.
+The Agent MUST answer `quota/status` with data at least as recent as the last snapshot it sent on the connection. An
+Agent that keeps one current snapshot and uses it for both messages meets this rule without extra work.
 
 ### Types
 
@@ -297,11 +283,12 @@ Rules for the Client:
 `QuotaStatusResponse` and `QuotaStatusUpdateNotification` have the same fields, as `AuthStatusResponse` and
 `AuthStatusUpdateNotification` do. This document calls those fields a snapshot.
 
-| Field       | Type              | Required | Meaning                                                                                                           |
-| ----------- | ----------------- | -------- | ----------------------------------------------------------------------------------------------------------------- |
-| `pools`     | `QuotaPool[]`     | yes      | Every pool the Agent knows about, in display order. Can be empty.                                                 |
-| `updatedAt` | string (RFC 3339) | yes      | When the Agent last received quota data from its provider. See [Ordering and freshness](#ordering-and-freshness). |
-| `_meta`     | object            | no       | Extension metadata.                                                                                               |
+| Field   | Type          | Required | Meaning                                                           |
+| ------- | ------------- | -------- | ----------------------------------------------------------------- |
+| `pools` | `QuotaPool[]` | yes      | Every pool the Agent knows about, in display order. Can be empty. |
+| `_meta` | object        | no       | Extension metadata.                                               |
+
+A snapshot has no timestamp. A Client that wants to show how old the data is records when it received the snapshot.
 
 #### `QuotaPool`
 
@@ -352,20 +339,19 @@ it as `unavailable`.
 
 One measurement of a pool.
 
-| Field         | Type                       | Required | Meaning                                                                                                                                                                               |
-| ------------- | -------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `meterId`     | `QuotaMeterId`             | yes      | Identifies the meter. Unique within its pool, for example `five_hour`, `seven_day`, `primary`, `balance` or `monthly_cap`. The Agent chooses it and keeps it stable, as for `poolId`. |
-| `label`       | string                     | no       | Name to show the user, in plain text, such as "5-hour limit".                                                                                                                         |
-| `usedPercent` | number                     | no       | Percentage of the limit that is used, from 0 to 100. Can be above 100 when the provider reports usage over the limit.                                                                 |
-| `used`        | `Quantity`                 | no       | Amount used in the current window or period.                                                                                                                                          |
-| `limit`       | `Quantity`                 | no       | Size of the limit. Absent means the Agent did not report a limit.                                                                                                                     |
-| `remaining`   | `Quantity`                 | no       | Amount left, for example a balance.                                                                                                                                                   |
-| `window`      | string (ISO 8601 duration) | no       | Length of the window or period, such as `PT5H`, `P7D` or `P1M`.                                                                                                                       |
-| `resetsAt`    | string (RFC 3339)          | no       | When the window or period resets.                                                                                                                                                     |
-| `status`      | `QuotaMeterStatus`         | no       | How close the meter is to its limit, as judged by the Agent or its provider.                                                                                                          |
-| `_meta`       | object                     | no       | Extension metadata.                                                                                                                                                                   |
-
-An Agent MUST send at least one of `usedPercent`, `used`, `remaining` or `status` on every meter.
+| Field         | Type                       | Required | Meaning                                                                                                                                                                                                                                |
+| ------------- | -------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `meterId`     | `QuotaMeterId`             | yes      | Identifies the meter. Unique within its pool, for example `five_hour`, `seven_day`, `primary`, `balance` or `monthly_cap`. The Agent chooses it and keeps it stable, as for `poolId`.                                                  |
+| `label`       | string                     | no       | Name to show the user, in plain text, such as "5-hour limit".                                                                                                                                                                          |
+| `usedPercent` | number                     | no       | Percentage of the limit that is used, from 0 to 100. Can be above 100 when the provider reports usage over the limit.                                                                                                                  |
+| `used`        | number                     | no       | Amount used in the current window or period, in `unit`.                                                                                                                                                                                |
+| `limit`       | number                     | no       | Size of the limit, in `unit`. Absent means the Agent did not report a limit.                                                                                                                                                           |
+| `remaining`   | number                     | no       | Amount left, in `unit`, for example a balance.                                                                                                                                                                                         |
+| `unit`        | string                     | no       | Unit of `used`, `limit` and `remaining`. An ISO 4217 currency code (three uppercase letters, such as `USD`), or another unit in lowercase, such as `requests`, `tokens` or `credits`. Absent means the provider did not report a unit. |
+| `window`      | string (ISO 8601 duration) | no       | Length of the window or period, such as `PT5H`, `P7D` or `P1M`.                                                                                                                                                                        |
+| `resetsAt`    | string (RFC 3339)          | no       | When the window or period resets.                                                                                                                                                                                                      |
+| `status`      | `QuotaMeterStatus`         | no       | How close the meter is to its limit, as judged by the Agent or its provider.                                                                                                                                                           |
+| `_meta`       | object                     | no       | Extension metadata.                                                                                                                                                                                                                    |
 
 An Agent reports what its provider reports:
 
@@ -377,14 +363,19 @@ An Agent reports what its provider reports:
 `usedPercent`, `used`, `limit` and `remaining` all describe this meter's own window. Two windows of one pool are always
 two meters, so "42%" always belongs to one window.
 
-`window` is an ISO 8601 duration, such as `PT1M`, `PT5H`, `P7D` or `P1M`. Agents SHOULD write it in the largest unit
-that gives a whole number, so a 300-minute window is `PT5H` and a 10080-minute window is `P7D`. A length in days stays
-in days, because months and years have no fixed number of days. Two windows of the same length then have the same
-`window` string.
+`used`, `limit` and `remaining` are amounts in the meter's `unit`:
 
-Agents SHOULD send `window` whenever the provider reports the length. A `meterId` does not say which window the meter
-measures. For example, an implementation of the Codex mapping below reported a `primary` meter whose window was seven
-days, on an account with no 5-hour window. A Client that needs to tell windows apart reads `window`.
+- A currency amount is in the currency's main unit: `12.5` with `USD`, not `1250` cents. An Agent converts cents,
+  micro-units and decimal strings before it sends them.
+- Units other than currencies are not a fixed list. An Agent can send any lowercase unit.
+- A Client shows a currency unit as money, another unit as a number followed by the unit, and an amount without a unit
+  as a plain number.
+- An Agent MUST NOT guess a unit that the provider did not report.
+
+`window` is an ISO 8601 duration, such as `PT1M`, `PT5H`, `P7D` or `P1M`. Agents SHOULD send it whenever the provider
+reports the length. A `meterId` does not say which window the meter measures. For example, an implementation of the
+Codex mapping below reported a `primary` meter whose window was seven days, on an account with no 5-hour window. A
+Client that needs to tell windows apart reads `window`.
 
 #### `QuotaMeterStatus`
 
@@ -403,23 +394,6 @@ Client MAY work out its own warning from `usedPercent`.
 A pool's `state` and a meter's `status` answer different questions. `status` says how close one meter is to its limit.
 `state` says whether the pool can be used at all. That can depend on things no meter measures, such as overage that is
 not enabled or a policy that forbids it.
-
-#### `Quantity`
-
-An amount with an optional unit.
-
-| Field    | Type   | Required | Meaning                                                                                                                                                                                       |
-| -------- | ------ | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `amount` | number | yes      | The amount, such as `12.5` or `420`.                                                                                                                                                          |
-| `unit`   | string | no       | An ISO 4217 currency code (three uppercase letters, such as `USD`), or another unit in lowercase, such as `requests`, `tokens` or `credits`. Absent means the provider did not report a unit. |
-| `_meta`  | object | no       | Extension metadata.                                                                                                                                                                           |
-
-- A currency amount is in the currency's main unit: `12.5` with `USD`, not `1250` cents. An Agent converts cents,
-  micro-units and decimal strings before it sends them.
-- Units other than currencies are not a fixed list. An Agent can send any lowercase unit.
-- A Client shows a currency unit as money, another unit as a number followed by the unit, and an amount without a unit
-  as a plain number.
-- An Agent MUST NOT guess a unit that the provider did not report.
 
 ### `Quota exceeded` error
 
@@ -507,9 +481,9 @@ it does not know.
 
 ### Optional fields
 
-For every optional field in a snapshot, `QuotaPool`, `QuotaMeter`, `Quantity` and `QuotaExceededErrorData`, an omitted
-key and `null` mean the same thing: the value is not reported. Neither means zero, unlimited or "remove this value".
-Every snapshot is complete, so there is never a value to remove.
+For every optional field in `QuotaPool`, `QuotaMeter` and `QuotaExceededErrorData`, an omitted key and `null` mean the
+same thing: the value is not reported. Neither means zero, unlimited or "remove this value". Every snapshot is complete,
+so there is never a value to remove.
 
 The lists `pools` and `meters` are required, but can be empty.
 
@@ -582,7 +556,6 @@ before it sends it.
 
 ```json
 {
-  "updatedAt": "2026-10-06T13:10:00.000Z",
   "pools": [
     {
       "poolId": "codex",
@@ -609,13 +582,15 @@ before it sends it.
       "meters": [
         {
           "meterId": "balance",
-          "remaining": { "amount": 118.5, "unit": "credits" }
+          "remaining": 118.5,
+          "unit": "credits"
         },
         {
           "meterId": "spend_cap",
           "label": "Monthly spend limit",
-          "used": { "amount": 31.5, "unit": "credits" },
-          "limit": { "amount": 150, "unit": "credits" },
+          "used": 31.5,
+          "limit": 150,
+          "unit": "credits",
           "window": "P1M"
         }
       ]
@@ -643,7 +618,6 @@ the call at startup, on demand, and after a response when its cached data is too
 
 ```json
 {
-  "updatedAt": "2026-10-06T13:10:00.000Z",
   "pools": [
     {
       "poolId": "gemini-2.5-pro",
@@ -674,7 +648,8 @@ the call at startup, on demand, and after a response when its cached data is too
       "meters": [
         {
           "meterId": "balance",
-          "remaining": { "amount": 950, "unit": "credits" }
+          "remaining": 950,
+          "unit": "credits"
         }
       ]
     }
@@ -701,7 +676,6 @@ The data comes from the account quota call, which the agent polls.
 
 ```json
 {
-  "updatedAt": "2026-10-06T13:10:00.000Z",
   "pools": [
     {
       "poolId": "premium_interactions",
@@ -710,8 +684,9 @@ The data comes from the account quota call, which the agent polls.
       "meters": [
         {
           "meterId": "monthly",
-          "used": { "amount": 300, "unit": "requests" },
-          "limit": { "amount": 300, "unit": "requests" },
+          "used": 300,
+          "limit": 300,
+          "unit": "requests",
           "usedPercent": 100,
           "window": "P1M",
           "resetsAt": "2026-11-01T00:00:00Z",
@@ -726,7 +701,8 @@ The data comes from the account quota call, which the agent polls.
       "meters": [
         {
           "meterId": "overage",
-          "used": { "amount": 12, "unit": "requests" }
+          "used": 12,
+          "unit": "requests"
         }
       ]
     }
@@ -742,12 +718,10 @@ The data comes from the usage endpoint, which a slash command calls.
 
 - One meter per row, for example `weekly` for the summary row and `five_hour` for a window row. `name` or `title`
   becomes `label`, `duration` and `timeUnit` become `window`, and the reset time becomes `resetsAt`. `used`, `limit` and
-  `remaining` are integers whose unit the provider does not report, so they are sent as `Quantity` values without a
-  `unit`.
+  `remaining` are integers whose unit the provider does not report, so the meter has no `unit`.
 
 ```json
 {
-  "updatedAt": "2026-10-06T13:10:00.000Z",
   "pools": [
     {
       "poolId": "plan",
@@ -755,18 +729,18 @@ The data comes from the usage endpoint, which a slash command calls.
         {
           "meterId": "weekly",
           "label": "Weekly limit",
-          "used": { "amount": 350 },
-          "limit": { "amount": 1000 },
-          "remaining": { "amount": 650 },
+          "used": 350,
+          "limit": 1000,
+          "remaining": 650,
           "window": "P7D",
           "resetsAt": "2026-10-10T00:00:00Z"
         },
         {
           "meterId": "five_hour",
           "label": "5h limit",
-          "used": { "amount": 80 },
-          "limit": { "amount": 100 },
-          "remaining": { "amount": 20 },
+          "used": 80,
+          "limit": 100,
+          "remaining": 20,
           "window": "PT5H",
           "resetsAt": "2026-10-06T16:30:00Z"
         }
@@ -808,10 +782,12 @@ The data comes from the usage endpoint, which a slash command calls.
   - `auth/status` and `auth/status_update` already report account state for the whole connection.
   - In v1, a new `SessionUpdate` variant needs a Client capability, because older Clients do not expect variants they do
     not know. A notification needs none.
-- **Ordering snapshots by `updatedAt`.** In the first draft, a Client kept the snapshot with the latest `updatedAt` for
-  each session, and an Agent never sent an earlier `updatedAt` than before. Transports deliver messages in order, and
-  the other full-state messages in ACP, such as `auth/status_update` and `state_update`, rely on that. With one snapshot
-  per connection, [one rule for the Agent](#ordering-and-freshness) covers the case that is left.
+- **A timestamp on the snapshot.** The first draft had a required `updatedAt` and ordered snapshots by it. A Client kept
+  the snapshot with the latest `updatedAt` for each session. Transports deliver messages in order, and the other
+  full-state messages in ACP, such as `auth/status_update` and `state_update`, rely on that. With one snapshot per
+  connection, [one rule for the Agent](#ordering) covers the case that is left. After that, `updatedAt` only said how
+  old the data was, and it needed four rules of its own. `auth/status` has no timestamp either. A Client can record when
+  it received a snapshot, and a meter whose `resetsAt` has passed shows that the data is out of date.
 - **Sending only what changed.** We considered updates for single pools or meters, in which an omitted field means
   "unchanged" and `null` means "remove". We chose full snapshots because they are small, a removed pool needs no special
   message, `null` cannot be mistaken for "unlimited", and the notification and the response have the same shape. An
@@ -823,6 +799,9 @@ The data comes from the usage endpoint, which a slash command calls.
 - **A required `usedPercent`.** Some events carry only a status. Some meters have no limit to take a percentage of, such
   as an overage count or a balance. Some limits are unlimited. A required percentage would force an Agent to drop data
   or make it up.
+- **An amount type with its own unit.** Earlier revisions had a `Quantity` object, with an `amount` and a `unit`, for
+  each of `used`, `limit` and `remaining`. The amounts of one meter are always in the same unit, so the unit is now a
+  field of the meter and the amounts are plain numbers.
 - **Decimal strings for amounts.** The first draft sent amounts as decimal strings, so that an amount of money keeps its
   exact value. Quota amounts are shown to a user and compared with a limit. They are not used for accounting. A decimal
   string would be a number format that ACP uses nowhere else, and every Client would have to parse it.
@@ -923,8 +902,9 @@ duration also goes with the RFC 3339 timestamps that ACP uses.
 ## Revision history
 
 - 2026-12-07: Rename `quota/read` and `quota/update` to `quota/status` and `quota/status_update`, after `auth/status`
-  and `auth/status_update`. Rename the pool and meter `id` fields to `poolId` and `meterId`. Rewrite the prose in plain
-  language.
+  and `auth/status_update`. Rename the pool and meter `id` fields to `poolId` and `meterId`. Remove `updatedAt`. Replace
+  `Quantity` with plain numbers and a `unit` on the meter. Remove the rule that every meter has at least one value.
+  Rewrite the prose in plain language.
 - 2026-12-04: Align with the spec as it stands. Replace the `quota_update` session update with a `quota/update`
   notification for the connection, which follows `auth/status_update`. Remove `sessionId` from `quota/read`, and remove
   the v1 Client capability. Order snapshots by message order, not by `updatedAt`. Report `Quota exceeded` on the `error`
