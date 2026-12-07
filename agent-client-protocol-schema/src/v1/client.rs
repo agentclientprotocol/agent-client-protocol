@@ -12,7 +12,6 @@ use schemars::Schema;
 use serde::{Deserialize, Serialize};
 use serde_with::{DefaultOnError, DefaultOnNull, VecSkipError, serde_as, skip_serializing_none};
 
-#[cfg(feature = "unstable_auth_status")]
 use super::AuthStatusUpdateNotification;
 #[cfg(feature = "unstable_quota")]
 use super::QuotaStatusUpdateNotification;
@@ -4824,7 +4823,6 @@ pub struct ClientMethodNames {
     /// Notification for elicitation completion.
     pub elicitation_complete: &'static str,
     /// Notification for authentication status changes.
-    #[cfg(feature = "unstable_auth_status")]
     pub auth_status_update: &'static str,
     /// Notification for quota changes.
     #[cfg(feature = "unstable_quota")]
@@ -4846,7 +4844,6 @@ pub const CLIENT_METHOD_NAMES: ClientMethodNames = ClientMethodNames {
     mcp_message: MCP_MESSAGE_METHOD_NAME,
     elicitation_create: ELICITATION_CREATE_METHOD_NAME,
     elicitation_complete: ELICITATION_COMPLETE_NOTIFICATION,
-    #[cfg(feature = "unstable_auth_status")]
     auth_status_update: AUTH_STATUS_UPDATE_NOTIFICATION,
     #[cfg(feature = "unstable_quota")]
     quota_status_update: QUOTA_STATUS_UPDATE_NOTIFICATION,
@@ -4875,7 +4872,6 @@ pub(crate) const ELICITATION_CREATE_METHOD_NAME: &str = "elicitation/create";
 /// Notification name for elicitation completion.
 pub(crate) const ELICITATION_COMPLETE_NOTIFICATION: &str = "elicitation/complete";
 /// Notification name for authentication status changes.
-#[cfg(feature = "unstable_auth_status")]
 pub(crate) const AUTH_STATUS_UPDATE_NOTIFICATION: &str = "auth/status_update";
 /// Notification name for quota changes.
 #[cfg(feature = "unstable_quota")]
@@ -5077,14 +5073,11 @@ pub enum AgentNotification {
     ///
     /// See protocol docs: [Elicitation](https://agentclientprotocol.com/protocol/v1/elicitation#url-completion)
     CompleteElicitationNotification(CompleteElicitationNotification),
-    /// **UNSTABLE**
+    /// Notification that the Agent's authentication status changed.
     ///
-    /// This capability is not part of the spec yet, and may be removed or changed at any point.
+    /// Only sent by Agents that advertise the `auth.status` capability.
     ///
-    /// Notification that the agent's authentication state changed.
-    ///
-    /// Only sent by agents that advertise the `auth.status` capability.
-    #[cfg(feature = "unstable_auth_status")]
+    /// See protocol docs: [Status updates](https://agentclientprotocol.com/protocol/v1/authentication#status-updates)
     AuthStatusUpdateNotification(AuthStatusUpdateNotification),
     /// **UNSTABLE**
     ///
@@ -5109,7 +5102,6 @@ impl_message_dispatch! {
     AgentNotification {
         SessionNotification => CLIENT_METHOD_NAMES.session_update,
         CompleteElicitationNotification => CLIENT_METHOD_NAMES.elicitation_complete,
-        #[cfg(feature = "unstable_auth_status")]
         AuthStatusUpdateNotification => CLIENT_METHOD_NAMES.auth_status_update,
         #[cfg(feature = "unstable_quota")]
         QuotaStatusUpdateNotification => CLIENT_METHOD_NAMES.quota_status_update,

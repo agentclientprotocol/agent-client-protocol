@@ -189,7 +189,7 @@ interface AuthAccount {
 }
 ```
 
-Optional fields treat omitted and `null` the same way: the value is not reported. `state` is required and strict, because clients act on it. Everything in `accounts` is display information, so a receiver ignores a malformed value, or skips a malformed entry, instead of rejecting the message.
+Optional fields treat omitted and `null` the same way: the value is not reported. `state` is required, because clients act on it. Everything in `accounts` is display information.
 
 ### `auth/status_update` notification
 
@@ -306,7 +306,7 @@ interface AuthStatusUpdateNotification {
 
 6. **Unknown state**: Agents SHOULD return `unknown` rather than guessing when they cannot determine their state. Clients MUST treat unrecognized `state` values as `unknown`, and MAY proceed to `session/new` and handle an `auth_required` error as they do today.
 
-7. **Accounts list**: `accounts` is for display only. Clients MUST NOT use it to decide whether to authenticate. Agents SHOULD list the accounts and credentials they have configured, including API keys, and SHOULD mark the ones in effect with `active: true`. Several accounts MAY be active, for example one per provider. Accounts that are missing or need sign-in are not listed; the top-level `state` reports whether the user needs to sign in. Agents MUST NOT include secrets. Clients MUST NOT use `accounts` entries or their fields, such as `email`, as stable account identifiers, because they can change or be missing. Clients SHOULD NOT log these fields or send them anywhere else, such as telemetry; they are sent only for display.
+7. **Accounts list**: `accounts` is for display only. Clients MUST NOT use it to decide whether to authenticate. Agents SHOULD list the accounts and credentials they have configured, including API keys, and SHOULD mark the ones in effect with `active: true`. Several accounts can be active, for example one per provider. Accounts that are missing or need sign-in are not listed; the top-level `state` reports whether the user needs to sign in. Agents MUST NOT include secrets. Clients MUST NOT use `accounts` entries or their fields, such as `email`, as stable account identifiers, because they can change or be missing. Clients SHOULD NOT log `name`, `email`, or `organization`, or send them anywhere else, such as telemetry. They are sent only for display.
 
 8. **Agent-owned credentials only**: `accounts` lists credentials the agent itself holds, not provider configuration the client supplied. How client-supplied providers affect the top-level `state` is left open; see the FAQ.
 
@@ -314,11 +314,18 @@ interface AuthStatusUpdateNotification {
 
 10. **Re-checking cached outcomes**: A Client MAY treat a change between two snapshots as a reason to re-check an outcome it cached for the earlier snapshot, such as an `auth_required` error. A change does not identify an account or prove that the credentials are valid. An unchanged snapshot does not prove that the credentials are unchanged.
 
+### Protocol implementation
+
+`auth/status`, `auth/status_update`, and the Agent's `auth.status` capability are part of the default schemas for both protocol versions. See the [v1 guide](/protocol/v1/authentication#authentication-status) and the [v2 guide](/protocol/v2/authentication#authentication-status).
+
 ### Implementations
 
-- The [Rust SDK](https://github.com/agentclientprotocol/rust-sdk/pull/480) and [TypeScript SDK](https://github.com/agentclientprotocol/typescript-sdk/pull/330) expose `auth/status` and `auth/status_update` in their unstable APIs for ACP v1 and v2.
-- To try the query and notification on either protocol version, use [`claude-agent-acp` 0.109.1-preview.4](https://www.npmjs.com/package/@agentclientprotocol/claude-agent-acp/v/0.109.1-preview.4) or [`codex-acp` 2.8.1-preview.1](https://www.npmjs.com/package/@agentclientprotocol/codex-acp/v/2.8.1-preview.1).
-- [Delta](https://delta.dev) queries agents that advertise `auth.status` and follows their updates. The [Zed client PR](https://github.com/zed-industries/zed/pull/67243) adds support behind `acp-beta`.
+The Agent adapters below were checked on 2026-12-07 against `claude-agent-acp` v0.115.1 and `codex-acp` v2.13.0.
+
+- The [Rust SDK](https://github.com/agentclientprotocol/rust-sdk/pull/480) and [TypeScript SDK](https://github.com/agentclientprotocol/typescript-sdk/pull/330) added `auth/status` and `auth/status_update` to their unstable APIs for ACP v1 and v2 while this RFD was in Draft.
+- The Claude Agent adapter has answered `auth/status` and sent `auth/status_update` on both protocol versions since [v0.104.0](https://github.com/agentclientprotocol/claude-agent-acp/releases/tag/v0.104.0) ([PR #1570](https://github.com/agentclientprotocol/claude-agent-acp/pull/1570)).
+- The Codex adapter has done the same since [v2.9.0](https://github.com/agentclientprotocol/codex-acp/releases/tag/v2.9.0) ([PR #782](https://github.com/agentclientprotocol/codex-acp/pull/782)). Its [authentication status guide](https://github.com/agentclientprotocol/codex-acp/blob/v2.13.0/docs/auth-status.md) describes how it maps Codex accounts to `state` and `accounts`.
+- [Delta](https://delta.dev) queries Agents that advertise `auth.status` and follows their updates. [Zed](https://github.com/zed-industries/zed/pull/67243) shows the status in the Agent Panel behind `acp-beta`.
 
 ## Frequently asked questions
 
@@ -380,6 +387,7 @@ For agents where the credential in use depends on the session's model or provide
 
 ## Revision history
 
+- 2026-12-07: Moved to Completed. `auth/status`, `auth/status_update`, and the `auth.status` capability are part of the default v1 and v2 schemas, and the rules are on the stable [v1](/protocol/v1/authentication#authentication-status) and [v2](/protocol/v2/authentication#authentication-status) Authentication pages. Updated the implementation references. Limited the rule against logging account fields to `name`, `email`, and `organization`, so it no longer covers a `label` such as a plan name.
 - 2026-11-20: Moved to Preview. The capability, request, and notification remain unstable.
 - 2026-11-10: Add an optional account `description`, and let Clients re-check cached outcomes when the snapshot changes
 - 2026-10-29: Replace `authenticated` and `message` with `state` and a minimal `accounts` list (`label`, `active`, `name`, `email`, `organization`), based on a survey of agent auth models; add the `auth/status_update` notification
