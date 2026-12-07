@@ -375,9 +375,9 @@ mod schema_annotation_tests {
                 property_schema(&schema, name, "state"),
                 DEFAULT_ON_ERROR_EXTENSION,
             );
-            let accounts = property_schema(&schema, name, "accounts");
-            assert_bool_extension(accounts, DEFAULT_ON_ERROR_EXTENSION);
-            assert_bool_extension(accounts, SKIP_INVALID_ITEMS_EXTENSION);
+            for extension in [DEFAULT_ON_ERROR_EXTENSION, SKIP_INVALID_ITEMS_EXTENSION] {
+                assert_bool_extension(property_schema(&schema, name, "accounts"), extension);
+            }
         }
         assert_eq!(
             def_schema(&schema, "AuthAccount")["required"],
