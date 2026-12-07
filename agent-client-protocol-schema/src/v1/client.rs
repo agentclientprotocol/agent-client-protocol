@@ -4726,7 +4726,7 @@ impl AuthCapabilities {
 
 /// File system capabilities that a client may support.
 ///
-/// See protocol docs: [FileSystem](https://agentclientprotocol.com/protocol/v1/initialization#filesystem)
+/// See protocol docs: [FileSystem](https://agentclientprotocol.com/protocol/v1/initialization#file-system)
 #[serde_as]
 #[skip_serializing_none]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]

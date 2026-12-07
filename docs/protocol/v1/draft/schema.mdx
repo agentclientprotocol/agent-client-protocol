@@ -781,7 +781,7 @@ This capability is not part of the spec yet, and may be removed or changed at an
 
 Forks an existing session to create a new independent session.
 
-This method is only available if the agent advertises the `session.fork` capability.
+This method is only available if the agent advertises the `sessionCapabilities.fork` capability.
 
 The agent should create a new session with the same conversation context as the
 original, allowing operations like generating summaries without affecting the
@@ -802,7 +802,7 @@ Request parameters for forking an existing session.
 Creates a new session based on the context of an existing one, allowing
 operations like generating summaries without affecting the original session's history.
 
-Only available if the Agent supports the `session.fork` capability.
+Only available if the Agent supports the `sessionCapabilities.fork` capability.
 
 **Type:** Object
 
@@ -5668,7 +5668,7 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/d
 
 File system capabilities that a client may support.
 
-See protocol docs: [FileSystem](https://agentclientprotocol.com/protocol/v1/draft/initialization#filesystem)
+See protocol docs: [FileSystem](https://agentclientprotocol.com/protocol/v1/draft/initialization#file-system)
 
 **Type:** Object
 
@@ -6182,7 +6182,7 @@ See protocol docs: [MCP Servers](https://agentclientprotocol.com/protocol/v1/dra
 <ResponseField name="http" type="object">
 HTTP transport configuration
 
-Only available when the Agent capabilities indicate `mcp_capabilities.http` is `true`.
+Only available when the Agent capabilities indicate `mcpCapabilities.http` is `true`.
 
 <Expandable title="Properties">
 
@@ -6213,7 +6213,7 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/d
 <ResponseField name="sse" type="object">
 SSE transport configuration
 
-Only available when the Agent capabilities indicate `mcp_capabilities.sse` is `true`.
+Only available when the Agent capabilities indicate `mcpCapabilities.sse` is `true`.
 
 <Expandable title="Properties">
 
@@ -6248,7 +6248,7 @@ This capability is not part of the spec yet, and may be removed or changed at an
 
 ACP transport configuration
 
-Only available when the Agent capabilities indicate `mcp_capabilities.acp` is `true`.
+Only available when the Agent capabilities indicate `mcpCapabilities.acp` is `true`.
 The MCP server is provided by an ACP component and communicates over the ACP channel.
 
 <Expandable title="Properties">

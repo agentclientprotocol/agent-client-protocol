@@ -3991,7 +3991,7 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/e
 
 File system capabilities that a client may support.
 
-See protocol docs: [FileSystem](https://agentclientprotocol.com/protocol/v1/initialization#filesystem)
+See protocol docs: [FileSystem](https://agentclientprotocol.com/protocol/v1/initialization#file-system)
 
 **Type:** Object
 
@@ -4346,7 +4346,7 @@ See protocol docs: [MCP Servers](https://agentclientprotocol.com/protocol/v1/ses
 <ResponseField name="http" type="object">
 HTTP transport configuration
 
-Only available when the Agent capabilities indicate `mcp_capabilities.http` is `true`.
+Only available when the Agent capabilities indicate `mcpCapabilities.http` is `true`.
 
 <Expandable title="Properties">
 
@@ -4377,7 +4377,7 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/e
 <ResponseField name="sse" type="object">
 SSE transport configuration
 
-Only available when the Agent capabilities indicate `mcp_capabilities.sse` is `true`.
+Only available when the Agent capabilities indicate `mcpCapabilities.sse` is `true`.
 
 <Expandable title="Properties">
 

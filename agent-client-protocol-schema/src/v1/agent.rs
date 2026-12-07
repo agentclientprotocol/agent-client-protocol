@@ -1669,7 +1669,7 @@ impl LoadSessionResponse {
 /// Creates a new session based on the context of an existing one, allowing
 /// operations like generating summaries without affecting the original session's history.
 ///
-/// Only available if the Agent supports the `session.fork` capability.
+/// Only available if the Agent supports the `sessionCapabilities.fork` capability.
 #[cfg(feature = "unstable_session_fork")]
 #[serde_as]
 #[skip_serializing_none]
@@ -4209,11 +4209,11 @@ impl SetSessionConfigOptionResponse {
 pub enum McpServer {
     /// HTTP transport configuration
     ///
-    /// Only available when the Agent capabilities indicate `mcp_capabilities.http` is `true`.
+    /// Only available when the Agent capabilities indicate `mcpCapabilities.http` is `true`.
     Http(McpServerHttp),
     /// SSE transport configuration
     ///
-    /// Only available when the Agent capabilities indicate `mcp_capabilities.sse` is `true`.
+    /// Only available when the Agent capabilities indicate `mcpCapabilities.sse` is `true`.
     Sse(McpServerSse),
     /// **UNSTABLE**
     ///
@@ -4221,7 +4221,7 @@ pub enum McpServer {
     ///
     /// ACP transport configuration
     ///
-    /// Only available when the Agent capabilities indicate `mcp_capabilities.acp` is `true`.
+    /// Only available when the Agent capabilities indicate `mcpCapabilities.acp` is `true`.
     /// The MCP server is provided by an ACP component and communicates over the ACP channel.
     #[cfg(feature = "unstable_mcp_over_acp")]
     Acp(McpServerAcp),
@@ -7082,7 +7082,7 @@ pub enum ClientRequest {
     ///
     /// Forks an existing session to create a new independent session.
     ///
-    /// This method is only available if the agent advertises the `session.fork` capability.
+    /// This method is only available if the agent advertises the `sessionCapabilities.fork` capability.
     ///
     /// The agent should create a new session with the same conversation context as the
     /// original, allowing operations like generating summaries without affecting the
