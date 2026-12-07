@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+## [1.23.0](https://github.com/agentclientprotocol/agent-client-protocol/compare/v1.22.0...v1.23.0) - 2026-12-07
+
+### Added
+
+- *(schema)* stabilize speed config option category ([#2997](https://github.com/agentclientprotocol/agent-client-protocol/pull/2997))
+
+### Other
+
+- *(libraries)* update Rust SDK role builders and example links ([#3056](https://github.com/agentclientprotocol/agent-client-protocol/pull/3056))
+- *(v1)* require the cancelled stop reason in Rust cancellation docs ([#3042](https://github.com/agentclientprotocol/agent-client-protocol/pull/3042))
+- *(rust)* decode params by method without cloning them ([#3022](https://github.com/agentclientprotocol/agent-client-protocol/pull/3022))
+
 ## [1.22.0](https://github.com/agentclientprotocol/agent-client-protocol/compare/v1.21.2...v1.22.0) - 2026-11-23
 
 ### Added
