@@ -2977,12 +2977,14 @@ or Client **MAY** ignore a `$/` notification it cannot act on."
         }
 
         fn get_type_string(schema: &Value) -> String {
-            // An unconstrained JSON Schema (possibly with only a description)
-            // accepts every JSON value, not only objects.
-            if schema
-                .as_object()
-                .is_some_and(|fields| fields.keys().all(|key| key == "description"))
-            {
+            // An unconstrained JSON Schema accepts every JSON value, not only
+            // objects. A description and `x-` extension annotations do not
+            // constrain it.
+            if schema.as_object().is_some_and(|fields| {
+                fields
+                    .keys()
+                    .all(|key| key == "description" || key.starts_with("x-"))
+            }) {
                 return "\"any\"".to_string();
             }
 
@@ -3485,6 +3487,13 @@ or Client **MAY** ignore a `$/` notification it cannot act on."
             assert_eq!(MarkdownGenerator::get_type_string(&json!({})), "\"any\"");
             assert_eq!(
                 MarkdownGenerator::get_type_string(&json!({"description": "Opaque MCP result"})),
+                "\"any\""
+            );
+            assert_eq!(
+                MarkdownGenerator::get_type_string(&json!({
+                    "description": "Raw input parameters sent to the tool.",
+                    "x-deserialize-default-on-error": true
+                })),
                 "\"any\""
             );
             assert_eq!(
