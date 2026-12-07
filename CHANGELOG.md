@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [1.23.1](https://github.com/agentclientprotocol/agent-client-protocol/compare/v1.23.0...v1.23.1) - 2026-12-07
+
+### Other
+
+- *(v1)* use wire names and existing anchors in Rust capability docs ([#3043](https://github.com/agentclientprotocol/agent-client-protocol/pull/3043))
+
 ## [1.23.0](https://github.com/agentclientprotocol/agent-client-protocol/compare/v1.22.0...v1.23.0) - 2026-12-07
 
 ### Added
