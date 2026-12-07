@@ -756,7 +756,7 @@ NOT restore servers from earlier requests.
 Optional. Omitted and `null` are equivalent, and the Agent MUST NOT replay
 previous conversation history. Replay cursors are inclusive:
 replay includes the position identified by the cursor. Supplying
-`\{ "type": "start" \}` means the Agent MUST replay all retained
+`{ "type": "start" }` means the Agent MUST replay all retained
 conversation history before responding.
 
 Agents MUST reject unsupported cursor types or malformed cursor values
@@ -1659,7 +1659,7 @@ non-empty `authMethods` list in the `initialize` response.
   Session capabilities supported by the Agent.
 
 Optional. Omitted and `null` are equivalent and mean the Agent does not support the
-`session/*` methods. Supplying `\{\}` means the Agent supports the
+`session/*` methods. Supplying `{}` means the Agent supports the
 baseline session methods: `session/new`, `session/list`,
 `session/resume`, `session/close`, `session/prompt`, `session/cancel`,
 and `session/update`.
@@ -2450,7 +2450,7 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/e
   Whether the Client supports `terminal` authentication methods.
 
 Optional. Omitted and `null` are equivalent and mean the Client does not advertise support.
-Supplying `\{\}` means the Client can reproduce the configured Agent
+Supplying `{}` means the Client can reproduce the configured Agent
 invocation in an interactive terminal, and the Agent MAY include
 `terminal` entries in its authentication methods.
 
@@ -3378,14 +3378,14 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/e
   Whether the Client supports form-based elicitation.
 
 Optional. Omitted and `null` are equivalent and mean form support is not advertised.
-Supplying `\{\}` explicitly advertises form support.
+Supplying `{}` explicitly advertises form support.
 
 </ResponseField>
 <ResponseField name="url" type={<><span><a href="#elicitationurlcapabilities">ElicitationUrlCapabilities</a></span><span> | null</span></>} >
   Whether the Client supports URL-based elicitation.
 
 Optional. Omitted and `null` are equivalent and mean the Client does not advertise support.
-Supplying `\{\}` means the Client supports URL-based elicitation.
+Supplying `{}` means the Client supports URL-based elicitation.
 
 </ResponseField>
 
@@ -3427,7 +3427,7 @@ other value.
 
 Form-based elicitation capabilities.
 
-Supplying `\{\}` means the Client supports form-based elicitation.
+Supplying `{}` means the Client supports form-based elicitation.
 
 **Type:** Object
 
@@ -3902,7 +3902,7 @@ session without a specific tool call.
 
 URL-based elicitation capabilities.
 
-Supplying `\{\}` means the Client supports URL-based elicitation.
+Supplying `{}` means the Client supports URL-based elicitation.
 
 **Type:** Object
 
@@ -4719,14 +4719,14 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/e
   Agent supports `http` MCP servers.
 
 Optional. Omitted and `null` are equivalent and mean the Agent does not advertise support.
-Supplying `\{\}` means the Agent supports HTTP MCP server transports.
+Supplying `{}` means the Agent supports HTTP MCP server transports.
 
 </ResponseField>
 <ResponseField name="stdio" type={<><span><a href="#mcpstdiocapabilities">McpStdioCapabilities</a></span><span> | null</span></>} >
   Agent supports `stdio` MCP servers.
 
 Optional. Omitted and `null` are equivalent and mean the Agent does not advertise support.
-Supplying `\{\}` means the Agent supports stdio MCP server transports.
+Supplying `{}` means the Agent supports stdio MCP server transports.
 
 </ResponseField>
 
@@ -4734,7 +4734,7 @@ Supplying `\{\}` means the Agent supports stdio MCP server transports.
 
 Capabilities for HTTP MCP server transports.
 
-Supplying `\{\}` means the Agent supports HTTP MCP server transports.
+Supplying `{}` means the Agent supports HTTP MCP server transports.
 
 **Type:** Object
 
@@ -4938,7 +4938,7 @@ Agents reject a request with a duplicate `name` with `-32602`.
 
 Capabilities for stdio MCP server transports.
 
-Supplying `\{\}` means the Agent supports stdio MCP server transports.
+Supplying `{}` means the Agent supports stdio MCP server transports.
 
 **Type:** Object
 
@@ -5573,7 +5573,7 @@ future ACP variants.
 
 Capabilities for audio content in prompt requests.
 
-Supplying `\{\}` means the Agent supports audio content in prompts.
+Supplying `{}` means the Agent supports audio content in prompts.
 
 **Type:** Object
 
@@ -5619,7 +5619,7 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/e
   Agent supports `audio` content blocks.
 
 Optional. Omitted and `null` are equivalent and mean the Agent does not advertise support.
-Supplying `\{\}` means the Agent supports audio content in prompts.
+Supplying `{}` means the Agent supports audio content in prompts.
 
 </ResponseField>
 <ResponseField name="embeddedContext" type={<><span><a href="#promptembeddedcontextcapabilities">PromptEmbeddedContextCapabilities</a></span><span> | null</span></>} >
@@ -5629,14 +5629,14 @@ When enabled, the Client is allowed to include `resource` content blocks
 in prompt requests for pieces of context that are referenced in the message.
 
 Optional. Omitted and `null` are equivalent and mean the Agent does not advertise support.
-Supplying `\{\}` means the Agent supports embedded context in prompts.
+Supplying `{}` means the Agent supports embedded context in prompts.
 
 </ResponseField>
 <ResponseField name="image" type={<><span><a href="#promptimagecapabilities">PromptImageCapabilities</a></span><span> | null</span></>} >
   Agent supports `image` content blocks.
 
 Optional. Omitted and `null` are equivalent and mean the Agent does not advertise support.
-Supplying `\{\}` means the Agent supports image content in prompts.
+Supplying `{}` means the Agent supports image content in prompts.
 
 </ResponseField>
 
@@ -5644,7 +5644,7 @@ Supplying `\{\}` means the Agent supports image content in prompts.
 
 Capabilities for embedded context in prompt requests.
 
-Supplying `\{\}` means the Agent supports embedded context in prompts.
+Supplying `{}` means the Agent supports embedded context in prompts.
 
 **Type:** Object
 
@@ -5663,7 +5663,7 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/e
 
 Capabilities for image content in prompt requests.
 
-Supplying `\{\}` means the Agent supports image content in prompts.
+Supplying `{}` means the Agent supports image content in prompts.
 
 **Type:** Object
 
@@ -6169,7 +6169,7 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/e
 
 Capabilities for additional session directories support.
 
-Supplying `\{\}` means the Agent supports the `additionalDirectories` field on
+Supplying `{}` means the Agent supports the `additionalDirectories` field on
 supported session lifecycle requests. Agents MAY return
 `SessionInfo.additionalDirectories` in `session/list` to report the
 complete ordered additional-root list associated with a listed session.
@@ -6191,7 +6191,7 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/e
 
 Capability to cancel work in a subagent session without ending that session.
 
-Supplying `\{\}` advertises support. An omitted or `null` `cancel` does not.
+Supplying `{}` advertises support. An omitted or `null` `cancel` does not.
 
 **Type:** Object
 
@@ -6210,7 +6210,7 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/e
 
 Session capabilities supported by the Agent.
 
-Supplying `\{\}` means the Agent supports the baseline session methods:
+Supplying `{}` means the Agent supports the baseline session methods:
 `session/new`, `session/list`, `session/resume`, `session/close`,
 `session/prompt`, `session/cancel`, and `session/update`.
 
@@ -6236,7 +6236,7 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/e
   Whether the Agent supports `additionalDirectories` on supported session lifecycle requests.
 
 Optional. Omitted and `null` are equivalent and mean the Agent does not advertise support.
-Supplying `\{\}` means the Agent supports `additionalDirectories` on
+Supplying `{}` means the Agent supports `additionalDirectories` on
 supported session lifecycle requests.
 
 Agents MAY return `SessionInfo.additionalDirectories` to report the
@@ -6247,7 +6247,7 @@ complete ordered additional-root list associated with a listed session.
   Whether the Agent supports `session/delete`.
 
 Optional. Omitted and `null` are equivalent and mean the Agent does not advertise support.
-Supplying `\{\}` means the Agent supports deleting sessions from `session/list`.
+Supplying `{}` means the Agent supports deleting sessions from `session/list`.
 
 </ResponseField>
 <ResponseField name="mcp" type={<><span><a href="#mcpcapabilities">McpCapabilities</a></span><span> | null</span></>} >
@@ -6269,7 +6269,7 @@ required by `session/prompt`.
   Whether the Agent supports `systemPrompt` on session lifecycle requests.
 
 Optional. Omitted and `null` are equivalent and mean the Agent does not advertise support.
-Supplying `\{\}` means the Agent supports `systemPrompt` in `append` mode.
+Supplying `{}` means the Agent supports `systemPrompt` in `append` mode.
 
 </ResponseField>
 
@@ -6549,7 +6549,7 @@ Unique identifier for a session configuration option value.
 
 Capabilities for the `session/delete` method.
 
-Supplying `\{\}` means the Agent supports deleting sessions from `session/list`.
+Supplying `{}` means the Agent supports deleting sessions from `session/list`.
 
 **Type:** Object
 
@@ -6797,7 +6797,7 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/e
 
 Capabilities for Client-provided system prompts.
 
-Supplying `\{\}` means the Agent supports `systemPrompt` on session lifecycle
+Supplying `{}` means the Agent supports `systemPrompt` on session lifecycle
 requests in `append` mode.
 
 **Type:** Object
@@ -6842,7 +6842,7 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/e
   Whether the Agent supports `override` mode.
 
 Optional. Omitted and `null` are equivalent and mean the Agent does not advertise support.
-Supplying `\{\}` means the Agent supports replacing its built-in default
+Supplying `{}` means the Agent supports replacing its built-in default
 instructions with the Client-provided system prompt.
 
 </ResponseField>
@@ -6851,7 +6851,7 @@ instructions with the Client-provided system prompt.
 
 Capabilities for the `override` system prompt mode.
 
-Supplying `\{\}` means the Agent supports replacing its built-in default
+Supplying `{}` means the Agent supports replacing its built-in default
 instructions with the Client-provided system prompt.
 
 **Type:** Object
@@ -8518,7 +8518,7 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/e
 <ResponseField name="cancel" type={<><span><a href="#sessioncancelcapabilities">SessionCancelCapabilities</a></span><span> | null</span></>} >
   Permits the Client to cancel this child's current work without ending
 the session. Omitted and `null` are equivalent and mean unsupported. An object (including
-`\{\}`) means supported.
+`{}`) means supported.
 </ResponseField>
 
 ## <span class="font-mono">SubagentUpdate</span>
@@ -8733,7 +8733,7 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/e
 
 Capabilities for terminal authentication methods.
 
-Supplying `\{\}` means the Client can reproduce the configured Agent
+Supplying `{}` means the Client can reproduce the configured Agent
 invocation in an interactive terminal and supports terminal authentication
 methods.
 
@@ -8754,7 +8754,7 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/e
 
 Capability to cancel a terminal with `terminal/cancel`.
 
-Supplying `\{\}` advertises support. An omitted or `null` `cancel` does not.
+Supplying `{}` advertises support. An omitted or `null` `cancel` does not.
 
 **Type:** Object
 
@@ -8790,7 +8790,7 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/e
 <ResponseField name="cancel" type={<><span><a href="#terminalcancelcapabilities">TerminalCancelCapabilities</a></span><span> | null</span></>} >
   Permits the Client to cancel this terminal with `terminal/cancel`.
 
-Omitted and `null` are equivalent and mean unsupported. An object (including `\{\}`)
+Omitted and `null` are equivalent and mean unsupported. An object (including `{}`)
 means supported. Agents SHOULD stop advertising it once the terminal reports `exitStatus`.
 
 </ResponseField>
@@ -9076,7 +9076,7 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/e
 
 Capability to cancel a tool call with `tool_call/cancel`.
 
-Supplying `\{\}` advertises support. An omitted or `null` `cancel` does not.
+Supplying `{}` advertises support. An omitted or `null` `cancel` does not.
 
 **Type:** Object
 
@@ -9112,7 +9112,7 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/e
 <ResponseField name="cancel" type={<><span><a href="#toolcallcancelcapabilities">ToolCallCancelCapabilities</a></span><span> | null</span></>} >
   Permits the Client to cancel this tool call with `tool_call/cancel`.
 
-Omitted and `null` are equivalent and mean unsupported. An object (including `\{\}`)
+Omitted and `null` are equivalent and mean unsupported. An object (including `{}`)
 means supported. Agents SHOULD stop advertising it once the tool call reaches a final status.
 
 </ResponseField>
