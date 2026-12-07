@@ -83,7 +83,8 @@ The agents have these things in common:
 
 - **Provider**: the service behind the Agent that sets the limits and counts the usage.
 - **Pool**: an allowance that usage counts against. Examples are "Plan usage", "Opus weekly", "Extra usage", "AI
-  credits" and "Premium requests". A pool has a `poolId`, an optional `label`, an optional `state` and a list of meters.
+  credits" and "Premium requests". A pool has a `poolId`, an optional `label` and `description`, an optional `state` and
+  a list of meters.
 - **Meter**: one measurement of a pool. Examples are a 5-hour window, a weekly window, a balance and a monthly spend
   cap. A meter has a `meterId`, an optional `label` and optional values: `usedPercent`, `used`, `limit`, `remaining`,
   `unit`, `window`, `resetsAt` and `status`.
@@ -294,13 +295,28 @@ A snapshot has no timestamp. A Client that wants to show how old the data is rec
 
 An allowance that usage counts against.
 
-| Field    | Type             | Required | Meaning                                                                                                                                                                                                                          |
-| -------- | ---------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `poolId` | `QuotaPoolId`    | yes      | Identifies the pool. Unique within the snapshot. The Agent chooses it, for example `plan`, `codex`, `gemini-2.5-pro` or `credits`, and SHOULD keep it the same across snapshots and connections. A Client does not interpret it. |
-| `label`  | string           | no       | Name to show the user, in plain text.                                                                                                                                                                                            |
-| `state`  | `QuotaPoolState` | no       | Whether the pool can be used now. Absent means the Agent does not know.                                                                                                                                                          |
-| `meters` | `QuotaMeter[]`   | yes      | The pool's meters, in display order. Can be empty, for example for an overage pool that is not enabled.                                                                                                                          |
-| `_meta`  | object           | no       | Extension metadata.                                                                                                                                                                                                              |
+| Field         | Type             | Required | Meaning                                                                                                                                                                                                                          |
+| ------------- | ---------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `poolId`      | `QuotaPoolId`    | yes      | Identifies the pool. Unique within the snapshot. The Agent chooses it, for example `plan`, `codex`, `gemini-2.5-pro` or `credits`, and SHOULD keep it the same across snapshots and connections. A Client does not interpret it. |
+| `label`       | string           | no       | Name to show the user, in plain text.                                                                                                                                                                                            |
+| `description` | string           | no       | Short plain-text description shown with the label, for example the reason the pool is unavailable.                                                                                                                               |
+| `state`       | `QuotaPoolState` | no       | Whether the pool can be used now. Absent means the Agent does not know.                                                                                                                                                          |
+| `meters`      | `QuotaMeter[]`   | yes      | The pool's meters, in display order. Can be empty, for example for an overage pool that is not enabled.                                                                                                                          |
+| `_meta`       | object           | no       | Extension metadata.                                                                                                                                                                                                              |
+
+`label` and `description` follow the other ACP types that pair a short name with an optional description, such as auth
+accounts and session config options. When a pool is `unavailable` and the provider reports why, the Agent SHOULD give
+the reason in `description`:
+
+```json
+{
+  "poolId": "extra_usage",
+  "label": "Extra usage",
+  "description": "Disabled by your organization",
+  "state": "unavailable",
+  "meters": []
+}
+```
 
 `QuotaPoolId` and `QuotaMeterId` are strings, like the other identifier types in the schema. The fields are named
 `poolId` and `meterId` because objects in the v2 schema name their own identifier that way, as in `providerId` and
@@ -508,7 +524,7 @@ agent polls.
 ##### Pool `extra_usage` ("Extra usage")
 
 - `state`: from the overage status and the reason it is disabled. Out of credits becomes `exhausted`. Disabled by the
-  organization or not set up becomes `unavailable`.
+  organization or not set up becomes `unavailable`, and `description` says which.
 - Meter `monthly_cap` ("Monthly spend limit"): `used_credits` and `monthly_limit`, which are in minor units, become
   `used` and `limit` in the account's currency. `overageResetsAt` becomes `resetsAt`. When there is no cap,
   `monthly_limit` is absent and the meter has only `used`.
@@ -596,8 +612,8 @@ the call at startup, on demand, and after a response when its cached data is too
 
 ##### Pool `ai_credits` ("AI credits")
 
-- `state`: `unavailable` when the user turned credits off, and `available` otherwise. The snapshot does not say which
-  models can use them.
+- `state`: `unavailable` when the user turned credits off, with a `description` that says so, and `available` otherwise.
+  The snapshot does not say which models can use them.
 - Meter `balance`: `remainingCredits`, an integer in a string, becomes `remaining` in `credits`.
 
 ```json
@@ -836,7 +852,8 @@ each one differently. An exhausted pool comes back when a meter resets, and an u
 
 Earlier revisions also had values that gave the reason a pool is unavailable: `not_enabled`, `not_permitted` and
 `not_eligible`. Few agents report a reason. Claude Code and Gemini CLI report the first, and one agent reports each of
-the other two. A reason also changes only the text that a Client shows. ACP can add a value later without breaking
+the other two. A reason only changes the text that a Client shows, so the pool's `description` now carries it as text.
+That covers every reason a provider has, without a new value for each. ACP can still add a value later without breaking
 existing Clients, because a Client treats a value it does not know as `unavailable`.
 
 ### How does this relate to the error classification RFD?
@@ -881,9 +898,10 @@ duration also goes with the RFC 3339 timestamps that ACP uses.
 ## Revision history
 
 - 2026-12-07: Rename `quota/read` and `quota/update` to `quota/status` and `quota/status_update`, after `auth/status`
-  and `auth/status_update`. Rename the pool and meter `id` fields to `poolId` and `meterId`. Remove `updatedAt`.
-  Replace `Quantity` with plain numbers and a `unit` on the meter. Remove the rule that every meter has at least one
-  value. Reduce the pool states to `available`, `exhausted` and `unavailable`. Rewrite the prose in plain language.
+  and `auth/status_update`. Rename the pool and meter `id` fields to `poolId` and `meterId`. Remove `updatedAt`. Replace
+  `Quantity` with plain numbers and a `unit` on the meter. Remove the rule that every meter has at least one value.
+  Reduce the pool states to `available`, `exhausted` and `unavailable`, and add a pool `description` for the reason.
+  Rewrite the prose in plain language.
 - 2026-12-04: Align with the spec as it stands. Replace the `quota_update` session update with a `quota/update`
   notification for the connection, which follows `auth/status_update`. Remove `sessionId` from `quota/read`, and remove
   the v1 Client capability. Order snapshots by message order, not by `updatedAt`. Report `Quota exceeded` on the `error`
