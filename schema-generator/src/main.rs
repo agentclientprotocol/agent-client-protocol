@@ -3103,11 +3103,27 @@ or Client **MAY** ignore a `$/` notification it cannot act on."
         }
 
         fn escape_mdx(text: &str) -> String {
-            text.replace('|', "\\|")
-                .replace('<', "&lt;")
-                .replace('>', "&gt;")
-                .replace('{', "\\{")
-                .replace('}', "\\}")
+            let mut escaped = String::with_capacity(text.len());
+            // Braces start an MDX expression in prose and need escaping there.
+            // Inline code is literal, so an escape inside it would be shown.
+            let mut in_code = false;
+            for character in text.chars() {
+                match character {
+                    '`' => {
+                        in_code = !in_code;
+                        escaped.push(character);
+                    }
+                    '|' => escaped.push_str("\\|"),
+                    '<' => escaped.push_str("&lt;"),
+                    '>' => escaped.push_str("&gt;"),
+                    '{' | '}' if !in_code => {
+                        escaped.push('\\');
+                        escaped.push(character);
+                    }
+                    _ => escaped.push(character),
+                }
+            }
+            escaped
         }
 
         fn escape_description(text: &str) -> String {
@@ -3445,6 +3461,20 @@ or Client **MAY** ignore a `$/` notification it cannot act on."
             assert_eq!(
                 schema_rustdoc_path(br#"{"reason":"build-finished","success":true}"#),
                 None
+            );
+        }
+
+        #[test]
+        fn escape_mdx_keeps_braces_in_inline_code() {
+            // MDX reads braces in prose as an expression, so they are escaped.
+            assert_eq!(
+                MarkdownGenerator::escape_mdx("Send {} or <T> | none"),
+                "Send \\{\\} or &lt;T&gt; \\| none"
+            );
+            // Inline code is literal: a backslash there is shown to the reader.
+            assert_eq!(
+                MarkdownGenerator::escape_mdx("Supplying `{}` means {yes}. Use `{ \"a\": {} }`."),
+                "Supplying `{}` means \\{yes\\}. Use `{ \"a\": {} }`."
             );
         }
 

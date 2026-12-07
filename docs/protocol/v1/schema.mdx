@@ -1840,7 +1840,7 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/e
   Whether the agent supports the logout method.
 
 Optional. Omitted or `null` both mean the agent does not advertise support.
-Supplying `\{\}` means the agent supports the logout method.
+Supplying `{}` means the agent supports the logout method.
 
 </ResponseField>
 
@@ -2224,7 +2224,7 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/e
 
 Capabilities for boolean session configuration options.
 
-Supplying `\{\}` means the client supports boolean session configuration options.
+Supplying `{}` means the client supports boolean session configuration options.
 
 **Type:** Object
 
@@ -2324,7 +2324,7 @@ Determines which file operations the agent can request.
   Whether the Client supports `plan_update` and `plan_removed` session updates.
 
 Optional. Omitted or `null` both mean the Client does not advertise support.
-Supplying `\{\}` means the Client can receive both update types.
+Supplying `{}` means the Client can receive both update types.
 
 </ResponseField>
 <ResponseField name="session" type={<><span><a href="#clientsessioncapabilities">ClientSessionCapabilities</a></span><span> | null</span></>} >
@@ -2339,7 +2339,7 @@ session-related extensions.
 
 Optional and nullable. Omitted or `null` both mean the client does not
 advertise support.
-Supplying `\{\}` means the client understands child associations, work-state
+Supplying `{}` means the client understands child associations, work-state
 snapshots, session-directed messages, and restricted-session semantics.
 
 See protocol docs: [Subagents](https://agentclientprotocol.com/protocol/v1/subagents)
@@ -2370,7 +2370,7 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/e
 </ResponseField>
 <ResponseField name="compaction" type={<><span><a href="#compactioncapabilities">CompactionCapabilities</a></span><span> | null</span></>} >
   Support for ID-addressed context compaction updates. Omitted or `null`
-means unsupported. `\{\}` advertises the complete compaction contract.
+means unsupported. `{}` advertises the complete compaction contract.
 </ResponseField>
 <ResponseField name="configOptions" type={<><span><a href="#sessionconfigoptionscapabilities">SessionConfigOptionsCapabilities</a></span><span> | null</span></>} >
   Config option capabilities supported by the client.
@@ -2383,7 +2383,7 @@ config option extensions.
   Support for live user-facing `notice` session updates.
 
 Optional. Omitted or `null` both mean the client does not advertise support.
-Supplying `\{\}` means the client can present notices to the user.
+Supplying `{}` means the client can present notices to the user.
 
 </ResponseField>
 
@@ -2868,14 +2868,14 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/e
   Whether the client supports form-based elicitation.
 
 Optional. Omitted and `null` are equivalent and mean form support is not advertised.
-Supplying `\{\}` explicitly advertises form support.
+Supplying `{}` explicitly advertises form support.
 
 </ResponseField>
 <ResponseField name="url" type={<><span><a href="#elicitationurlcapabilities">ElicitationUrlCapabilities</a></span><span> | null</span></>} >
   Whether the client supports URL-based elicitation.
 
 Optional. Omitted or `null` both mean the client does not advertise support.
-Supplying `\{\}` means the client supports URL-based elicitation.
+Supplying `{}` means the client supports URL-based elicitation.
 
 </ResponseField>
 
@@ -2909,7 +2909,7 @@ Allowed wire representations for `ElicitationContentValue`.
 
 Form-based elicitation capabilities.
 
-Supplying `\{\}` means the client supports form-based elicitation.
+Supplying `{}` means the client supports form-based elicitation.
 
 **Type:** Object
 
@@ -3408,7 +3408,7 @@ session without a specific tool call.
 
 URL-based elicitation capabilities.
 
-Supplying `\{\}` means the client supports URL-based elicitation.
+Supplying `{}` means the client supports URL-based elicitation.
 
 **Type:** Object
 
@@ -4035,7 +4035,7 @@ Optional. Omitted and `null` are equivalent and mean no title is provided.
 
 Logout capabilities supported by the agent.
 
-Supplying `\{\}` means the agent supports the logout method.
+Supplying `{}` means the agent supports the logout method.
 
 **Type:** Object
 
@@ -5104,7 +5104,7 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/e
 
 Capabilities for additional session directories support.
 
-Supplying `\{\}` means the agent supports the `additionalDirectories` field on
+Supplying `{}` means the agent supports the `additionalDirectories` field on
 supported session lifecycle requests. Agents that also support
 `session/list` may return `SessionInfo.additionalDirectories` to report the
 complete ordered additional-root list associated with a listed session.
@@ -5126,7 +5126,7 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/e
 
 Capability to cancel work in a subagent session without ending that session.
 
-Supplying `\{\}` advertises support. An omitted or `null` `cancel` does not.
+Supplying `{}` advertises support. An omitted or `null` `cancel` does not.
 
 **Type:** Object
 
@@ -5169,7 +5169,7 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/e
   Whether the agent supports `additionalDirectories` on supported session lifecycle requests.
 
 Optional. Omitted or `null` both mean the agent does not advertise support.
-Supplying `\{\}` means the agent supports `additionalDirectories` on
+Supplying `{}` means the agent supports `additionalDirectories` on
 supported session lifecycle requests.
 
 Agents that also support `session/list` may return
@@ -5181,35 +5181,35 @@ additional-root list associated with a listed session.
   Whether the agent supports `session/close`.
 
 Optional. Omitted or `null` both mean the agent does not advertise support.
-Supplying `\{\}` means the agent supports closing sessions.
+Supplying `{}` means the agent supports closing sessions.
 
 </ResponseField>
 <ResponseField name="delete" type={<><span><a href="#sessiondeletecapabilities">SessionDeleteCapabilities</a></span><span> | null</span></>} >
   Whether the agent supports `session/delete`.
 
 Optional. Omitted or `null` both mean the agent does not advertise support.
-Supplying `\{\}` means the agent supports deleting sessions from `session/list`.
+Supplying `{}` means the agent supports deleting sessions from `session/list`.
 
 </ResponseField>
 <ResponseField name="list" type={<><span><a href="#sessionlistcapabilities">SessionListCapabilities</a></span><span> | null</span></>} >
   Whether the agent supports `session/list`.
 
 Optional. Omitted or `null` both mean the agent does not advertise support.
-Supplying `\{\}` means the agent supports listing sessions.
+Supplying `{}` means the agent supports listing sessions.
 
 </ResponseField>
 <ResponseField name="resume" type={<><span><a href="#sessionresumecapabilities">SessionResumeCapabilities</a></span><span> | null</span></>} >
   Whether the agent supports `session/resume`.
 
 Optional. Omitted or `null` both mean the agent does not advertise support.
-Supplying `\{\}` means the agent supports resuming sessions.
+Supplying `{}` means the agent supports resuming sessions.
 
 </ResponseField>
 <ResponseField name="systemPrompt" type={<><span><a href="#sessionsystempromptcapabilities">SessionSystemPromptCapabilities</a></span><span> | null</span></>} >
   Whether the agent supports `systemPrompt` on session lifecycle requests.
 
 Optional. Omitted or `null` both mean the agent does not advertise support.
-Supplying `\{\}` means the agent supports `systemPrompt` in `append` mode.
+Supplying `{}` means the agent supports `systemPrompt` in `append` mode.
 
 </ResponseField>
 
@@ -5217,7 +5217,7 @@ Supplying `\{\}` means the agent supports `systemPrompt` in `append` mode.
 
 Capabilities for the `session/close` method.
 
-Supplying `\{\}` means the agent supports closing sessions.
+Supplying `{}` means the agent supports closing sessions.
 
 **Type:** Object
 
@@ -5386,7 +5386,7 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/e
   Whether the client supports boolean session configuration options.
 
 Optional. Omitted or `null` both mean the client does not advertise support.
-Supplying `\{\}` means agents may include `type: "boolean"` entries in
+Supplying `{}` means agents may include `type: "boolean"` entries in
 `configOptions`, and the client may send `session/set_config_option`
 requests with `type: "boolean"` and a boolean `value`.
 
@@ -5491,7 +5491,7 @@ Unique identifier for a session configuration option value.
 
 Capabilities for the `session/delete` method.
 
-Supplying `\{\}` means the agent supports deleting sessions from `session/list`.
+Supplying `{}` means the agent supports deleting sessions from `session/list`.
 
 **Type:** Object
 
@@ -5584,7 +5584,7 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/e
 
 Capabilities for the `session/list` method.
 
-Supplying `\{\}` means the agent supports listing sessions.
+Supplying `{}` means the agent supports listing sessions.
 
 **Type:** Object
 
@@ -5760,7 +5760,7 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/e
 
 Capabilities for the `session/resume` method.
 
-Supplying `\{\}` means the agent supports resuming sessions.
+Supplying `{}` means the agent supports resuming sessions.
 
 **Type:** Object
 
@@ -5779,7 +5779,7 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/e
 
 Capabilities for client-provided system prompts.
 
-Supplying `\{\}` means the agent supports `systemPrompt` on session lifecycle
+Supplying `{}` means the agent supports `systemPrompt` on session lifecycle
 requests in `append` mode.
 
 **Type:** Object
@@ -5824,7 +5824,7 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/e
   Whether the agent supports `override` mode.
 
 Optional. Omitted or `null` both mean the agent does not advertise support.
-Supplying `\{\}` means the agent supports replacing its built-in default
+Supplying `{}` means the agent supports replacing its built-in default
 instructions with the client-provided system prompt.
 
 </ResponseField>
@@ -5833,7 +5833,7 @@ instructions with the client-provided system prompt.
 
 Capabilities for the `override` system prompt mode.
 
-Supplying `\{\}` means the agent supports replacing its built-in default
+Supplying `{}` means the agent supports replacing its built-in default
 instructions with the client-provided system prompt.
 
 **Type:** Object
@@ -6921,7 +6921,7 @@ Optional. Omitted and `null` are equivalent and mean no title is provided.
 
 Capability marker for exposing reusable child sessions as restricted ACP sessions.
 
-Supplying `\{\}` advertises support for child association and state updates,
+Supplying `{}` advertises support for child association and state updates,
 session-directed messages, and restricted-session semantics. The client
 must advertise this capability before the agent sends subagent updates or
 session-directed messages.
@@ -6947,15 +6947,25 @@ on ordinary sessions does not grant support on a child.
 
 **Properties:**
 
-<ResponseField name="_meta" type={"object | null"} >
-  The _meta property is reserved by ACP to allow clients and agents to attach additional
-metadata to their interactions. Implementations MUST NOT make assumptions about values at
-these keys.
+<ResponseField name="_meta" type={"object | null"}>
+  The _meta property is reserved by ACP to allow clients and agents to attach
+  additional metadata to their interactions. Implementations MUST NOT make
+  assumptions about values at these keys.
 </ResponseField>
-<ResponseField name="cancel" type={<><span><a href="#sessioncancelcapabilities">SessionCancelCapabilities</a></span><span> | null</span></>} >
-  Permits the client to cancel this child's current work without ending
-the session. Omitted or `null` means unsupported. An object (including
-`\{\}`) means supported.
+<ResponseField
+  name="cancel"
+  type={
+    <>
+      <span>
+        <a href="#sessioncancelcapabilities">SessionCancelCapabilities</a>
+      </span>
+      <span> | null</span>
+    </>
+  }
+>
+  Permits the client to cancel this child's current work without ending the
+  session. Omitted or `null` means unsupported. An object (including `{}`) means
+  supported.
 </ResponseField>
 
 ## <span class="font-mono">SubagentUpdate</span>

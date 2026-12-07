@@ -3058,7 +3058,7 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/d
   Whether the agent supports the logout method.
 
 Optional. Omitted or `null` both mean the agent does not advertise support.
-Supplying `\{\}` means the agent supports the logout method.
+Supplying `{}` means the agent supports the logout method.
 
 </ResponseField>
 <ResponseField name="status" type={<><span><a href="#authstatuscapabilities">AuthStatusCapabilities</a></span><span> | null</span></>} >
@@ -3069,7 +3069,7 @@ This capability is not part of the spec yet, and may be removed or changed at an
 Whether the agent supports the `auth/status` method.
 
 Optional. Omitted or `null` both mean the agent does not advertise support.
-Supplying `\{\}` means the agent supports the `auth/status` method.
+Supplying `{}` means the agent supports the `auth/status` method.
 
 </ResponseField>
 
@@ -3126,7 +3126,7 @@ This capability is not part of the spec yet, and may be removed or changed at an
 Provider configuration capabilities supported by the agent.
 
 Optional. Omitted or `null` both mean the agent does not advertise support.
-Supplying `\{\}` means the agent supports provider configuration methods.
+Supplying `{}` means the agent supports provider configuration methods.
 
 </ResponseField>
 <ResponseField name="sessionCapabilities" type={<a href="#sessioncapabilities">SessionCapabilities</a>} >
@@ -3473,7 +3473,7 @@ This capability is not part of the spec yet, and may be removed or changed at an
 
 Auth status capabilities supported by the agent.
 
-Supplying `\{\}` means the agent supports the `auth/status` method.
+Supplying `{}` means the agent supports the `auth/status` method.
 
 **Type:** Object
 
@@ -3586,7 +3586,7 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/d
 
 Capabilities for boolean session configuration options.
 
-Supplying `\{\}` means the client supports boolean session configuration options.
+Supplying `{}` means the client supports boolean session configuration options.
 
 **Type:** Object
 
@@ -3686,7 +3686,7 @@ Determines which file operations the agent can request.
   Whether the Client supports `plan_update` and `plan_removed` session updates.
 
 Optional. Omitted or `null` both mean the Client does not advertise support.
-Supplying `\{\}` means the Client can receive both update types.
+Supplying `{}` means the Client can receive both update types.
 
 </ResponseField>
 <ResponseField name="session" type={<><span><a href="#clientsessioncapabilities">ClientSessionCapabilities</a></span><span> | null</span></>} >
@@ -3701,7 +3701,7 @@ session-related extensions.
 
 Optional and nullable. Omitted or `null` both mean the client does not
 advertise support.
-Supplying `\{\}` means the client understands child associations, work-state
+Supplying `{}` means the client understands child associations, work-state
 snapshots, session-directed messages, and restricted-session semantics.
 
 See protocol docs: [Subagents](https://agentclientprotocol.com/protocol/v1/draft/subagents)
@@ -3732,7 +3732,7 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/d
 </ResponseField>
 <ResponseField name="compaction" type={<><span><a href="#compactioncapabilities">CompactionCapabilities</a></span><span> | null</span></>} >
   Support for ID-addressed context compaction updates. Omitted or `null`
-means unsupported. `\{\}` advertises the complete compaction contract.
+means unsupported. `{}` advertises the complete compaction contract.
 </ResponseField>
 <ResponseField name="configOptions" type={<><span><a href="#sessionconfigoptionscapabilities">SessionConfigOptionsCapabilities</a></span><span> | null</span></>} >
   Config option capabilities supported by the client.
@@ -3749,14 +3749,14 @@ This capability is not part of the spec yet, and may be removed or changed at an
 Support for `cursor_update` session updates.
 
 Optional. Omitted or `null` both mean the client does not advertise support.
-Supplying `\{\}` means the client handles `cursor_update`.
+Supplying `{}` means the client handles `cursor_update`.
 
 </ResponseField>
 <ResponseField name="notices" type={<><span><a href="#noticecapabilities">NoticeCapabilities</a></span><span> | null</span></>} >
   Support for live user-facing `notice` session updates.
 
 Optional. Omitted or `null` both mean the client does not advertise support.
-Supplying `\{\}` means the client can present notices to the user.
+Supplying `{}` means the client can present notices to the user.
 
 </ResponseField>
 <ResponseField name="promptSuggestions" type={<><span><a href="#promptsuggestionscapabilities">PromptSuggestionsCapabilities</a></span><span> | null</span></>} >
@@ -3767,7 +3767,7 @@ This capability is not part of the spec yet, and may be removed or changed at an
 Support for `prompt_suggestions_update` session updates.
 
 Optional. Omitted or `null` both mean the client does not advertise support.
-Supplying `\{\}` means the client can offer prompt suggestions made of
+Supplying `{}` means the client can offer prompt suggestions made of
 `text` and `resource_link` content blocks.
 
 </ResponseField>
@@ -4439,7 +4439,7 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/d
 <ResponseField name="fork" type={<><span><a href="#cursorforkcapabilities">CursorForkCapabilities</a></span><span> | null</span></>} >
   Permits the Client to fork the session at this cursor with `session/fork`.
 
-Omitted and `null` are equivalent and mean unsupported. An object (including `\{\}`)
+Omitted and `null` are equivalent and mean unsupported. An object (including `{}`)
 means supported.
 
 </ResponseField>
@@ -4479,7 +4479,7 @@ This capability is not part of the spec yet, and may be removed or changed at an
 
 Capability to fork the session at a cursor with `session/fork`.
 
-Supplying `\{\}` advertises support. An omitted or `null` `fork` does not.
+Supplying `{}` advertises support. An omitted or `null` `fork` does not.
 
 **Type:** Object
 
@@ -4672,14 +4672,14 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/d
   Whether the client supports form-based elicitation.
 
 Optional. Omitted and `null` are equivalent and mean form support is not advertised.
-Supplying `\{\}` explicitly advertises form support.
+Supplying `{}` explicitly advertises form support.
 
 </ResponseField>
 <ResponseField name="url" type={<><span><a href="#elicitationurlcapabilities">ElicitationUrlCapabilities</a></span><span> | null</span></>} >
   Whether the client supports URL-based elicitation.
 
 Optional. Omitted or `null` both mean the client does not advertise support.
-Supplying `\{\}` means the client supports URL-based elicitation.
+Supplying `{}` means the client supports URL-based elicitation.
 
 </ResponseField>
 
@@ -4713,7 +4713,7 @@ Allowed wire representations for `ElicitationContentValue`.
 
 Form-based elicitation capabilities.
 
-Supplying `\{\}` means the client supports form-based elicitation.
+Supplying `{}` means the client supports form-based elicitation.
 
 **Type:** Object
 
@@ -5212,7 +5212,7 @@ session without a specific tool call.
 
 URL-based elicitation capabilities.
 
-Supplying `\{\}` means the client supports URL-based elicitation.
+Supplying `{}` means the client supports URL-based elicitation.
 
 **Type:** Object
 
@@ -5952,7 +5952,7 @@ Protocol names that do not begin with `_` are reserved for the ACP spec.
 
 Logout capabilities supported by the agent.
 
-Supplying `\{\}` means the agent supports the logout method.
+Supplying `{}` means the agent supports the logout method.
 
 **Type:** Object
 
@@ -7003,7 +7003,7 @@ This capability is not part of the spec yet, and may be removed or changed at an
 
 Capabilities for audio content in prompt suggestions.
 
-Supplying `\{\}` means the client can offer suggestions that include audio.
+Supplying `{}` means the client can offer suggestions that include audio.
 
 **Type:** Object
 
@@ -7026,7 +7026,7 @@ This capability is not part of the spec yet, and may be removed or changed at an
 
 Client support for `prompt_suggestions_update` session updates.
 
-Supplying `\{\}` means the client can offer prompt suggestions made of `text`
+Supplying `{}` means the client can offer prompt suggestions made of `text`
 and `resource_link` content blocks. The client opts in to other content
 block types with the fields below. They have the same names as the agent's
 prompt capabilities.
@@ -7047,14 +7047,14 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/d
   Whether prompt suggestions may include `audio` content blocks.
 
 Optional. Omitted or `null` both mean the client does not advertise support.
-Supplying `\{\}` means the client can offer suggestions that include audio.
+Supplying `{}` means the client can offer suggestions that include audio.
 
 </ResponseField>
 <ResponseField name="embeddedContext" type={<><span><a href="#promptsuggestionsembeddedcontextcapabilities">PromptSuggestionsEmbeddedContextCapabilities</a></span><span> | null</span></>} >
   Whether prompt suggestions may include `resource` content blocks.
 
 Optional. Omitted or `null` both mean the client does not advertise support.
-Supplying `\{\}` means the client can offer suggestions that include
+Supplying `{}` means the client can offer suggestions that include
 embedded resources.
 
 </ResponseField>
@@ -7062,7 +7062,7 @@ embedded resources.
   Whether prompt suggestions may include `image` content blocks.
 
 Optional. Omitted or `null` both mean the client does not advertise support.
-Supplying `\{\}` means the client can offer suggestions that include images.
+Supplying `{}` means the client can offer suggestions that include images.
 
 </ResponseField>
 
@@ -7074,7 +7074,7 @@ This capability is not part of the spec yet, and may be removed or changed at an
 
 Capabilities for embedded resources in prompt suggestions.
 
-Supplying `\{\}` means the client can offer suggestions that include
+Supplying `{}` means the client can offer suggestions that include
 `resource` content blocks.
 
 **Type:** Object
@@ -7098,7 +7098,7 @@ This capability is not part of the spec yet, and may be removed or changed at an
 
 Capabilities for image content in prompt suggestions.
 
-Supplying `\{\}` means the client can offer suggestions that include images.
+Supplying `{}` means the client can offer suggestions that include images.
 
 **Type:** Object
 
@@ -7246,7 +7246,7 @@ This capability is not part of the spec yet, and may be removed or changed at an
 
 Provider configuration capabilities supported by the agent.
 
-Supplying `\{\}` means the agent supports provider configuration methods.
+Supplying `{}` means the agent supports provider configuration methods.
 
 **Type:** Object
 
@@ -7438,7 +7438,7 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/d
 
 Capabilities for additional session directories support.
 
-Supplying `\{\}` means the agent supports the `additionalDirectories` field on
+Supplying `{}` means the agent supports the `additionalDirectories` field on
 supported session lifecycle requests. Agents that also support
 `session/list` may return `SessionInfo.additionalDirectories` to report the
 complete ordered additional-root list associated with a listed session.
@@ -7464,7 +7464,7 @@ This capability is not part of the spec yet, and may be removed or changed at an
 
 Capabilities for `session/archive` and `session/unarchive`.
 
-Supplying `\{\}` means the agent supports both methods, the `archived` filter on
+Supplying `{}` means the agent supports both methods, the `archived` filter on
 `session/list`, and `SessionInfo.archived`.
 
 **Type:** Object
@@ -7518,7 +7518,7 @@ future ACP variants.
 
 Capability to cancel work in a subagent session without ending that session.
 
-Supplying `\{\}` advertises support. An omitted or `null` `cancel` does not.
+Supplying `{}` advertises support. An omitted or `null` `cancel` does not.
 
 **Type:** Object
 
@@ -7561,7 +7561,7 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/d
   Whether the agent supports `additionalDirectories` on supported session lifecycle requests.
 
 Optional. Omitted or `null` both mean the agent does not advertise support.
-Supplying `\{\}` means the agent supports `additionalDirectories` on
+Supplying `{}` means the agent supports `additionalDirectories` on
 supported session lifecycle requests.
 
 Agents that also support `session/list` may return
@@ -7577,7 +7577,7 @@ This capability is not part of the spec yet, and may be removed or changed at an
 Whether the agent supports `session/archive` and `session/unarchive`.
 
 Optional. Omitted or `null` both mean the agent does not advertise support.
-Supplying `\{\}` means the agent supports both methods, the `archived` filter on
+Supplying `{}` means the agent supports both methods, the `archived` filter on
 `session/list`, and `SessionInfo.archived`. Agents that advertise it MUST also advertise `sessionCapabilities.list`.
 
 </ResponseField>
@@ -7585,14 +7585,14 @@ Supplying `\{\}` means the agent supports both methods, the `archived` filter on
   Whether the agent supports `session/close`.
 
 Optional. Omitted or `null` both mean the agent does not advertise support.
-Supplying `\{\}` means the agent supports closing sessions.
+Supplying `{}` means the agent supports closing sessions.
 
 </ResponseField>
 <ResponseField name="delete" type={<><span><a href="#sessiondeletecapabilities">SessionDeleteCapabilities</a></span><span> | null</span></>} >
   Whether the agent supports `session/delete`.
 
 Optional. Omitted or `null` both mean the agent does not advertise support.
-Supplying `\{\}` means the agent supports deleting sessions from `session/list`.
+Supplying `{}` means the agent supports deleting sessions from `session/list`.
 
 </ResponseField>
 <ResponseField name="fork" type={<><span><a href="#sessionforkcapabilities">SessionForkCapabilities</a></span><span> | null</span></>} >
@@ -7603,14 +7603,14 @@ This capability is not part of the spec yet, and may be removed or changed at an
 Whether the agent supports `session/fork`.
 
 Optional. Omitted or `null` both mean the agent does not advertise support.
-Supplying `\{\}` means the agent supports forking sessions.
+Supplying `{}` means the agent supports forking sessions.
 
 </ResponseField>
 <ResponseField name="list" type={<><span><a href="#sessionlistcapabilities">SessionListCapabilities</a></span><span> | null</span></>} >
   Whether the agent supports `session/list`.
 
 Optional. Omitted or `null` both mean the agent does not advertise support.
-Supplying `\{\}` means the agent supports listing sessions.
+Supplying `{}` means the agent supports listing sessions.
 
 </ResponseField>
 <ResponseField name="options" type={<><span><a href="#sessionoptionscapabilities">SessionOptionsCapabilities</a></span><span> | null</span></>} >
@@ -7621,7 +7621,7 @@ This capability is not part of the spec yet, and may be removed or changed at an
 Whether the agent supports `session/options`.
 
 Optional. Omitted or `null` both mean the agent does not advertise support.
-Supplying `\{\}` means the agent supports `session/options` and accepts initial
+Supplying `{}` means the agent supports `session/options` and accepts initial
 config option values on session setup requests.
 
 </ResponseField>
@@ -7629,7 +7629,7 @@ config option values on session setup requests.
   Whether the agent supports `session/resume`.
 
 Optional. Omitted or `null` both mean the agent does not advertise support.
-Supplying `\{\}` means the agent supports resuming sessions.
+Supplying `{}` means the agent supports resuming sessions.
 
 </ResponseField>
 <ResponseField name="status" type={<><span><a href="#sessionstatuscapabilities">SessionStatusCapabilities</a></span><span> | null</span></>} >
@@ -7640,14 +7640,14 @@ This capability is not part of the spec yet, and may be removed or changed at an
 Whether the agent supports `session/status`.
 
 Optional. Omitted or `null` both mean the agent does not advertise support.
-Supplying `\{\}` means the agent supports checking session status.
+Supplying `{}` means the agent supports checking session status.
 
 </ResponseField>
 <ResponseField name="systemPrompt" type={<><span><a href="#sessionsystempromptcapabilities">SessionSystemPromptCapabilities</a></span><span> | null</span></>} >
   Whether the agent supports `systemPrompt` on session lifecycle requests.
 
 Optional. Omitted or `null` both mean the agent does not advertise support.
-Supplying `\{\}` means the agent supports `systemPrompt` in `append` mode.
+Supplying `{}` means the agent supports `systemPrompt` in `append` mode.
 
 </ResponseField>
 <ResponseField name="title" type={<><span><a href="#sessiontitlecapabilities">SessionTitleCapabilities</a></span><span> | null</span></>} >
@@ -7661,7 +7661,7 @@ Agents report titles through `session/list` and `session_info_update` without th
 capability. It only advertises that Clients can set titles.
 
 Optional. Omitted or `null` both mean the agent does not advertise support.
-Supplying `\{\}` means the agent supports setting session titles.
+Supplying `{}` means the agent supports setting session titles.
 
 </ResponseField>
 
@@ -7669,7 +7669,7 @@ Supplying `\{\}` means the agent supports setting session titles.
 
 Capabilities for the `session/close` method.
 
-Supplying `\{\}` means the agent supports closing sessions.
+Supplying `{}` means the agent supports closing sessions.
 
 **Type:** Object
 
@@ -7838,7 +7838,7 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/d
   Whether the client supports boolean session configuration options.
 
 Optional. Omitted or `null` both mean the client does not advertise support.
-Supplying `\{\}` means agents may include `type: "boolean"` entries in
+Supplying `{}` means agents may include `type: "boolean"` entries in
 `configOptions`, and the client may send `session/set_config_option`
 requests with `type: "boolean"` and a boolean `value`.
 
@@ -7955,7 +7955,7 @@ See the [Session Cursors RFD](https://agentclientprotocol.com/rfds/session-curso
 
 Capabilities for the `session/delete` method.
 
-Supplying `\{\}` means the agent supports deleting sessions from `session/list`.
+Supplying `{}` means the agent supports deleting sessions from `session/list`.
 
 **Type:** Object
 
@@ -7978,7 +7978,7 @@ This capability is not part of the spec yet, and may be removed or changed at an
 
 Capabilities for the `session/fork` method.
 
-Supplying `\{\}` means the agent supports forking sessions.
+Supplying `{}` means the agent supports forking sessions.
 
 **Type:** Object
 
@@ -8082,7 +8082,7 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/d
 
 Capabilities for the `session/list` method.
 
-Supplying `\{\}` means the agent supports listing sessions.
+Supplying `{}` means the agent supports listing sessions.
 
 **Type:** Object
 
@@ -8236,7 +8236,7 @@ This capability is not part of the spec yet, and may be removed or changed at an
 
 Capabilities for the `session/options` method.
 
-Supplying `\{\}` means the agent supports `session/options` and accepts initial config
+Supplying `{}` means the agent supports `session/options` and accepts initial config
 option values on session setup requests.
 
 **Type:** Object
@@ -8282,7 +8282,7 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/d
 
 Capabilities for the `session/resume` method.
 
-Supplying `\{\}` means the agent supports resuming sessions.
+Supplying `{}` means the agent supports resuming sessions.
 
 **Type:** Object
 
@@ -8342,7 +8342,7 @@ This capability is not part of the spec yet, and may be removed or changed at an
 
 Capabilities for the `session/status` method.
 
-Supplying `\{\}` means the agent supports checking session status.
+Supplying `{}` means the agent supports checking session status.
 
 **Type:** Object
 
@@ -8361,7 +8361,7 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/d
 
 Capabilities for client-provided system prompts.
 
-Supplying `\{\}` means the agent supports `systemPrompt` on session lifecycle
+Supplying `{}` means the agent supports `systemPrompt` on session lifecycle
 requests in `append` mode.
 
 **Type:** Object
@@ -8406,7 +8406,7 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/d
   Whether the agent supports `override` mode.
 
 Optional. Omitted or `null` both mean the agent does not advertise support.
-Supplying `\{\}` means the agent supports replacing its built-in default
+Supplying `{}` means the agent supports replacing its built-in default
 instructions with the client-provided system prompt.
 
 </ResponseField>
@@ -8415,7 +8415,7 @@ instructions with the client-provided system prompt.
 
 Capabilities for the `override` system prompt mode.
 
-Supplying `\{\}` means the agent supports replacing its built-in default
+Supplying `{}` means the agent supports replacing its built-in default
 instructions with the client-provided system prompt.
 
 **Type:** Object
@@ -8439,7 +8439,7 @@ This capability is not part of the spec yet, and may be removed or changed at an
 
 Capabilities for Client-set session titles.
 
-Supplying `\{\}` means the agent supports `session/set_title`. Agents report titles
+Supplying `{}` means the agent supports `session/set_title`. Agents report titles
 through `session/list` and `session_info_update` without this capability.
 
 **Type:** Object
@@ -9607,7 +9607,7 @@ Optional. Omitted and `null` are equivalent and mean no title is provided.
 
 Capability marker for exposing reusable child sessions as restricted ACP sessions.
 
-Supplying `\{\}` advertises support for child association and state updates,
+Supplying `{}` advertises support for child association and state updates,
 session-directed messages, and restricted-session semantics. The client
 must advertise this capability before the agent sends subagent updates or
 session-directed messages.
@@ -9633,15 +9633,25 @@ on ordinary sessions does not grant support on a child.
 
 **Properties:**
 
-<ResponseField name="_meta" type={"object | null"} >
-  The _meta property is reserved by ACP to allow clients and agents to attach additional
-metadata to their interactions. Implementations MUST NOT make assumptions about values at
-these keys.
+<ResponseField name="_meta" type={"object | null"}>
+  The _meta property is reserved by ACP to allow clients and agents to attach
+  additional metadata to their interactions. Implementations MUST NOT make
+  assumptions about values at these keys.
 </ResponseField>
-<ResponseField name="cancel" type={<><span><a href="#sessioncancelcapabilities">SessionCancelCapabilities</a></span><span> | null</span></>} >
-  Permits the client to cancel this child's current work without ending
-the session. Omitted or `null` means unsupported. An object (including
-`\{\}`) means supported.
+<ResponseField
+  name="cancel"
+  type={
+    <>
+      <span>
+        <a href="#sessioncancelcapabilities">SessionCancelCapabilities</a>
+      </span>
+      <span> | null</span>
+    </>
+  }
+>
+  Permits the client to cancel this child's current work without ending the
+  session. Omitted or `null` means unsupported. An object (including `{}`) means
+  supported.
 </ResponseField>
 
 ## <span class="font-mono">SubagentUpdate</span>
