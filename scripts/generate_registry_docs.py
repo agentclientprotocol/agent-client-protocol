@@ -164,7 +164,10 @@ def _fetch_all_icons(agents: list[dict]) -> dict[str, str]:
 
 def _repository_icon(url: str) -> str:
     """Pick the link icon for a repository URL from its host."""
-    host = (urlparse(url).hostname or "").removeprefix("www.")
+    try:
+        host = (urlparse(url).hostname or "").removeprefix("www.")
+    except ValueError:
+        host = ""
     return {"github.com": "github", "gitlab.com": "gitlab"}.get(host, "code")
 
 
