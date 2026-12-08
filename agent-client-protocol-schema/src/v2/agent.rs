@@ -1303,8 +1303,9 @@ pub struct NewSessionRequest {
     ///
     /// Initial values for the session's config options.
     ///
-    /// Optional. Omitted and `null` are equivalent to an empty list. Clients MUST only send
-    /// this when the Agent advertises `session.options`.
+    /// Clients that include `configOptions` MUST send an array. Omitting the field or
+    /// sending `[]` requests no overrides. Clients MUST only send `configOptions` when
+    /// the Agent advertises `session.options`.
     ///
     /// The Agent applies the entries in list order, as if the Client had called
     /// `session/set_config_option` for each entry after the session was set up. Malformed
@@ -1377,8 +1378,9 @@ impl NewSessionRequest {
     ///
     /// Initial values for the session's config options.
     ///
-    /// Optional. Omitted and `null` are equivalent to an empty list. Clients MUST only send
-    /// this when the Agent advertises `session.options`.
+    /// Clients that include `configOptions` MUST send an array. Omitting the field or
+    /// sending `[]` requests no overrides. Clients MUST only send `configOptions` when
+    /// the Agent advertises `session.options`.
     ///
     /// The Agent applies the entries in list order, as if the Client had called
     /// `session/set_config_option` for each entry after the session was set up. Malformed
@@ -1571,8 +1573,9 @@ pub struct ForkSessionRequest {
     ///
     /// Initial values for the forked session's config options.
     ///
-    /// Optional. Omitted and `null` are equivalent to an empty list. Clients MUST only send
-    /// this when the Agent advertises `session.options`.
+    /// Clients that include `configOptions` MUST send an array. Omitting the field or
+    /// sending `[]` requests no overrides. Clients MUST only send `configOptions` when
+    /// the Agent advertises `session.options`.
     ///
     /// The Agent applies the entries in list order on top of the configuration the fork
     /// starts with, as if the Client had called `session/set_config_option` for each entry
@@ -1665,8 +1668,9 @@ impl ForkSessionRequest {
     ///
     /// Initial values for the forked session's config options.
     ///
-    /// Optional. Omitted and `null` are equivalent to an empty list. Clients MUST only send
-    /// this when the Agent advertises `session.options`.
+    /// Clients that include `configOptions` MUST send an array. Omitting the field or
+    /// sending `[]` requests no overrides. Clients MUST only send `configOptions` when
+    /// the Agent advertises `session.options`.
     ///
     /// The Agent applies the entries in list order on top of the configuration the fork
     /// starts with, as if the Client had called `session/set_config_option` for each entry
@@ -1853,8 +1857,9 @@ pub struct ResumeSessionRequest {
     ///
     /// Initial values for the session's config options.
     ///
-    /// Optional. Omitted and `null` are equivalent to an empty list. Clients MUST only send
-    /// this when the Agent advertises `session.options`.
+    /// Clients that include `configOptions` MUST send an array. Omitting the field or
+    /// sending `[]` requests no overrides. Clients MUST only send `configOptions` when
+    /// the Agent advertises `session.options`.
     ///
     /// The Agent applies the entries in list order, as if the Client had called
     /// `session/set_config_option` for each entry after the session was set up. Malformed
@@ -1945,8 +1950,9 @@ impl ResumeSessionRequest {
     ///
     /// Initial values for the session's config options.
     ///
-    /// Optional. Omitted and `null` are equivalent to an empty list. Clients MUST only send
-    /// this when the Agent advertises `session.options`.
+    /// Clients that include `configOptions` MUST send an array. Omitting the field or
+    /// sending `[]` requests no overrides. Clients MUST only send `configOptions` when
+    /// the Agent advertises `session.options`.
     ///
     /// The Agent applies the entries in list order, as if the Client had called
     /// `session/set_config_option` for each entry after the session was set up. Malformed
@@ -2496,9 +2502,10 @@ pub enum SessionStatus {
 pub struct SessionOptionsRequest {
     /// The working directory to resolve options for. Must be an absolute path.
     pub cwd: AbsolutePath,
-    /// Additional workspace roots to resolve options for. Each path MUST be absolute.
+    /// Additional workspace roots to resolve options for.
     ///
-    /// Optional. Omitted and `null` are equivalent to an empty list.
+    /// Clients that include `additionalDirectories` MUST send an array of absolute paths.
+    /// Omitting the field or sending `[]` specifies no additional roots.
     #[serde_as(deserialize_as = "DefaultOnNull")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-null" = true)))]
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -2536,7 +2543,10 @@ impl SessionOptionsRequest {
         }
     }
 
-    /// Additional workspace roots to resolve options for. Each path MUST be absolute.
+    /// Additional workspace roots to resolve options for.
+    ///
+    /// Clients that include `additionalDirectories` MUST send an array of absolute paths.
+    /// Omitting the field or sending `[]` specifies no additional roots.
     #[must_use]
     pub fn additional_directories<I, P>(mut self, additional_directories: I) -> Self
     where

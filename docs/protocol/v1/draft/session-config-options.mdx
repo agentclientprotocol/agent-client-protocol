@@ -495,8 +495,8 @@ Clients call `session/options` with the same workspace parameters as `session/ne
 </ParamField>
 
 <ParamField path="additionalDirectories" type="string[]">
-  Additional workspace roots to resolve options for. Omitted and `null` are
-  equivalent to an empty list.
+  Clients that include this field **MUST** send an array of absolute paths.
+  Omitting it or sending `[]` specifies no additional workspace roots.
 </ParamField>
 
 <ParamField path="sessionId" type="SessionId">
@@ -538,7 +538,9 @@ The response contains the options the session would start with:
 
 ### Initial values
 
-Clients send the values the user picked in `configOptions` on `session/new`, `session/load`, `session/resume`, and, when the Agent supports it, `session/fork`. Each entry has the same shape as `session/set_config_option` without `sessionId`. `type` is optional and defaults to `id`, as on `session/set_config_option`. Clients only send `type: "boolean"` entries when they advertise `sessionCapabilities.configOptions.boolean`.
+Clients can send the values the user picked on `session/new`, `session/load`, `session/resume`, and, when the Agent supports it, `session/fork`. Clients that include `configOptions` **MUST** send an array. Omitting the field or sending `[]` requests no overrides.
+
+Each entry has the same shape as `session/set_config_option` without `sessionId`. `type` is optional and defaults to `id`, as on `session/set_config_option`. Clients only send `type: "boolean"` entries when they advertise `sessionCapabilities.configOptions.boolean`.
 
 ```json
 {
