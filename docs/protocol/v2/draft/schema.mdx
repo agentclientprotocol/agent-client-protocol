@@ -877,21 +877,22 @@ session.
 
 This capability is not part of the spec yet, and may be removed or changed at any point.
 
-Initial values for the forked session's config options.
+Initial values for the forked session's configuration options.
 
-Clients that include `configOptions` MUST send an array. Omitting the field or
-sending `[]` requests no overrides. Clients MUST only send `configOptions` when
-the Agent advertises `session.options`.
+Clients MUST send `configOptions` only when the Agent advertises `session.options`.
+When they include the field, they MUST send an array. Omit it or send `[]` to use
+the configuration the fork would otherwise start with.
 
-The Agent applies the entries in list order on top of the configuration the fork
-starts with, as if the Client had called `session/set_config_option` for each entry
-after the session was set up. Malformed entries and duplicate `configId` values fail
-the request with `-32602`. The Agent MUST ignore an entry whose `configId` is unknown,
-whose `type` does not match the option, or whose value is not allowed when it is
-applied. The `configOptions` in the response contain the values the session actually
-has. The Agent SHOULD NOT send `config_option_update` notifications for these entries,
-and SHOULD NOT send other `session/update` notifications caused by applying them
-before it responds.
+The Agent applies the entries in order to the fork's starting configuration, as if
+the Client had called `session/set_config_option` once per entry after setup.
+
+The Agent returns `-32602` (Invalid params) for a malformed entry or a duplicate
+`configId`. It MUST ignore an entry if the `configId` is unknown, the `type` does
+not match the option, or the option does not accept the value at that point.
+
+The response reports the resulting values in `configOptions`. The Agent SHOULD NOT
+send `config_option_update` notifications for these entries. It SHOULD NOT send
+other `session/update` notifications caused by these entries before it responds.
 
 </ResponseField>
 <ResponseField name="cursorId" type={<><span><a href="#cursorid">CursorId</a></span><span> | null</span></>} >
@@ -1097,20 +1098,22 @@ additional roots are activated for the new session.
 
 This capability is not part of the spec yet, and may be removed or changed at any point.
 
-Initial values for the session's config options.
+Initial values for the new session's configuration options.
 
-Clients that include `configOptions` MUST send an array. Omitting the field or
-sending `[]` requests no overrides. Clients MUST only send `configOptions` when
-the Agent advertises `session.options`.
+Clients MUST send `configOptions` only when the Agent advertises `session.options`.
+When they include the field, they MUST send an array. Omit it or send `[]` to use
+the Agent's defaults for the new session.
 
-The Agent applies the entries in list order, as if the Client had called
-`session/set_config_option` for each entry after the session was set up. Malformed
-entries and duplicate `configId` values fail the request with `-32602`. The Agent MUST
-ignore an entry whose `configId` is unknown, whose `type` does not match the option,
-or whose value is not allowed when it is applied. The `configOptions` in the response contain the values the session actually
-has. The Agent SHOULD NOT send `config_option_update` notifications for these entries,
-and SHOULD NOT send other `session/update` notifications caused by applying them
-before it responds.
+The Agent applies the entries in order, as if the Client had called
+`session/set_config_option` once per entry after setup.
+
+The Agent returns `-32602` (Invalid params) for a malformed entry or a duplicate
+`configId`. It MUST ignore an entry if the `configId` is unknown, the `type` does
+not match the option, or the option does not accept the value at that point.
+
+The response reports the resulting values in `configOptions`. The Agent SHOULD NOT
+send `config_option_update` notifications for these entries. It SHOULD NOT send
+other `session/update` notifications caused by these entries before it responds.
 
 </ResponseField>
 <ResponseField name="cwd" type={<a href="#absolutepath">AbsolutePath</a>} required>
@@ -1216,10 +1219,10 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/d
 
 </ResponseField>
 <ResponseField name="additionalDirectories" type={<a href="#absolutepath">AbsolutePath[]</a>} >
-  Additional workspace roots to resolve options for.
+  Workspace roots the Agent uses alongside `cwd` to determine session options.
 
-Clients that include `additionalDirectories` MUST send an array of absolute paths.
-Omitting the field or sending `[]` specifies no additional roots.
+If a Client includes `additionalDirectories`, it MUST send an array of absolute
+paths. Omit the field or send `[]` to use `cwd` as the only workspace root.
 
 </ResponseField>
 <ResponseField name="cwd" type={<a href="#absolutepath">AbsolutePath</a>} required>
@@ -1448,23 +1451,24 @@ the request `cwd` matches the session's `cwd`.
 
 This capability is not part of the spec yet, and may be removed or changed at any point.
 
-Initial values for the session's config options.
+Initial values for the resumed session's configuration options.
 
-Clients that include `configOptions` MUST send an array. Omitting the field or
-sending `[]` requests no overrides. Clients MUST only send `configOptions` when
-the Agent advertises `session.options`.
+Clients MUST send `configOptions` only when the Agent advertises `session.options`.
+When they include the field, they MUST send an array. Omit it or send `[]` to use
+the session's restored values.
 
-The Agent applies the entries in list order, as if the Client had called
-`session/set_config_option` for each entry after the session was set up. Malformed
-entries and duplicate `configId` values fail the request with `-32602`. The Agent MUST
-ignore an entry whose `configId` is unknown, whose `type` does not match the option,
-or whose value is not allowed when it is applied. The `configOptions` in the response contain the values the session actually
-has. The Agent SHOULD NOT send `config_option_update` notifications for these entries
-on the requesting connection. If the session is active on other connections, the
-Agent SHOULD send `config_option_update` on those connections.
+The Agent applies the entries in order, as if the Client had called
+`session/set_config_option` once per entry after setup. It applies the entries
+before it replays history for `replayFrom` and before it responds.
 
-The Agent applies the entries before it replays history for `replayFrom` and before
-it responds.
+The Agent returns `-32602` (Invalid params) for a malformed entry or a duplicate
+`configId`. It MUST ignore an entry if the `configId` is unknown, the `type` does
+not match the option, or the option does not accept the value at that point.
+
+The response reports the resulting values in `configOptions`. The Agent SHOULD NOT
+send `config_option_update` notifications for these entries on the requesting
+connection. If the session is active on other connections, the Agent SHOULD send
+`config_option_update` on those connections.
 
 </ResponseField>
 <ResponseField name="cwd" type={<a href="#absolutepath">AbsolutePath</a>} required>

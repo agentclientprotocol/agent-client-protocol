@@ -1256,20 +1256,22 @@ pub struct NewSessionRequest {
     ///
     /// This capability is not part of the spec yet, and may be removed or changed at any point.
     ///
-    /// Initial values for the session's config options.
+    /// Initial values for the new session's configuration options.
     ///
-    /// Clients that include `configOptions` MUST send an array. Omitting the field or
-    /// sending `[]` requests no overrides. Clients MUST only send `configOptions` when
-    /// the Agent advertises `sessionCapabilities.options`.
+    /// Clients MUST send `configOptions` only when the Agent advertises
+    /// `sessionCapabilities.options`. When they include the field, they MUST send an
+    /// array. Omit it or send `[]` to use the Agent's defaults for the new session.
     ///
-    /// The Agent applies the entries in list order, as if the Client had called
-    /// `session/set_config_option` for each entry after the session was set up. Malformed
-    /// entries and duplicate `configId` values fail the request with `-32602`. The Agent MUST
-    /// ignore an entry whose `configId` is unknown, whose `type` does not match the option,
-    /// or whose value is not allowed when it is applied. The `configOptions` in the response contain the values the session actually
-    /// has. The Agent SHOULD NOT send `config_option_update` notifications for these entries,
-    /// and SHOULD NOT send other `session/update` notifications caused by applying them
-    /// before it responds.
+    /// The Agent applies the entries in order, as if the Client had called
+    /// `session/set_config_option` once per entry after setup.
+    ///
+    /// The Agent returns `-32602` (Invalid params) for a malformed entry or a duplicate
+    /// `configId`. It MUST ignore an entry if the `configId` is unknown, the `type` does
+    /// not match the option, or the option does not accept the value at that point.
+    ///
+    /// The response reports the resulting values in `configOptions`. The Agent SHOULD NOT
+    /// send `config_option_update` notifications for these entries. It SHOULD NOT send
+    /// other `session/update` notifications caused by these entries before it responds.
     #[cfg(feature = "unstable_session_options")]
     #[serde_as(deserialize_as = "DefaultOnNull")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-null" = true)))]
@@ -1327,20 +1329,8 @@ impl NewSessionRequest {
     ///
     /// This capability is not part of the spec yet, and may be removed or changed at any point.
     ///
-    /// Initial values for the session's config options.
-    ///
-    /// Clients that include `configOptions` MUST send an array. Omitting the field or
-    /// sending `[]` requests no overrides. Clients MUST only send `configOptions` when
-    /// the Agent advertises `sessionCapabilities.options`.
-    ///
-    /// The Agent applies the entries in list order, as if the Client had called
-    /// `session/set_config_option` for each entry after the session was set up. Malformed
-    /// entries and duplicate `configId` values fail the request with `-32602`. The Agent MUST
-    /// ignore an entry whose `configId` is unknown, whose `type` does not match the option,
-    /// or whose value is not allowed when it is applied. The `configOptions` in the response contain the values the session actually
-    /// has. The Agent SHOULD NOT send `config_option_update` notifications for these entries,
-    /// and SHOULD NOT send other `session/update` notifications caused by applying them
-    /// before it responds.
+    /// Sets the [initial option values](#structfield.config_options) for the new session.
+    /// Pass an empty vector to use the Agent's defaults for the new session.
     #[cfg(feature = "unstable_session_options")]
     #[must_use]
     pub fn config_options(mut self, config_options: Vec<InitialSessionConfigOption>) -> Self {
@@ -1488,18 +1478,21 @@ pub struct LoadSessionRequest {
     ///
     /// This capability is not part of the spec yet, and may be removed or changed at any point.
     ///
-    /// Initial values for the session's config options.
+    /// Initial values for the loaded session's configuration options.
     ///
-    /// Clients that include `configOptions` MUST send an array. Omitting the field or
-    /// sending `[]` requests no overrides. Clients MUST only send `configOptions` when
-    /// the Agent advertises `sessionCapabilities.options`.
+    /// Clients MUST send `configOptions` only when the Agent advertises
+    /// `sessionCapabilities.options`. When they include the field, they MUST send an
+    /// array. Omit it or send `[]` to use the session's restored values.
     ///
-    /// The Agent applies the entries in list order, as if the Client had called
-    /// `session/set_config_option` for each entry after the session was set up. Malformed
-    /// entries and duplicate `configId` values fail the request with `-32602`. The Agent MUST
-    /// ignore an entry whose `configId` is unknown, whose `type` does not match the option,
-    /// or whose value is not allowed when it is applied. The `configOptions` in the response contain the values the session actually
-    /// has. The Agent SHOULD NOT send `config_option_update` notifications for these entries.
+    /// The Agent applies the entries in order, as if the Client had called
+    /// `session/set_config_option` once per entry after setup.
+    ///
+    /// The Agent returns `-32602` (Invalid params) for a malformed entry or a duplicate
+    /// `configId`. It MUST ignore an entry if the `configId` is unknown, the `type` does
+    /// not match the option, or the option does not accept the value at that point.
+    ///
+    /// The response reports the resulting values in `configOptions`. The Agent SHOULD NOT
+    /// send `config_option_update` notifications for these entries.
     #[cfg(feature = "unstable_session_options")]
     #[serde_as(deserialize_as = "DefaultOnNull")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-null" = true)))]
@@ -1558,18 +1551,8 @@ impl LoadSessionRequest {
     ///
     /// This capability is not part of the spec yet, and may be removed or changed at any point.
     ///
-    /// Initial values for the session's config options.
-    ///
-    /// Clients that include `configOptions` MUST send an array. Omitting the field or
-    /// sending `[]` requests no overrides. Clients MUST only send `configOptions` when
-    /// the Agent advertises `sessionCapabilities.options`.
-    ///
-    /// The Agent applies the entries in list order, as if the Client had called
-    /// `session/set_config_option` for each entry after the session was set up. Malformed
-    /// entries and duplicate `configId` values fail the request with `-32602`. The Agent MUST
-    /// ignore an entry whose `configId` is unknown, whose `type` does not match the option,
-    /// or whose value is not allowed when it is applied. The `configOptions` in the response contain the values the session actually
-    /// has. The Agent SHOULD NOT send `config_option_update` notifications for these entries.
+    /// Sets the [initial option values](#structfield.config_options) for the loaded
+    /// session. Pass an empty vector to use the session's restored values.
     #[cfg(feature = "unstable_session_options")]
     #[must_use]
     pub fn config_options(mut self, config_options: Vec<InitialSessionConfigOption>) -> Self {
@@ -1729,21 +1712,23 @@ pub struct ForkSessionRequest {
     ///
     /// This capability is not part of the spec yet, and may be removed or changed at any point.
     ///
-    /// Initial values for the forked session's config options.
+    /// Initial values for the forked session's configuration options.
     ///
-    /// Clients that include `configOptions` MUST send an array. Omitting the field or
-    /// sending `[]` requests no overrides. Clients MUST only send `configOptions` when
-    /// the Agent advertises `sessionCapabilities.options`.
+    /// Clients MUST send `configOptions` only when the Agent advertises
+    /// `sessionCapabilities.options`. When they include the field, they MUST send an
+    /// array. Omit it or send `[]` to use the configuration the fork would otherwise start
+    /// with.
     ///
-    /// The Agent applies the entries in list order on top of the configuration the fork
-    /// starts with, as if the Client had called `session/set_config_option` for each entry
-    /// after the session was set up. Malformed entries and duplicate `configId` values fail
-    /// the request with `-32602`. The Agent MUST ignore an entry whose `configId` is unknown,
-    /// whose `type` does not match the option, or whose value is not allowed when it is
-    /// applied. The `configOptions` in the response contain the values the session actually
-    /// has. The Agent SHOULD NOT send `config_option_update` notifications for these entries,
-    /// and SHOULD NOT send other `session/update` notifications caused by applying them
-    /// before it responds.
+    /// The Agent applies the entries in order to the fork's starting configuration, as if
+    /// the Client had called `session/set_config_option` once per entry after setup.
+    ///
+    /// The Agent returns `-32602` (Invalid params) for a malformed entry or a duplicate
+    /// `configId`. It MUST ignore an entry if the `configId` is unknown, the `type` does
+    /// not match the option, or the option does not accept the value at that point.
+    ///
+    /// The response reports the resulting values in `configOptions`. The Agent SHOULD NOT
+    /// send `config_option_update` notifications for these entries. It SHOULD NOT send
+    /// other `session/update` notifications caused by these entries before it responds.
     #[cfg(feature = "unstable_session_options")]
     #[serde_as(deserialize_as = "DefaultOnNull")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-null" = true)))]
@@ -1820,21 +1805,9 @@ impl ForkSessionRequest {
     ///
     /// This capability is not part of the spec yet, and may be removed or changed at any point.
     ///
-    /// Initial values for the forked session's config options.
-    ///
-    /// Clients that include `configOptions` MUST send an array. Omitting the field or
-    /// sending `[]` requests no overrides. Clients MUST only send `configOptions` when
-    /// the Agent advertises `sessionCapabilities.options`.
-    ///
-    /// The Agent applies the entries in list order on top of the configuration the fork
-    /// starts with, as if the Client had called `session/set_config_option` for each entry
-    /// after the session was set up. Malformed entries and duplicate `configId` values fail
-    /// the request with `-32602`. The Agent MUST ignore an entry whose `configId` is unknown,
-    /// whose `type` does not match the option, or whose value is not allowed when it is
-    /// applied. The `configOptions` in the response contain the values the session actually
-    /// has. The Agent SHOULD NOT send `config_option_update` notifications for these entries,
-    /// and SHOULD NOT send other `session/update` notifications caused by applying them
-    /// before it responds.
+    /// Sets the [initial option values](#structfield.config_options) for the forked
+    /// session. Pass an empty vector to use the configuration the fork would otherwise
+    /// start with.
     #[cfg(feature = "unstable_session_options")]
     #[must_use]
     pub fn config_options(mut self, config_options: Vec<InitialSessionConfigOption>) -> Self {
@@ -1986,18 +1959,21 @@ pub struct ResumeSessionRequest {
     ///
     /// This capability is not part of the spec yet, and may be removed or changed at any point.
     ///
-    /// Initial values for the session's config options.
+    /// Initial values for the resumed session's configuration options.
     ///
-    /// Clients that include `configOptions` MUST send an array. Omitting the field or
-    /// sending `[]` requests no overrides. Clients MUST only send `configOptions` when
-    /// the Agent advertises `sessionCapabilities.options`.
+    /// Clients MUST send `configOptions` only when the Agent advertises
+    /// `sessionCapabilities.options`. When they include the field, they MUST send an
+    /// array. Omit it or send `[]` to use the session's restored values.
     ///
-    /// The Agent applies the entries in list order, as if the Client had called
-    /// `session/set_config_option` for each entry after the session was set up. Malformed
-    /// entries and duplicate `configId` values fail the request with `-32602`. The Agent MUST
-    /// ignore an entry whose `configId` is unknown, whose `type` does not match the option,
-    /// or whose value is not allowed when it is applied. The `configOptions` in the response contain the values the session actually
-    /// has. The Agent SHOULD NOT send `config_option_update` notifications for these entries.
+    /// The Agent applies the entries in order, as if the Client had called
+    /// `session/set_config_option` once per entry after setup.
+    ///
+    /// The Agent returns `-32602` (Invalid params) for a malformed entry or a duplicate
+    /// `configId`. It MUST ignore an entry if the `configId` is unknown, the `type` does
+    /// not match the option, or the option does not accept the value at that point.
+    ///
+    /// The response reports the resulting values in `configOptions`. The Agent SHOULD NOT
+    /// send `config_option_update` notifications for these entries.
     #[cfg(feature = "unstable_session_options")]
     #[serde_as(deserialize_as = "DefaultOnNull")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-null" = true)))]
@@ -2056,18 +2032,8 @@ impl ResumeSessionRequest {
     ///
     /// This capability is not part of the spec yet, and may be removed or changed at any point.
     ///
-    /// Initial values for the session's config options.
-    ///
-    /// Clients that include `configOptions` MUST send an array. Omitting the field or
-    /// sending `[]` requests no overrides. Clients MUST only send `configOptions` when
-    /// the Agent advertises `sessionCapabilities.options`.
-    ///
-    /// The Agent applies the entries in list order, as if the Client had called
-    /// `session/set_config_option` for each entry after the session was set up. Malformed
-    /// entries and duplicate `configId` values fail the request with `-32602`. The Agent MUST
-    /// ignore an entry whose `configId` is unknown, whose `type` does not match the option,
-    /// or whose value is not allowed when it is applied. The `configOptions` in the response contain the values the session actually
-    /// has. The Agent SHOULD NOT send `config_option_update` notifications for these entries.
+    /// Sets the [initial option values](#structfield.config_options) for the resumed
+    /// session. Pass an empty vector to use the session's restored values.
     #[cfg(feature = "unstable_session_options")]
     #[must_use]
     pub fn config_options(mut self, config_options: Vec<InitialSessionConfigOption>) -> Self {
@@ -2423,10 +2389,10 @@ pub enum SessionStatus {
 pub struct SessionOptionsRequest {
     /// The working directory to resolve options for. Must be an absolute path.
     pub cwd: PathBuf,
-    /// Additional workspace roots to resolve options for.
+    /// Workspace roots the Agent uses alongside `cwd` to determine session options.
     ///
-    /// Clients that include `additionalDirectories` MUST send an array of absolute paths.
-    /// Omitting the field or sending `[]` specifies no additional roots.
+    /// If a Client includes `additionalDirectories`, it MUST send an array of absolute
+    /// paths. Omit the field or send `[]` to use `cwd` as the only workspace root.
     #[serde_as(deserialize_as = "DefaultOnNull")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-null" = true)))]
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -2466,10 +2432,8 @@ impl SessionOptionsRequest {
         }
     }
 
-    /// Additional workspace roots to resolve options for.
-    ///
-    /// Clients that include `additionalDirectories` MUST send an array of absolute paths.
-    /// Omitting the field or sending `[]` specifies no additional roots.
+    /// Sets the [additional workspace roots](#structfield.additional_directories) by
+    /// absolute path. Pass an empty list to query options for `cwd` alone.
     #[must_use]
     pub fn additional_directories(mut self, additional_directories: Vec<PathBuf>) -> Self {
         self.additional_directories = additional_directories;
