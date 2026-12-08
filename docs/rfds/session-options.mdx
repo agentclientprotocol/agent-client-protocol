@@ -80,7 +80,7 @@ The request takes the same workspace parameters as `session/new`, plus an option
 ```
 
 - `cwd` is required and **MUST** be an absolute path.
-- `additionalDirectories` is optional. Omitted and `null` are equivalent to an empty list.
+- `additionalDirectories` lists workspace roots alongside `cwd`. If a Client includes this field, it **MUST** send an array of absolute paths. Omit the field or send `[]` to use `cwd` as the only workspace root.
 - `sessionId` is optional. Omitted and `null` are equivalent and mean a new session.
 - There is no `mcpServers` parameter. See [Why doesn't `session/options` take MCP servers?](#why-doesnt-sessionoptions-take-mcp-servers)
 
@@ -120,7 +120,7 @@ The response is a snapshot. The options a session actually starts with are the o
 
 ### Initial values on session setup
 
-Session setup requests gain an optional `configOptions` field. Omitted and `null` are equivalent to an empty list. Each entry uses the same value shape as `session/set_config_option`:
+If a Client includes `configOptions` in a session setup request, it **MUST** send an array of initial option values. A Client with no values to set can omit the field or send `[]`. Each entry uses the parameters of `session/set_config_option` except `sessionId`.
 
 ```json
 {

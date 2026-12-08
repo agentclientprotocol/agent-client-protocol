@@ -505,8 +505,9 @@ Clients call `session/options` with the same workspace parameters as `session/ne
 </ParamField>
 
 <ParamField path="additionalDirectories" type="string[]">
-  Additional workspace roots to resolve options for. Omitted and `null` are
-  equivalent to an empty list.
+  Workspace roots the Agent uses alongside `cwd` to determine session options.
+  If a Client includes this field, it **MUST** send an array of absolute paths.
+  Omit the field or send `[]` to use `cwd` as the only workspace root.
 </ParamField>
 
 <ParamField path="sessionId" type="SessionId">
@@ -555,7 +556,9 @@ The response contains the options the session would start with:
 
 ### Initial values
 
-Clients send the values the user picked in `configOptions` on `session/new`, `session/resume`, and, when the Agent supports it, `session/fork`. Each entry has the same shape as `session/set_config_option` without `sessionId`. Entries **MUST** include `type`, as on `session/set_config_option`.
+Clients can set initial option values on any supported `session/new`, `session/resume`, or `session/fork` request. If a Client includes `configOptions`, it **MUST** send an array. Omit the field or send `[]` when there are no values to set.
+
+Each entry uses the parameters of `session/set_config_option` except `sessionId`. Clients **MUST** include `type` in each entry.
 
 ```json
 {
