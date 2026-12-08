@@ -8458,7 +8458,7 @@
           ]
         },
         "cursorId": {
-          "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nThe session cursor to fork at. The new session's history is the source\nsession's history before the cursor.\n\nOptional. Omitted and `null` are equivalent and fork the whole session.\nClients MUST only send the ID of a cursor that the Agent announced on the\nsource session and that currently advertises `capabilities.fork`. The Agent\nrejects any other ID with `-32602`. It does not fall back to forking the\nwhole session.",
+          "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nThe session cursor to fork at. The new session's history is the source\nsession's history before the cursor.\n\nOptional. Omitted and `null` are equivalent. Without it, the Agent chooses\nthe position to fork at. The Agent MUST NOT reject the request only\nbecause it has no `cursorId`, and SHOULD fork at the latest position it\ncan. Clients SHOULD send it when they hold a cursor that advertises\n`capabilities.fork` for the position they want.\n\nClients MUST only send the ID of a cursor that the Agent announced on the\nsource session and that currently advertises `capabilities.fork`. The Agent\nrejects any other ID with `-32602`.",
           "anyOf": [
             {
               "$ref": "#/$defs/CursorId"

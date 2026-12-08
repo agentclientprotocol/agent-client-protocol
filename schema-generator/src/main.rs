@@ -917,7 +917,7 @@ mod schema_annotation_tests {
         assert!(schema_contains_ref(anchor, "#/$defs/CursorAnchor"));
         assert_no_extension(anchor, DEFAULT_ON_ERROR_EXTENSION);
 
-        // A malformed cursor ID fails `session/fork`. It never forks the whole session.
+        // A malformed cursor ID fails `session/fork`.
         let cursor_id = property_schema(&schema, "ForkSessionRequest", "cursorId");
         assert!(schema_contains_ref(cursor_id, "#/$defs/CursorId"));
         assert_no_extension(cursor_id, DEFAULT_ON_ERROR_EXTENSION);
