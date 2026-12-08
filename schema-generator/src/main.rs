@@ -3462,6 +3462,10 @@ or Client **MAY** ignore a `$/` notification it cannot act on."
             )
         });
 
+        side_docs_from_rustdoc(&doc)
+    }
+
+    fn side_docs_from_rustdoc(doc: &Value) -> SideDocs {
         let mut side_docs = SideDocs::default();
 
         if let Some(index) = doc["index"].as_object() {
@@ -3498,6 +3502,7 @@ or Client **MAY** ignore a `$/` notification it cannot act on."
             return false;
         };
 
+        let filename = filename.replace('\\', "/");
         if cfg!(feature = "unstable_protocol_v2") {
             filename.starts_with("src/v2/")
                 || filename.starts_with("agent-client-protocol-schema/src/v2/")
@@ -3509,9 +3514,134 @@ or Client **MAY** ignore a `$/` notification it cannot act on."
 
     #[cfg(test)]
     mod tests {
-        use super::{MarkdownGenerator, schema_rustdoc_path};
-        use serde_json::json;
+        use super::{
+            MarkdownGenerator, is_current_protocol_item, schema_rustdoc_path,
+            side_docs_from_rustdoc,
+        };
+        use serde_json::{Map, json};
         use std::path::Path;
+
+        #[test]
+        fn matches_only_current_protocol_paths_with_either_separator() {
+            for version in ["v1", "v2"] {
+                for prefix in ["src", "agent-client-protocol-schema/src"] {
+                    let filename = format!("{prefix}/{version}/agent.rs");
+                    for filename in [filename.clone(), filename.replace('/', "\\")] {
+                        assert_eq!(
+                            is_current_protocol_item(&json!({"span": {"filename": filename}})),
+                            (version == "v2") == cfg!(feature = "unstable_protocol_v2"),
+                            "{filename}"
+                        );
+                    }
+                }
+            }
+        }
+
+        #[test]
+        fn rejects_missing_spans_and_near_miss_protocol_paths() {
+            for item in [
+                json!({}),
+                json!({"span": null}),
+                json!({"span": {}}),
+                json!({"span": {"filename": null}}),
+                json!({"span": {"filename": 42}}),
+            ] {
+                assert!(!is_current_protocol_item(&item), "{item}");
+            }
+            for filename in [
+                "src/v20/agent.rs",
+                "src/v10/agent.rs",
+                "other/src/v1/agent.rs",
+                "other/src/v2/agent.rs",
+                "agent-client-protocol-schema/src/v10/agent.rs",
+                "agent-client-protocol-schema/src/v20/agent.rs",
+                "src/v1",
+                "src/v2",
+                "",
+            ] {
+                for filename in [filename.to_string(), filename.replace('/', "\\")] {
+                    assert!(
+                        !is_current_protocol_item(&json!({"span": {"filename": filename}})),
+                        "{filename}"
+                    );
+                }
+            }
+        }
+
+        #[test]
+        fn extracts_all_side_docs_from_current_protocol_with_either_separator() {
+            let enums = [
+                "ClientRequest",
+                "ClientNotification",
+                "AgentRequest",
+                "AgentNotification",
+                "ProxyRequest",
+                "ProxyNotification",
+                "ProtocolLevelNotification",
+            ];
+            for prefix in ["src", "agent-client-protocol-schema/src"] {
+                for separator in ["/", "\\"] {
+                    let mut index = Map::new();
+                    for (i, name) in enums.iter().enumerate() {
+                        for (j, version) in ["v1", "v2"].iter().enumerate() {
+                            let enum_id = (i * 10 + j * 3) as u64;
+                            let shared_id = enum_id + 1;
+                            let unique_id = enum_id + 2;
+                            let filename =
+                                format!("{prefix}/{version}/agent.rs").replace('/', separator);
+                            index.insert(
+                                enum_id.to_string(),
+                                json!({
+                                    "name": name,
+                                    "span": {"filename": filename},
+                                    "inner": {"enum": {"variants": [shared_id, unique_id]}}
+                                }),
+                            );
+                            index.insert(
+                                shared_id.to_string(),
+                                json!({
+                                    "name": format!("{name}Shared"),
+                                    "docs": format!("{version} {name} docs")
+                                }),
+                            );
+                            index.insert(
+                                unique_id.to_string(),
+                                json!({
+                                    "name": format!("{name}{version}Only"),
+                                    "docs": format!("{version} only")
+                                }),
+                            );
+                        }
+                    }
+                    let side_docs = side_docs_from_rustdoc(&json!({"index": index}));
+                    let active = if cfg!(feature = "unstable_protocol_v2") {
+                        "v2"
+                    } else {
+                        "v1"
+                    };
+                    let inactive = if active == "v2" { "v1" } else { "v2" };
+                    for (docs, names) in [
+                        (&side_docs.agent, &enums[0..2]),
+                        (&side_docs.client, &enums[2..4]),
+                        (&side_docs.proxy, &enums[4..6]),
+                        (&side_docs.protocol, &enums[6..7]),
+                    ] {
+                        assert_eq!(docs.len(), names.len() * 2);
+                        for name in names {
+                            assert_eq!(
+                                docs[&format!("{name}Shared")],
+                                format!("{active} {name} docs")
+                            );
+                            assert_eq!(
+                                docs[&format!("{name}{active}Only")],
+                                format!("{active} only")
+                            );
+                            assert!(!docs.contains_key(&format!("{name}{inactive}Only")));
+                        }
+                    }
+                }
+            }
+        }
 
         #[test]
         fn reads_schema_rustdoc_path_from_cargo_artifacts() {
