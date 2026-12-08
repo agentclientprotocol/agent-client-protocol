@@ -23,8 +23,8 @@
     "format": "prettier --write --log-level warn . && cargo fmt",
     "format:check": "prettier --check . && cargo fmt -- --check",
     "test:json-schema": "node --test scripts/schema-tests/*.test.mjs",
-    "spellcheck": "./scripts/spellcheck.sh",
-    "spellcheck:fix": "./scripts/spellcheck.sh --write-changes",
+    "spellcheck": "typos --config ./typos.toml",
+    "spellcheck:fix": "typos --config ./typos.toml --write-changes",
     "generate:registry": "python3 scripts/generate_registry_docs.py",
     "check": "cargo clippy && cargo clippy -p agent-client-protocol-schema --all-targets --no-default-features --features unstable,unstable_protocol_v2,tracing && cargo clippy --all-targets --all-features && npm run format:check && npm run spellcheck && cargo test --all-features && npm run test:json-schema",
     "docs": "cd docs && npx mint dev"

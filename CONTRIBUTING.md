@@ -25,7 +25,7 @@ To get started, make sure you have the following installed:
 
 The schema files in the `/schema` directory are generated from the Rust code in the `src` directory. You can always generate the latest schema files by running `npm run generate` which will also format the files for you.
 
-Spellchecking is done via `npm run spellcheck`.
+Install `typos` with `cargo install typos-cli`. Run `npm run spellcheck` to check spelling or `npm run spellcheck:fix` to apply corrections.
 
 Run `cargo test` for the Rust tests and `npm run test:json-schema` to check the published JSON Schemas. The latter compiles the root and definitions for both protocol versions, with and without Draft features, and validates complete JSON-RPC examples in the corresponding guides.
 
