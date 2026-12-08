@@ -21,6 +21,7 @@ import sys
 import time
 import urllib.request
 from pathlib import Path
+from urllib.parse import urlparse
 
 REGISTRY_URL = os.environ.get(
     "REGISTRY_URL",
@@ -161,6 +162,15 @@ def _fetch_all_icons(agents: list[dict]) -> dict[str, str]:
     return icons
 
 
+def _repository_icon(url: str) -> str:
+    """Pick the link icon for a repository URL from its host."""
+    try:
+        host = (urlparse(url).hostname or "").removeprefix("www.")
+    except ValueError:
+        host = ""
+    return {"github.com": "github", "gitlab.com": "gitlab"}.get(host, "code")
+
+
 def _render_agent_cards(agents: list[dict], icons: dict[str, str]) -> str:
     """Render agent cards as MDX components."""
     # Sort agents by name
@@ -192,7 +202,8 @@ def _render_agent_cards(agents: list[dict], icons: dict[str, str]) -> str:
         if repository:
             lines.append("")
             lines.append(
-                f'    <a href="{_escape_html(repository)}"><Icon icon="github" /></a>'
+                f'    <a href="{_escape_html(repository)}">'
+                f'<Icon icon="{_repository_icon(repository)}" /></a>'
             )
         lines.append("  </Card>")
 
