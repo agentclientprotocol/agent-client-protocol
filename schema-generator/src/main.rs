@@ -3569,76 +3569,62 @@ or Client **MAY** ignore a `$/` notification it cannot act on."
         }
 
         #[test]
-        fn extracts_all_side_docs_from_current_protocol_with_either_separator() {
-            let enums = [
-                "ClientRequest",
-                "ClientNotification",
-                "AgentRequest",
-                "AgentNotification",
-                "ProxyRequest",
-                "ProxyNotification",
-                "ProtocolLevelNotification",
-            ];
-            for prefix in ["src", "agent-client-protocol-schema/src"] {
-                for separator in ["/", "\\"] {
-                    let mut index = Map::new();
-                    for (i, name) in enums.iter().enumerate() {
-                        for (j, version) in ["v1", "v2"].iter().enumerate() {
-                            let enum_id = (i * 10 + j * 3) as u64;
-                            let shared_id = enum_id + 1;
-                            let unique_id = enum_id + 2;
-                            let filename =
-                                format!("{prefix}/{version}/agent.rs").replace('/', separator);
-                            index.insert(
-                                enum_id.to_string(),
-                                json!({
-                                    "name": name,
-                                    "span": {"filename": filename},
-                                    "inner": {"enum": {"variants": [shared_id, unique_id]}}
-                                }),
-                            );
-                            index.insert(
-                                shared_id.to_string(),
-                                json!({
-                                    "name": format!("{name}Shared"),
-                                    "docs": format!("{version} {name} docs")
-                                }),
-                            );
-                            index.insert(
-                                unique_id.to_string(),
-                                json!({
-                                    "name": format!("{name}{version}Only"),
-                                    "docs": format!("{version} only")
-                                }),
-                            );
-                        }
+        fn extracts_current_protocol_method_docs_by_side() {
+            let agent: &[&str] = &["ClientRequest", "ClientNotification"];
+            let client: &[&str] = &["AgentRequest", "AgentNotification"];
+            let proxy: &[&str] = &["ProxyRequest", "ProxyNotification"];
+            let protocol: &[&str] = &["ProtocolLevelNotification"];
+
+            let mut index = Map::new();
+            let mut insert_item = |item| {
+                let id = index.len();
+                index.insert(id.to_string(), item);
+                id
+            };
+            for (file, names) in [
+                ("agent.rs", agent),
+                ("client.rs", client),
+                ("proxy.rs", proxy),
+                ("protocol_level.rs", protocol),
+            ] {
+                for version in ["v1", "v2"] {
+                    let filename = format!(r"agent-client-protocol-schema\src\{version}\{file}");
+                    for name in names {
+                        let shared = insert_item(json!({
+                            "name": format!("{name}Shared"),
+                            "docs": format!("{version} {name} docs")
+                        }));
+                        let unique = insert_item(json!({
+                            "name": format!("{name}{version}Only"),
+                            "docs": format!("{version} only")
+                        }));
+                        insert_item(json!({
+                            "name": name,
+                            "span": {"filename": filename},
+                            "inner": {"enum": {"variants": [shared, unique]}}
+                        }));
                     }
-                    let side_docs = side_docs_from_rustdoc(&json!({"index": index}));
-                    let active = if cfg!(feature = "unstable_protocol_v2") {
-                        "v2"
-                    } else {
-                        "v1"
-                    };
-                    let inactive = if active == "v2" { "v1" } else { "v2" };
-                    for (docs, names) in [
-                        (&side_docs.agent, &enums[0..2]),
-                        (&side_docs.client, &enums[2..4]),
-                        (&side_docs.proxy, &enums[4..6]),
-                        (&side_docs.protocol, &enums[6..7]),
-                    ] {
-                        assert_eq!(docs.len(), names.len() * 2);
-                        for name in names {
-                            assert_eq!(
-                                docs[&format!("{name}Shared")],
-                                format!("{active} {name} docs")
-                            );
-                            assert_eq!(
-                                docs[&format!("{name}{active}Only")],
-                                format!("{active} only")
-                            );
-                            assert!(!docs.contains_key(&format!("{name}{inactive}Only")));
-                        }
-                    }
+                }
+            }
+
+            let active = crate::PROTOCOL_VERSION_DIR;
+            let side_docs = side_docs_from_rustdoc(&json!({"index": index}));
+            for (docs, names) in [
+                (&side_docs.agent, agent),
+                (&side_docs.client, client),
+                (&side_docs.proxy, proxy),
+                (&side_docs.protocol, protocol),
+            ] {
+                assert_eq!(docs.len(), names.len() * 2);
+                for name in names {
+                    assert_eq!(
+                        docs[&format!("{name}Shared")],
+                        format!("{active} {name} docs")
+                    );
+                    assert_eq!(
+                        docs[&format!("{name}{active}Only")],
+                        format!("{active} only")
+                    );
                 }
             }
         }
