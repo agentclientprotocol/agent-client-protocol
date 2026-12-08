@@ -88,13 +88,9 @@ pub struct ToolCallUpdate {
     #[serde(default, skip_serializing_if = "MaybeUndefined::is_undefined")]
     pub locations: MaybeUndefined<Vec<ToolCallLocation>>,
     /// Raw input parameters sent to the tool.
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default, skip_serializing_if = "MaybeUndefined::is_undefined")]
     pub raw_input: MaybeUndefined<serde_json::Value>,
     /// Raw output returned by the tool.
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default, skip_serializing_if = "MaybeUndefined::is_undefined")]
     pub raw_output: MaybeUndefined<serde_json::Value>,
     /// Client-initiated controls this tool call currently supports, such as cancellation.
@@ -1295,6 +1291,51 @@ mod tests {
     use super::*;
     use crate::MaybeUndefined;
     use serde_json::{from_value, json, to_value};
+
+    #[test]
+    fn tool_call_update_preserves_raw_json() {
+        let values = [
+            json!({"limit": 2}),
+            json!([1, null]),
+            json!("text"),
+            json!(42),
+            json!(false),
+        ];
+
+        for (input, output) in values.iter().zip(values.iter().cycle().skip(1)) {
+            let payload =
+                format!(r#"{{"toolCallId":"tc_1","rawInput":{input},"rawOutput":{output}}}"#);
+            let update: ToolCallUpdate = serde_json::from_str(&payload).unwrap();
+            assert_eq!(update.raw_input.value(), Some(input));
+            assert_eq!(update.raw_output.value(), Some(output));
+        }
+    }
+
+    #[test]
+    fn tool_call_update_distinguishes_missing_and_null_raw_json() {
+        let omitted: ToolCallUpdate = serde_json::from_str(r#"{"toolCallId":"tc_1"}"#).unwrap();
+        assert_eq!(omitted.raw_input, MaybeUndefined::Undefined);
+        assert_eq!(omitted.raw_output, MaybeUndefined::Undefined);
+
+        let cleared: ToolCallUpdate =
+            serde_json::from_str(r#"{"toolCallId":"tc_1","rawInput":null,"rawOutput":null}"#)
+                .unwrap();
+        assert_eq!(cleared.raw_input, MaybeUndefined::Null);
+        assert_eq!(cleared.raw_output, MaybeUndefined::Null);
+    }
+
+    #[test]
+    fn tool_call_update_rejects_malformed_raw_json() {
+        // Use from_str to exercise serde_json's internal raw_value key.
+        let malformed = r#"{"$serde_json::private::RawValue":"not-json"}"#;
+        for field in ["rawInput", "rawOutput"] {
+            let payload = format!(r#"{{"toolCallId":"tc_1","{field}":{malformed}}}"#);
+            assert!(
+                serde_json::from_str::<ToolCallUpdate>(&payload).is_err(),
+                "ToolCallUpdate accepted malformed {field}"
+            );
+        }
+    }
 
     #[test]
     fn tool_call_serializes_as_upsert() {

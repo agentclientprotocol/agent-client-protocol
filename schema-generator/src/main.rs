@@ -1155,6 +1155,26 @@ mod schema_annotation_tests {
     }
 
     #[test]
+    fn published_tool_call_raw_io_has_no_default_on_error_extension() {
+        let schema = schema_value_for_publication(&root_schema_value());
+        let definitions = [
+            "ToolCallUpdate",
+            #[cfg(not(feature = "unstable_protocol_v2"))]
+            "ToolCall",
+        ];
+
+        for definition in definitions {
+            for field in ["rawInput", "rawOutput"] {
+                let property = property_schema(&schema, definition, field);
+                assert!(
+                    property.get(DEFAULT_ON_ERROR_EXTENSION).is_none(),
+                    "{definition}.{field} must not carry {DEFAULT_ON_ERROR_EXTENSION}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn generated_schema_includes_tolerant_deserialization_extensions() {
         let schema = root_schema_value();
 

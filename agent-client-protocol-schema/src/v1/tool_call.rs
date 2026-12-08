@@ -67,13 +67,9 @@ pub struct ToolCall {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub locations: Vec<ToolCallLocation>,
     /// Raw input parameters sent to the tool.
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
     pub raw_input: Option<serde_json::Value>,
     /// Raw output returned by the tool.
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
     pub raw_output: Option<serde_json::Value>,
     /// The _meta property is reserved by ACP to allow clients and agents to attach additional
@@ -298,13 +294,9 @@ pub struct ToolCallUpdateFields {
     #[serde(default)]
     pub locations: Option<Vec<ToolCallLocation>>,
     /// Update the raw input.
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
     pub raw_input: Option<serde_json::Value>,
     /// Update the raw output.
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
     pub raw_output: Option<serde_json::Value>,
 }
@@ -861,6 +853,64 @@ mod tests {
         );
     }
     use super::*;
+
+    #[test]
+    fn tool_calls_preserve_raw_json() {
+        let values = [
+            serde_json::json!({"limit": 2}),
+            serde_json::json!([1, null]),
+            serde_json::json!("text"),
+            serde_json::json!(42),
+            serde_json::json!(false),
+        ];
+
+        for (input, output) in values.iter().zip(values.iter().cycle().skip(1)) {
+            let payload = format!(
+                r#"{{"toolCallId":"tc_1","title":"Example","rawInput":{input},"rawOutput":{output}}}"#
+            );
+            let call: ToolCall = serde_json::from_str(&payload).unwrap();
+            assert_eq!(call.raw_input.as_ref(), Some(input));
+            assert_eq!(call.raw_output.as_ref(), Some(output));
+
+            let update: ToolCallUpdate = serde_json::from_str(&payload).unwrap();
+            assert_eq!(update.fields.raw_input.as_ref(), Some(input));
+            assert_eq!(update.fields.raw_output.as_ref(), Some(output));
+        }
+    }
+
+    #[test]
+    fn tool_calls_treat_missing_and_null_raw_json_as_none() {
+        for payload in [
+            r#"{"toolCallId":"tc_1","title":"Example"}"#,
+            r#"{"toolCallId":"tc_1","title":"Example","rawInput":null,"rawOutput":null}"#,
+        ] {
+            let call: ToolCall = serde_json::from_str(payload).unwrap();
+            assert_eq!(call.raw_input, None);
+            assert_eq!(call.raw_output, None);
+
+            let update: ToolCallUpdate = serde_json::from_str(payload).unwrap();
+            assert_eq!(update.fields.raw_input, None);
+            assert_eq!(update.fields.raw_output, None);
+        }
+    }
+
+    #[test]
+    fn tool_calls_reject_malformed_raw_json() {
+        // Use from_str to exercise serde_json's internal raw_value key.
+        let malformed = r#"{"$serde_json::private::RawValue":"not-json"}"#;
+        for field in ["rawInput", "rawOutput"] {
+            let payload =
+                format!(r#"{{"toolCallId":"tc_1","title":"Example","{field}":{malformed}}}"#);
+            assert!(
+                serde_json::from_str::<ToolCall>(&payload).is_err(),
+                "ToolCall accepted malformed {field}"
+            );
+            assert!(
+                serde_json::from_str::<ToolCallUpdate>(&payload).is_err(),
+                "ToolCallUpdate accepted malformed {field}"
+            );
+        }
+    }
 
     #[test]
     fn tool_call_name_is_optional_and_null_is_equivalent_to_omission() {

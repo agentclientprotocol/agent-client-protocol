@@ -403,12 +403,10 @@
           "x-deserialize-skip-invalid-items": true
         },
         "rawInput": {
-          "description": "Raw input parameters sent to the tool.",
-          "x-deserialize-default-on-error": true
+          "description": "Raw input parameters sent to the tool."
         },
         "rawOutput": {
-          "description": "Raw output returned by the tool.",
-          "x-deserialize-default-on-error": true
+          "description": "Raw output returned by the tool."
         },
         "capabilities": {
           "description": "Client-initiated controls this tool call currently supports, such as cancellation.\n\nOmission leaves the capabilities unchanged, `null` clears them, and an object replaces\nthe whole previous value. A new tool call starts with none.",
