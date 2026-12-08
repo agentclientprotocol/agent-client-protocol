@@ -73,6 +73,25 @@ macro_rules! shared_tests {
         }
 
         #[test]
+        fn auth_status_query_and_update_keep_their_payloads() {
+            request_case!(ClientRequest, AgentResponse, AuthStatusRequest => AuthStatusResponse,
+                "auth/status", json!({}),
+                json!({"state": "authenticated", "accounts": [{"label": "Claude Max", "active": true}]}));
+
+            let params = json!({"state": "unauthenticated"});
+            let parsed = AgentNotification::from_method_and_params("auth/status_update", &params)
+                .unwrap();
+            assert!(matches!(parsed, AgentNotification::AuthStatusUpdateNotification(_)));
+            assert_eq!(parsed.method(), "auth/status_update");
+            assert_eq!(serde_json::to_value(parsed).unwrap(), params);
+            // `state` is required, so an empty payload is an error, not an extension.
+            assert!(matches!(
+                AgentNotification::from_method_and_params("auth/status_update", &json!({})),
+                Err(MethodDispatchError::InvalidPayload { .. })
+            ));
+        }
+
+        #[test]
         fn unknown_methods_are_not_inferred_from_payloads() {
             let method = "session/unknown";
             macro_rules! unknown_params {
@@ -178,7 +197,7 @@ macro_rules! shared_tests {
                 (cfg!(feature = "unstable_llm_providers"), "providers/list"),
                 (cfg!(feature = "unstable_llm_providers"), "providers/set"),
                 (cfg!(feature = "unstable_llm_providers"), "providers/disable"),
-                (cfg!(feature = "unstable_auth_status"), "auth/status"),
+                (cfg!(feature = "unstable_quota"), "quota/status"),
                 (cfg!(feature = "unstable_session_fork"), "session/fork"),
                 (cfg!(feature = "unstable_session_archive"), "session/archive"),
                 (cfg!(feature = "unstable_session_archive"), "session/unarchive"),

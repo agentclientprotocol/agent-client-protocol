@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.0.0-beta.5](https://github.com/agentclientprotocol/agent-client-protocol/compare/schema-v2.0.0-beta.4...schema-v2.0.0-beta.5) - 2026-12-07
+
+### Added
+
+- *(schema)* stabilize authentication status ([#3071](https://github.com/agentclientprotocol/agent-client-protocol/pull/3071))
+- *(unstable)* add quota/status method and quota/status_update notification ([#3069](https://github.com/agentclientprotocol/agent-client-protocol/pull/3069))
+- *(schema)* stabilize speed config option category ([#2997](https://github.com/agentclientprotocol/agent-client-protocol/pull/2997))
+
 ## [2.0.0-beta.4](https://github.com/agentclientprotocol/agent-client-protocol/compare/schema-v2.0.0-beta.3...schema-v2.0.0-beta.4) - 2026-11-23
 
 ### Added

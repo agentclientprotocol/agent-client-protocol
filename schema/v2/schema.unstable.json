@@ -2951,6 +2951,15 @@
                   ]
                 },
                 {
+                  "title": "QuotaStatusResponse",
+                  "description": "Successful result returned for a `quota/status` request.",
+                  "allOf": [
+                    {
+                      "$ref": "#/$defs/QuotaStatusResponse"
+                    }
+                  ]
+                },
+                {
                   "title": "NewSessionResponse",
                   "description": "Successful result returned for a `session/new` request.",
                   "allOf": [
@@ -3253,6 +3262,18 @@
           "anyOf": [
             {
               "$ref": "#/$defs/ProvidersCapabilities"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "x-deserialize-default-on-error": true
+        },
+        "quota": {
+          "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nQuota capabilities supported by the Agent.\n\nOptional. Omitted and `null` are equivalent and mean the Agent does not advertise support.\nSupplying `{}` means the Agent supports the `quota/status` method and can send\n`quota/status_update` notifications.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/QuotaCapabilities"
             },
             {
               "type": "null"
@@ -3765,7 +3786,7 @@
       "type": "object",
       "properties": {
         "status": {
-          "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nWhether the Agent supports the `auth/status` method.\n\nOptional. Omitted and `null` are equivalent and mean the Agent does not advertise support.\nSupplying `{}` means the Agent supports the `auth/status` method.",
+          "description": "Whether the Agent supports the `auth/status` method.\n\nOptional. Omitted and `null` are equivalent and mean the Agent does not advertise support.\nSupplying `{}` means the Agent supports the `auth/status` method and can send\n`auth/status_update` notifications.",
           "anyOf": [
             {
               "$ref": "#/$defs/AuthStatusCapabilities"
@@ -3785,7 +3806,7 @@
       }
     },
     "AuthStatusCapabilities": {
-      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nAuth status capabilities supported by the Agent.\n\nSupplying `{}` means the Agent supports the `auth/status` method.",
+      "description": "Authentication status capabilities supported by the Agent.\n\nSupplying `{}` means the Agent supports the `auth/status` method and can send\n`auth/status_update` notifications.\n\nSee protocol docs: [Authentication status](https://agentclientprotocol.com/protocol/v2/draft/authentication#authentication-status)",
       "type": "object",
       "properties": {
         "_meta": {
@@ -3798,6 +3819,18 @@
     },
     "ProvidersCapabilities": {
       "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nProvider configuration capabilities supported by the Agent.\n\nSupplying `{}` means the Agent supports provider configuration methods.",
+      "type": "object",
+      "properties": {
+        "_meta": {
+          "description": "The _meta property is reserved by ACP to allow Clients and Agents to attach additional\nmetadata to their interactions. Omitted and `null` are equivalent and mean no metadata.\nImplementations MUST NOT assign meaning to keys they do not recognize.\n\nSee protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/draft/extensibility)",
+          "type": ["object", "null"],
+          "x-deserialize-default-on-error": true,
+          "additionalProperties": true
+        }
+      }
+    },
+    "QuotaCapabilities": {
+      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nQuota capabilities supported by the Agent.\n\nSupplying `{}` means the Agent supports the `quota/status` method and can send\n`quota/status_update` notifications.",
       "type": "object",
       "properties": {
         "_meta": {
@@ -4184,11 +4217,11 @@
       "x-method": "auth/logout"
     },
     "AuthStatusResponse": {
-      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nResponse to the `auth/status` method.",
+      "description": "Response to the `auth/status` method.\n\nReports whether the user needs to sign in and which accounts the Agent uses.\n\nSee protocol docs: [Querying the status](https://agentclientprotocol.com/protocol/v2/draft/authentication#querying-the-status)",
       "type": "object",
       "properties": {
         "state": {
-          "description": "Whether the Agent can start sessions without the user signing in first.\n\nClients use this field to decide whether sign-in is needed. Clients MUST treat\nvalues they do not recognize as `unknown`.",
+          "description": "Whether the Agent can start a session without the user signing in first.\n\nClients use this field to decide whether to offer sign-in. Clients MUST treat\na value they do not recognize as `unknown`.",
           "allOf": [
             {
               "$ref": "#/$defs/AuthState"
@@ -4196,7 +4229,7 @@
           ]
         },
         "accounts": {
-          "description": "The accounts the Agent has configured, for display.\n\nOptional. Omitted and empty are equivalent and mean no accounts are reported.\nAgents that hold credentials for several providers or accounts SHOULD list each\nof them and mark the ones in effect with `active`.",
+          "description": "The accounts and credentials the Agent has configured, for display only.\n\nOptional. Omitted and empty are equivalent and mean no accounts are reported.\nAgents that hold several accounts or credentials SHOULD list each of them and\nmark the ones in use with `active`.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/AuthAccount"
@@ -4224,7 +4257,7 @@
       }
     },
     "AuthState": {
-      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nThe Agent's overall authentication state.",
+      "description": "The Agent's authentication state.\n\nIt says whether the user needs to sign in before the Agent can start a session.\n\nSee protocol docs: [States](https://agentclientprotocol.com/protocol/v2/draft/authentication#states)",
       "anyOf": [
         {
           "description": "Credentials are configured. This does not guarantee that they are valid.",
@@ -4254,20 +4287,20 @@
       ]
     },
     "AuthAccount": {
-      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nAn account or credential the Agent has configured, such as a signed-in user\naccount or an API key.\n\nAll fields are display information only. Clients MUST NOT use them as stable\naccount identifiers, and SHOULD NOT log them or send them elsewhere, such as to\ntelemetry.",
+      "description": "An account or credential the Agent has configured, such as a signed-in user\naccount or an API key.\n\nAll fields are for display only. Agents MUST NOT put secrets in any field.\nClients MUST NOT use the fields as stable account identifiers.\nClients SHOULD NOT log `name`, `email`, or `organization`, or send them\nelsewhere, such as to telemetry.\n\nSee protocol docs: [Accounts](https://agentclientprotocol.com/protocol/v2/draft/authentication#accounts)",
       "type": "object",
       "properties": {
         "label": {
-          "description": "Human-readable name for the account, suitable for display on its own as plain text,\nfor example `Claude Max`, `OpenAI API key`, or `Vertex AI`.",
+          "description": "Human-readable name for the account, in plain text, for example `Claude Max`,\n`OpenAI API key`, or `Vertex AI`. Clients can show it on its own.",
           "type": "string"
         },
         "description": {
-          "description": "Short plain-text description shown with the label, such as the credential source\n`API key helper`. Agents MUST NOT put credentials in this field.\n\nOptional. Omitted and `null` are equivalent and mean no description is reported.",
+          "description": "Short description shown with the label, in plain text, such as the credential\nsource `API key helper`. Agents MUST NOT put credentials in this field.\n\nOptional. Omitted and `null` are equivalent and mean no description is reported.",
           "type": ["string", "null"],
           "x-deserialize-default-on-error": true
         },
         "active": {
-          "description": "Whether the Agent currently uses this account by default.\n\nSeveral accounts MAY be active, for example one per provider.\n\nOptional. Omitted and `null` are equivalent and mean the Agent does not indicate whether this account is in effect.",
+          "description": "Whether the Agent currently uses this account by default.\n\nSeveral accounts can be active, for example one per provider.\n\nOptional. Omitted and `null` are equivalent and mean the Agent does not say whether it uses this account.",
           "type": ["boolean", "null"],
           "x-deserialize-default-on-error": true
         },
@@ -4294,6 +4327,226 @@
         }
       },
       "required": ["label"]
+    },
+    "QuotaStatusResponse": {
+      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nResponse to the `quota/status` method.\n\nA snapshot of the quota of the accounts the Agent uses. It replaces the snapshot the\nClient holds.",
+      "type": "object",
+      "properties": {
+        "pools": {
+          "description": "Every quota pool the Agent knows about, in display order.\n\nRequired. An empty list means the Agent has no quota data for the accounts it uses.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/QuotaPool"
+          },
+          "x-deserialize-default-on-error": true,
+          "x-deserialize-skip-invalid-items": true
+        },
+        "_meta": {
+          "description": "The _meta property is reserved by ACP to allow Clients and Agents to attach additional\nmetadata to their interactions. Omitted and `null` are equivalent and mean no metadata.\nImplementations MUST NOT assign meaning to keys they do not recognize.\n\nSee protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/draft/extensibility)",
+          "type": ["object", "null"],
+          "x-deserialize-default-on-error": true,
+          "additionalProperties": true
+        }
+      },
+      "required": ["pools"],
+      "x-side": "agent",
+      "x-method": "quota/status",
+      "x-state": {
+        "agent": [
+          {
+            "action": "replace",
+            "target": "quotaStatus"
+          }
+        ]
+      }
+    },
+    "QuotaPool": {
+      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nAn allowance that usage counts against, such as a plan allowance, a per-model\nallowance, a credit balance, or a budget for extra usage.",
+      "type": "object",
+      "properties": {
+        "poolId": {
+          "description": "Identifies the pool. Unique within the snapshot.\n\nThe Agent chooses the value and SHOULD keep it the same across snapshots and\nconnections. Clients do not interpret it.",
+          "allOf": [
+            {
+              "$ref": "#/$defs/QuotaPoolId"
+            }
+          ]
+        },
+        "label": {
+          "description": "Human-readable name for the pool, suitable for display on its own as plain text,\nfor example `Plan usage`.\n\nOptional. Omitted and `null` are equivalent and mean no label is reported.",
+          "type": ["string", "null"],
+          "x-deserialize-default-on-error": true
+        },
+        "description": {
+          "description": "Short plain-text description shown with the label, for example the reason the pool\nis unavailable.\n\nOptional. Omitted and `null` are equivalent and mean no description is reported.",
+          "type": ["string", "null"],
+          "x-deserialize-default-on-error": true
+        },
+        "state": {
+          "description": "Whether the pool can be used now.\n\nOptional. Omitted and `null` are equivalent and mean the Agent does not know.\nClients MUST treat values they do not recognize as `unavailable`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/QuotaPoolState"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "x-deserialize-default-on-error": true
+        },
+        "meters": {
+          "description": "The measurements of this pool, in display order.\n\nRequired. The list can be empty, for example for a pool that is not enabled.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/QuotaMeter"
+          },
+          "x-deserialize-default-on-error": true,
+          "x-deserialize-skip-invalid-items": true
+        },
+        "_meta": {
+          "description": "The _meta property is reserved by ACP to allow Clients and Agents to attach additional\nmetadata to their interactions. Omitted and `null` are equivalent and mean no metadata.\nImplementations MUST NOT assign meaning to keys they do not recognize.\n\nSee protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/draft/extensibility)",
+          "type": ["object", "null"],
+          "x-deserialize-default-on-error": true,
+          "additionalProperties": true
+        }
+      },
+      "required": ["poolId", "meters"]
+    },
+    "QuotaPoolId": {
+      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nTyped identifier of a quota pool.",
+      "type": "string"
+    },
+    "QuotaPoolState": {
+      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nWhether a quota pool can be used.",
+      "anyOf": [
+        {
+          "description": "The pool can be used.",
+          "type": "string",
+          "const": "available"
+        },
+        {
+          "description": "A limit of the pool has been reached, or its balance is used up.",
+          "type": "string",
+          "const": "exhausted"
+        },
+        {
+          "description": "The pool cannot be used for another reason, such as a setting or a policy.",
+          "type": "string",
+          "const": "unavailable"
+        },
+        {
+          "title": "other",
+          "description": "Custom or future pool state.\n\nValues beginning with `_` are reserved for implementation-specific\nextensions. Unknown values that do not begin with `_` are reserved for\nfuture ACP variants.",
+          "type": "string"
+        }
+      ]
+    },
+    "QuotaMeter": {
+      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nOne measurement of a quota pool, such as a 5-hour window, a weekly window, a balance,\nor a spend cap.\n\nEvery value is optional. Agents report what their provider reports, and MUST NOT make\nup a value that the provider did not report.",
+      "type": "object",
+      "properties": {
+        "meterId": {
+          "description": "Identifies the meter. Unique within its pool.\n\nThe Agent chooses the value and keeps it stable, as it does for the pool\nidentifier. Clients do not interpret it.",
+          "allOf": [
+            {
+              "$ref": "#/$defs/QuotaMeterId"
+            }
+          ]
+        },
+        "label": {
+          "description": "Human-readable name for the meter, suitable for display on its own as plain text,\nfor example `5-hour limit`.\n\nOptional. Omitted and `null` are equivalent and mean no label is reported.",
+          "type": ["string", "null"],
+          "x-deserialize-default-on-error": true
+        },
+        "usedPercent": {
+          "description": "Percentage of the limit that is used, from 0 to 100. The value can be above 100\nwhen the provider reports usage over the limit.\n\nOptional. Omitted and `null` are equivalent and mean no percentage is reported.",
+          "type": ["number", "null"],
+          "format": "double",
+          "x-deserialize-default-on-error": true
+        },
+        "used": {
+          "description": "Amount used in the current window or period, in `unit`.\n\nOptional. Omitted and `null` are equivalent and mean no used amount is reported.",
+          "type": ["number", "null"],
+          "format": "double",
+          "x-deserialize-default-on-error": true
+        },
+        "limit": {
+          "description": "Size of the limit, in `unit`.\n\nOptional. Omitted and `null` are equivalent and mean no limit is reported.\nNeither means that the meter is unlimited.",
+          "type": ["number", "null"],
+          "format": "double",
+          "x-deserialize-default-on-error": true
+        },
+        "remaining": {
+          "description": "Amount left, in `unit`, for example a balance.\n\nOptional. Omitted and `null` are equivalent and mean no remaining amount is reported.",
+          "type": ["number", "null"],
+          "format": "double",
+          "x-deserialize-default-on-error": true
+        },
+        "unit": {
+          "description": "Unit of `used`, `limit`, and `remaining`: an ISO 4217 currency code (three uppercase\nletters, such as `USD`), or another unit in lowercase, such as `requests`, `tokens`,\nor `credits`. A currency amount is in the currency's main unit, for example `12.5`\nwith `USD`.\n\nOptional. Omitted and `null` are equivalent and mean the provider did not report a\nunit. Agents MUST NOT guess a unit that the provider did not report.",
+          "type": ["string", "null"],
+          "x-deserialize-default-on-error": true
+        },
+        "window": {
+          "description": "Length of the window or period as an ISO 8601 duration, such as `PT5H`, `P7D`, or\n`P1M`. Agents SHOULD send it whenever the provider reports the length.\n\nOptional. Omitted and `null` are equivalent and mean no length is reported.",
+          "type": ["string", "null"],
+          "x-deserialize-default-on-error": true
+        },
+        "resetsAt": {
+          "description": "RFC 3339 timestamp of when the window or period resets.\n\nOptional. Omitted and `null` are equivalent and mean no reset time is reported.",
+          "type": ["string", "null"],
+          "format": "date-time",
+          "x-deserialize-default-on-error": true
+        },
+        "status": {
+          "description": "How close the meter is to its limit, as judged by the Agent or its provider.\n\nOptional. Omitted and `null` are equivalent and mean no status is reported.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/QuotaMeterStatus"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "x-deserialize-default-on-error": true
+        },
+        "_meta": {
+          "description": "The _meta property is reserved by ACP to allow Clients and Agents to attach additional\nmetadata to their interactions. Omitted and `null` are equivalent and mean no metadata.\nImplementations MUST NOT assign meaning to keys they do not recognize.\n\nSee protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/draft/extensibility)",
+          "type": ["object", "null"],
+          "x-deserialize-default-on-error": true,
+          "additionalProperties": true
+        }
+      },
+      "required": ["meterId"]
+    },
+    "QuotaMeterId": {
+      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nTyped identifier of a quota meter. It is unique within its pool.",
+      "type": "string"
+    },
+    "QuotaMeterStatus": {
+      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nHow close a quota meter is to its limit.",
+      "anyOf": [
+        {
+          "description": "Within the limit.",
+          "type": "string",
+          "const": "ok"
+        },
+        {
+          "description": "Close to the limit.",
+          "type": "string",
+          "const": "warning"
+        },
+        {
+          "description": "The limit has been reached.",
+          "type": "string",
+          "const": "exceeded"
+        },
+        {
+          "title": "other",
+          "description": "Custom or future meter status.\n\nValues beginning with `_` are reserved for implementation-specific\nextensions. Unknown values that do not begin with `_` are reserved for\nfuture ACP variants.",
+          "type": "string"
+        }
+      ]
     },
     "NewSessionResponse": {
       "description": "Response from creating a new session.\n\nNew sessions default to `idle` until a state update reports otherwise.\nUpdates may arrive before or after this response. Clients MUST NOT overwrite\nan already-reported state when the response arrives.\n\nAn Agent whose new session is not `idle` MUST send the session's\n`state_update` after this response.\n\nSee protocol docs: [Creating a Session](https://agentclientprotocol.com/protocol/v2/draft/session-setup#creating-a-session)",
@@ -5511,6 +5764,13 @@
           "const": -32022
         },
         {
+          "title": "Quota exceeded",
+          "description": "**Quota exceeded**: A quota limit was reached. The error data is a [`QuotaExceededErrorData`].\n\n**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.",
+          "type": "integer",
+          "format": "int32",
+          "const": -32003
+        },
+        {
           "title": "Other",
           "description": "Other undefined error code.",
           "type": "integer",
@@ -5534,6 +5794,14 @@
           "allOf": [
             {
               "$ref": "#/$defs/SessionNotFoundErrorData"
+            }
+          ]
+        },
+        {
+          "title": "QuotaExceeded",
+          "allOf": [
+            {
+              "$ref": "#/$defs/QuotaExceededErrorData"
             }
           ]
         },
@@ -5590,6 +5858,48 @@
         }
       },
       "required": ["sessionId"]
+    },
+    "QuotaExceededErrorData": {
+      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nData for the `-32003` (Quota exceeded) error.\n\nEvery field is optional. `poolId` and `meterId` match the snapshot the Client holds from\n`quota/status` or `quota/status_update`. Agents that do not advertise the `quota`\ncapability SHOULD omit them.",
+      "type": "object",
+      "properties": {
+        "poolId": {
+          "description": "The pool whose limit was reached. Matches a `poolId` in the snapshot.\n\nOptional. Omitted and `null` are equivalent and mean the pool is not reported.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/QuotaPoolId"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "x-deserialize-default-on-error": true
+        },
+        "meterId": {
+          "description": "The meter whose limit was reached. Matches a `meterId` in that pool.\n\nOptional. Omitted and `null` are equivalent and mean the meter is not reported.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/QuotaMeterId"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "x-deserialize-default-on-error": true
+        },
+        "resetsAt": {
+          "description": "RFC 3339 timestamp of when the limit resets. It repeats the `resetsAt` of the meter,\nso Clients can use the error without the snapshot.\n\nOptional. Omitted and `null` are equivalent and mean no reset time is reported.",
+          "type": ["string", "null"],
+          "format": "date-time",
+          "x-deserialize-default-on-error": true
+        },
+        "_meta": {
+          "description": "The _meta property is reserved by ACP to allow Clients and Agents to attach additional\nmetadata to their interactions. Omitted and `null` are equivalent and mean no metadata.\nImplementations MUST NOT assign meaning to keys they do not recognize.\n\nSee protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/draft/extensibility)",
+          "type": ["object", "null"],
+          "x-deserialize-default-on-error": true,
+          "additionalProperties": true
+        }
+      }
     },
     "ErrorStopReason": {
       "description": "Details of a failure that ended active work.",
@@ -6143,10 +6453,19 @@
                 },
                 {
                   "title": "AuthStatusUpdateNotification",
-                  "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nNotification that the Agent's authentication state changed.\n\nOnly sent by Agents that advertise the `auth.status` capability.",
+                  "description": "Notification that the Agent's authentication status changed.\n\nOnly sent by Agents that advertise the `auth.status` capability.\n\nSee protocol docs: [Status updates](https://agentclientprotocol.com/protocol/v2/draft/authentication#status-updates)",
                   "allOf": [
                     {
                       "$ref": "#/$defs/AuthStatusUpdateNotification"
+                    }
+                  ]
+                },
+                {
+                  "title": "QuotaStatusUpdateNotification",
+                  "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nNotification that the quota of the accounts the Agent uses changed.\n\nOnly sent by Agents that advertise the `quota` capability.",
+                  "allOf": [
+                    {
+                      "$ref": "#/$defs/QuotaStatusUpdateNotification"
                     }
                   ]
                 },
@@ -8734,11 +9053,11 @@
       }
     },
     "AuthStatusUpdateNotification": {
-      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nNotification sent by the Agent when its authentication status changes.\n\nCarries the same fields as the `auth/status` response. Agents that advertise the\n`auth.status` capability MAY send it at any time after `initialize`, and SHOULD only\nsend it when the reported status differs from the last one sent on the connection.",
+      "description": "Notification the Agent sends when its authentication status changes.\n\nCarries the same fields as the `auth/status` response. Each notification is a\ncomplete snapshot that replaces the status the Client holds. It applies to the\nwhole connection, not to one session.\n\nAgents that advertise the `auth.status` capability MAY send it at any time after\n`initialize`, and SHOULD only send it when the reported status differs from the\nlast one sent on the connection.\n\nSee protocol docs: [Status updates](https://agentclientprotocol.com/protocol/v2/draft/authentication#status-updates)",
       "type": "object",
       "properties": {
         "state": {
-          "description": "Whether the Agent can start sessions without the user signing in first.\n\nClients use this field to decide whether sign-in is needed. Clients MUST treat\nvalues they do not recognize as `unknown`.",
+          "description": "Whether the Agent can start a session without the user signing in first.\n\nClients use this field to decide whether to offer sign-in. Clients MUST treat\na value they do not recognize as `unknown`.",
           "allOf": [
             {
               "$ref": "#/$defs/AuthState"
@@ -8746,7 +9065,7 @@
           ]
         },
         "accounts": {
-          "description": "The accounts the Agent has configured, for display.\n\nOptional. Omitted and empty are equivalent and mean no accounts are reported.\nAgents that hold credentials for several providers or accounts SHOULD list each\nof them and mark the ones in effect with `active`.",
+          "description": "The accounts and credentials the Agent has configured, for display only.\n\nOptional. Omitted and empty are equivalent and mean no accounts are reported.\nAgents that hold several accounts or credentials SHOULD list each of them and\nmark the ones in use with `active`.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/AuthAccount"
@@ -8770,6 +9089,39 @@
           {
             "action": "replace",
             "target": "authStatus"
+          }
+        ]
+      }
+    },
+    "QuotaStatusUpdateNotification": {
+      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nNotification sent by the Agent when the quota data it holds changes.\n\nCarries the same fields as the `quota/status` response. Each notification is a full\nsnapshot that replaces the one the Client holds. Agents that advertise the `quota`\ncapability MAY send it at any time after `initialize`, and SHOULD NOT send a snapshot\nthat is the same as the last one sent on the connection.",
+      "type": "object",
+      "properties": {
+        "pools": {
+          "description": "Every quota pool the Agent knows about, in display order.\n\nRequired. An empty list means the Agent has no quota data for the accounts it uses.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/QuotaPool"
+          },
+          "x-deserialize-default-on-error": true,
+          "x-deserialize-skip-invalid-items": true
+        },
+        "_meta": {
+          "description": "The _meta property is reserved by ACP to allow Clients and Agents to attach additional\nmetadata to their interactions. Omitted and `null` are equivalent and mean no metadata.\nImplementations MUST NOT assign meaning to keys they do not recognize.\n\nSee protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/draft/extensibility)",
+          "type": ["object", "null"],
+          "x-deserialize-default-on-error": true,
+          "additionalProperties": true
+        }
+      },
+      "required": ["pools"],
+      "x-side": "client",
+      "x-method": "quota/status_update",
+      "x-scope": {},
+      "x-state": {
+        "agent": [
+          {
+            "action": "replace",
+            "target": "quotaStatus"
           }
         ]
       }
@@ -8855,10 +9207,19 @@
                 },
                 {
                   "title": "AuthStatusRequest",
-                  "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nQueries the Agent's current authentication state.\n\nThis method is only available if the Agent advertises the `auth.status` capability.\nIt MUST NOT change any Agent state, and Agents MUST NOT reject it with `-32000` (Authentication required).",
+                  "description": "Queries the Agent's current authentication status.\n\nThis method is only available if the Agent advertises the `auth.status` capability.\nAgents MUST NOT change any state when they handle it, and MUST NOT reject it\nwith `-32000` (Authentication required).\n\nSee protocol docs: [Querying the status](https://agentclientprotocol.com/protocol/v2/draft/authentication#querying-the-status)",
                   "allOf": [
                     {
                       "$ref": "#/$defs/AuthStatusRequest"
+                    }
+                  ]
+                },
+                {
+                  "title": "QuotaStatusRequest",
+                  "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nReturns a snapshot of the quota of the accounts the Agent uses.\n\nThis method is only available if the Agent advertises the `quota` capability.\nIt names no session.",
+                  "allOf": [
+                    {
+                      "$ref": "#/$defs/QuotaStatusRequest"
                     }
                   ]
                 },
@@ -9476,7 +9837,7 @@
       "x-method": "auth/logout"
     },
     "AuthStatusRequest": {
-      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nRequest parameters for the `auth/status` method.\n\nQueries the Agent's current authentication state without changing it.\n\nAgents MUST NOT reject it with `-32000` (Authentication required), since Clients call it to learn\nwhether authentication is required.",
+      "description": "Request parameters for the `auth/status` method.\n\nAsks the Agent for its current authentication status. The request has no\nparameters of its own.\n\nClients MUST NOT call this method unless the Agent advertises the `auth.status`\ncapability. Agents MUST NOT change any state when they handle it, and MUST NOT\nreject it with `-32000` (Authentication required), because Clients call it to\nlearn whether authentication is required.\n\nSee protocol docs: [Querying the status](https://agentclientprotocol.com/protocol/v2/draft/authentication#querying-the-status)",
       "type": "object",
       "properties": {
         "_meta": {
@@ -9488,6 +9849,20 @@
       },
       "x-side": "agent",
       "x-method": "auth/status"
+    },
+    "QuotaStatusRequest": {
+      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nRequest parameters for the `quota/status` method.\n\nAsks the Agent for a snapshot of every quota pool it knows about for the accounts it\nuses. The request names no session, so Clients can send it at any time after\n`initialize`.",
+      "type": "object",
+      "properties": {
+        "_meta": {
+          "description": "The _meta property is reserved by ACP to allow Clients and Agents to attach additional\nmetadata to their interactions. Omitted and `null` are equivalent and mean no metadata.\nImplementations MUST NOT assign meaning to keys they do not recognize.\n\nSee protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/draft/extensibility)",
+          "type": ["object", "null"],
+          "x-deserialize-default-on-error": true,
+          "additionalProperties": true
+        }
+      },
+      "x-side": "agent",
+      "x-method": "quota/status"
     },
     "NewSessionRequest": {
       "description": "Request parameters for creating a new session.\n\nSee protocol docs: [Creating a Session](https://agentclientprotocol.com/protocol/v2/draft/session-setup#creating-a-session)",
@@ -11450,6 +11825,10 @@
         "request": "#/$defs/SetProviderRequest",
         "result": "#/$defs/SetProviderResponse"
       },
+      "quota/status": {
+        "request": "#/$defs/QuotaStatusRequest",
+        "result": "#/$defs/QuotaStatusResponse"
+      },
       "session/archive": {
         "request": "#/$defs/ArchiveSessionRequest",
         "result": "#/$defs/ArchiveSessionResponse"
@@ -11528,6 +11907,9 @@
       "mcp/message": {
         "request": "#/$defs/MessageMcpRequest",
         "result": "#/$defs/MessageMcpResponse"
+      },
+      "quota/status_update": {
+        "notification": "#/$defs/QuotaStatusUpdateNotification"
       },
       "session/request_permission": {
         "request": "#/$defs/RequestPermissionRequest",
@@ -11742,6 +12124,16 @@
                     }
                   },
                   "required": ["params"]
+                },
+                {
+                  "properties": {
+                    "method": {
+                      "const": "quota/status"
+                    },
+                    "params": {
+                      "$ref": "#/$defs/QuotaStatusRequest"
+                    }
+                  }
                 },
                 {
                   "properties": {
@@ -12050,6 +12442,17 @@
                     },
                     "params": {
                       "$ref": "#/$defs/CompleteElicitationNotification"
+                    }
+                  },
+                  "required": ["params"]
+                },
+                {
+                  "properties": {
+                    "method": {
+                      "const": "quota/status_update"
+                    },
+                    "params": {
+                      "$ref": "#/$defs/QuotaStatusUpdateNotification"
                     }
                   },
                   "required": ["params"]

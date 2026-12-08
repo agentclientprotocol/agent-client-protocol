@@ -133,6 +133,80 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/e
 
 </ResponseField>
 
+<a id="auth-status"></a>
+### <span class="font-mono">auth/status</span>
+
+Queries the Agent's current authentication status.
+
+This method is only available if the Agent advertises the `auth.status` capability.
+Agents MUST NOT change any state when they handle it, and MUST NOT reject it
+with `-32000` (Authentication required).
+
+See protocol docs: [Querying the status](https://agentclientprotocol.com/protocol/v2/authentication#querying-the-status)
+
+#### <span class="font-mono">AuthStatusRequest</span>
+
+Request parameters for the `auth/status` method.
+
+Asks the Agent for its current authentication status. The request has no
+parameters of its own.
+
+Clients MUST NOT call this method unless the Agent advertises the `auth.status`
+capability. Agents MUST NOT change any state when they handle it, and MUST NOT
+reject it with `-32000` (Authentication required), because Clients call it to
+learn whether authentication is required.
+
+See protocol docs: [Querying the status](https://agentclientprotocol.com/protocol/v2/authentication#querying-the-status)
+
+**Type:** Object
+
+**Properties:**
+
+<ResponseField name="_meta" type={"object | null"} >
+  The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
+Implementations MUST NOT assign meaning to keys they do not recognize.
+
+See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
+
+</ResponseField>
+
+#### <span class="font-mono">AuthStatusResponse</span>
+
+Response to the `auth/status` method.
+
+Reports whether the user needs to sign in and which accounts the Agent uses.
+
+See protocol docs: [Querying the status](https://agentclientprotocol.com/protocol/v2/authentication#querying-the-status)
+
+**Type:** Object
+
+**Properties:**
+
+<ResponseField name="_meta" type={"object | null"} >
+  The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
+Implementations MUST NOT assign meaning to keys they do not recognize.
+
+See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
+
+</ResponseField>
+<ResponseField name="accounts" type={<a href="#authaccount">AuthAccount[]</a>} >
+  The accounts and credentials the Agent has configured, for display only.
+
+Optional. Omitted and empty are equivalent and mean no accounts are reported.
+Agents that hold several accounts or credentials SHOULD list each of them and
+mark the ones in use with `active`.
+
+</ResponseField>
+<ResponseField name="state" type={<a href="#authstate">AuthState</a>} required>
+  Whether the Agent can start a session without the user signing in first.
+
+Clients use this field to decide whether to offer sign-in. Clients MUST treat
+a value they do not recognize as `unknown`.
+
+</ResponseField>
+
 ### <span class="font-mono">initialize</span>
 
 Establishes the connection with a Client and negotiates protocol capabilities.
@@ -756,7 +830,7 @@ NOT restore servers from earlier requests.
 Optional. Omitted and `null` are equivalent, and the Agent MUST NOT replay
 previous conversation history. Replay cursors are inclusive:
 replay includes the position identified by the cursor. Supplying
-`\{ "type": "start" \}` means the Agent MUST replay all retained
+`{ "type": "start" }` means the Agent MUST replay all retained
 conversation history before responding.
 
 Agents MUST reject unsupported cursor types or malformed cursor values
@@ -1065,6 +1139,57 @@ Defines the requests and notifications that Agents send to Clients. Some are opt
 Clients are typically code editors (IDEs, text editors) that provide the interface
 between users and AI agents. They manage the environment, handle user interactions,
 and control access to resources.
+
+<a id="auth-status_update"></a>
+### <span class="font-mono">auth/status_update</span>
+
+Notification that the Agent's authentication status changed.
+
+Only sent by Agents that advertise the `auth.status` capability.
+
+See protocol docs: [Status updates](https://agentclientprotocol.com/protocol/v2/authentication#status-updates)
+
+#### <span class="font-mono">AuthStatusUpdateNotification</span>
+
+Notification the Agent sends when its authentication status changes.
+
+Carries the same fields as the `auth/status` response. Each notification is a
+complete snapshot that replaces the status the Client holds. It applies to the
+whole connection, not to one session.
+
+Agents that advertise the `auth.status` capability MAY send it at any time after
+`initialize`, and SHOULD only send it when the reported status differs from the
+last one sent on the connection.
+
+See protocol docs: [Status updates](https://agentclientprotocol.com/protocol/v2/authentication#status-updates)
+
+**Type:** Object
+
+**Properties:**
+
+<ResponseField name="_meta" type={"object | null"} >
+  The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
+Implementations MUST NOT assign meaning to keys they do not recognize.
+
+See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
+
+</ResponseField>
+<ResponseField name="accounts" type={<a href="#authaccount">AuthAccount[]</a>} >
+  The accounts and credentials the Agent has configured, for display only.
+
+Optional. Omitted and empty are equivalent and mean no accounts are reported.
+Agents that hold several accounts or credentials SHOULD list each of them and
+mark the ones in use with `active`.
+
+</ResponseField>
+<ResponseField name="state" type={<a href="#authstate">AuthState</a>} required>
+  Whether the Agent can start a session without the user signing in first.
+
+Clients use this field to decide whether to offer sign-in. Clients MUST treat
+a value they do not recognize as `unknown`.
+
+</ResponseField>
 
 <a id="elicitation-complete"></a>
 ### <span class="font-mono">elicitation/complete</span>
@@ -1624,6 +1749,14 @@ Implementations MUST NOT assign meaning to keys they do not recognize.
 See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
 
 </ResponseField>
+<ResponseField name="status" type={<><span><a href="#authstatuscapabilities">AuthStatusCapabilities</a></span><span> | null</span></>} >
+  Whether the Agent supports the `auth/status` method.
+
+Optional. Omitted and `null` are equivalent and mean the Agent does not advertise support.
+Supplying `{}` means the Agent supports the `auth/status` method and can send
+`auth/status_update` notifications.
+
+</ResponseField>
 
 ## <span class="font-mono">AgentCapabilities</span>
 
@@ -1659,7 +1792,7 @@ non-empty `authMethods` list in the `initialize` response.
   Session capabilities supported by the Agent.
 
 Optional. Omitted and `null` are equivalent and mean the Agent does not support the
-`session/*` methods. Supplying `\{\}` means the Agent supports the
+`session/*` methods. Supplying `{}` means the Agent supports the
 baseline session methods: `session/new`, `session/list`,
 `session/resume`, `session/close`, `session/prompt`, `session/cancel`,
 and `session/update`.
@@ -1815,6 +1948,68 @@ Omitted and `null` are equivalent and mean no annotations are provided.
 </ResponseField>
 <ResponseField name="mimeType" type={<a href="#mediatype">MediaType</a>} required>
   MIME type describing the encoded media payload.
+</ResponseField>
+
+## <span class="font-mono">AuthAccount</span>
+
+An account or credential the Agent has configured, such as a signed-in user
+account or an API key.
+
+All fields are for display only. Agents MUST NOT put secrets in any field.
+Clients MUST NOT use the fields as stable account identifiers.
+Clients SHOULD NOT log `name`, `email`, or `organization`, or send them
+elsewhere, such as to telemetry.
+
+See protocol docs: [Accounts](https://agentclientprotocol.com/protocol/v2/authentication#accounts)
+
+**Type:** Object
+
+**Properties:**
+
+<ResponseField name="_meta" type={"object | null"} >
+  The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
+Implementations MUST NOT assign meaning to keys they do not recognize.
+
+See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
+
+</ResponseField>
+<ResponseField name="active" type={"boolean | null"} >
+  Whether the Agent currently uses this account by default.
+
+Several accounts can be active, for example one per provider.
+
+Optional. Omitted and `null` are equivalent and mean the Agent does not say whether it uses this account.
+
+</ResponseField>
+<ResponseField name="description" type={"string | null"} >
+  Short description shown with the label, in plain text, such as the credential
+source `API key helper`. Agents MUST NOT put credentials in this field.
+
+Optional. Omitted and `null` are equivalent and mean no description is reported.
+
+</ResponseField>
+<ResponseField name="email" type={"string | null"} >
+  Email address of the user.
+
+Optional. Omitted and `null` are equivalent and mean no email is reported.
+
+</ResponseField>
+<ResponseField name="label" type={"string"} required>
+  Human-readable name for the account, in plain text, for example `Claude Max`,
+`OpenAI API key`, or `Vertex AI`. Clients can show it on its own.
+</ResponseField>
+<ResponseField name="name" type={"string | null"} >
+  Display name of the user, such as a username or full name.
+
+Optional. Omitted and `null` are equivalent and mean no name is reported.
+
+</ResponseField>
+<ResponseField name="organization" type={"string | null"} >
+  Display name of the organization, team, or workspace the account is using.
+
+Optional. Omitted and `null` are equivalent and mean no organization is reported.
+
 </ResponseField>
 
 ## <span class="font-mono">AuthMethod</span>
@@ -2013,6 +2208,64 @@ same-named variables in the base launch configuration.
 </ResponseField>
 <ResponseField name="name" type={"string"} required>
   Human-readable name of the authentication method, shown to users as plain text.
+</ResponseField>
+
+## <span class="font-mono">AuthState</span>
+
+The Agent's authentication state.
+
+It says whether the user needs to sign in before the Agent can start a session.
+
+See protocol docs: [States](https://agentclientprotocol.com/protocol/v2/authentication#states)
+
+**Type:** Union
+
+<ResponseField name="authenticated" type="string">
+  Credentials are configured. This does not guarantee that they are valid.
+</ResponseField>
+
+<ResponseField name="unauthenticated" type="string">
+  The user needs to sign in. This includes credentials that are missing,
+  expired, or known to be invalid.
+</ResponseField>
+
+<ResponseField name="not_required" type="string">
+  No authentication is needed, for example because the Agent uses a local model.
+</ResponseField>
+
+<ResponseField name="unknown" type="string">
+  The Agent cannot currently determine the state.
+</ResponseField>
+
+<ResponseField name="other" type="string">
+Custom or future authentication state.
+
+Values beginning with `_` are reserved for implementation-specific
+extensions. Unknown values that do not begin with `_` are reserved for
+future ACP variants.
+
+</ResponseField>
+
+## <span class="font-mono">AuthStatusCapabilities</span>
+
+Authentication status capabilities supported by the Agent.
+
+Supplying `{}` means the Agent supports the `auth/status` method and can send
+`auth/status_update` notifications.
+
+See protocol docs: [Authentication status](https://agentclientprotocol.com/protocol/v2/authentication#authentication-status)
+
+**Type:** Object
+
+**Properties:**
+
+<ResponseField name="_meta" type={"object | null"} >
+  The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
+Implementations MUST NOT assign meaning to keys they do not recognize.
+
+See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
+
 </ResponseField>
 
 ## <span class="font-mono">AvailableCommand</span>
@@ -2450,7 +2703,7 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/e
   Whether the Client supports `terminal` authentication methods.
 
 Optional. Omitted and `null` are equivalent and mean the Client does not advertise support.
-Supplying `\{\}` means the Client can reproduce the configured Agent
+Supplying `{}` means the Client can reproduce the configured Agent
 invocation in an interactive terminal, and the Agent MAY include
 `terminal` entries in its authentication methods.
 
@@ -3378,14 +3631,14 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/e
   Whether the Client supports form-based elicitation.
 
 Optional. Omitted and `null` are equivalent and mean form support is not advertised.
-Supplying `\{\}` explicitly advertises form support.
+Supplying `{}` explicitly advertises form support.
 
 </ResponseField>
 <ResponseField name="url" type={<><span><a href="#elicitationurlcapabilities">ElicitationUrlCapabilities</a></span><span> | null</span></>} >
   Whether the Client supports URL-based elicitation.
 
 Optional. Omitted and `null` are equivalent and mean the Client does not advertise support.
-Supplying `\{\}` means the Client supports URL-based elicitation.
+Supplying `{}` means the Client supports URL-based elicitation.
 
 </ResponseField>
 
@@ -3427,7 +3680,7 @@ other value.
 
 Form-based elicitation capabilities.
 
-Supplying `\{\}` means the Client supports form-based elicitation.
+Supplying `{}` means the Client supports form-based elicitation.
 
 **Type:** Object
 
@@ -3902,7 +4155,7 @@ session without a specific tool call.
 
 URL-based elicitation capabilities.
 
-Supplying `\{\}` means the Client supports URL-based elicitation.
+Supplying `{}` means the Client supports URL-based elicitation.
 
 **Type:** Object
 
@@ -4719,14 +4972,14 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/e
   Agent supports `http` MCP servers.
 
 Optional. Omitted and `null` are equivalent and mean the Agent does not advertise support.
-Supplying `\{\}` means the Agent supports HTTP MCP server transports.
+Supplying `{}` means the Agent supports HTTP MCP server transports.
 
 </ResponseField>
 <ResponseField name="stdio" type={<><span><a href="#mcpstdiocapabilities">McpStdioCapabilities</a></span><span> | null</span></>} >
   Agent supports `stdio` MCP servers.
 
 Optional. Omitted and `null` are equivalent and mean the Agent does not advertise support.
-Supplying `\{\}` means the Agent supports stdio MCP server transports.
+Supplying `{}` means the Agent supports stdio MCP server transports.
 
 </ResponseField>
 
@@ -4734,7 +4987,7 @@ Supplying `\{\}` means the Agent supports stdio MCP server transports.
 
 Capabilities for HTTP MCP server transports.
 
-Supplying `\{\}` means the Agent supports HTTP MCP server transports.
+Supplying `{}` means the Agent supports HTTP MCP server transports.
 
 **Type:** Object
 
@@ -4938,7 +5191,7 @@ Agents reject a request with a duplicate `name` with `-32602`.
 
 Capabilities for stdio MCP server transports.
 
-Supplying `\{\}` means the Agent supports stdio MCP server transports.
+Supplying `{}` means the Agent supports stdio MCP server transports.
 
 **Type:** Object
 
@@ -5573,7 +5826,7 @@ future ACP variants.
 
 Capabilities for audio content in prompt requests.
 
-Supplying `\{\}` means the Agent supports audio content in prompts.
+Supplying `{}` means the Agent supports audio content in prompts.
 
 **Type:** Object
 
@@ -5619,7 +5872,7 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/e
   Agent supports `audio` content blocks.
 
 Optional. Omitted and `null` are equivalent and mean the Agent does not advertise support.
-Supplying `\{\}` means the Agent supports audio content in prompts.
+Supplying `{}` means the Agent supports audio content in prompts.
 
 </ResponseField>
 <ResponseField name="embeddedContext" type={<><span><a href="#promptembeddedcontextcapabilities">PromptEmbeddedContextCapabilities</a></span><span> | null</span></>} >
@@ -5629,14 +5882,14 @@ When enabled, the Client is allowed to include `resource` content blocks
 in prompt requests for pieces of context that are referenced in the message.
 
 Optional. Omitted and `null` are equivalent and mean the Agent does not advertise support.
-Supplying `\{\}` means the Agent supports embedded context in prompts.
+Supplying `{}` means the Agent supports embedded context in prompts.
 
 </ResponseField>
 <ResponseField name="image" type={<><span><a href="#promptimagecapabilities">PromptImageCapabilities</a></span><span> | null</span></>} >
   Agent supports `image` content blocks.
 
 Optional. Omitted and `null` are equivalent and mean the Agent does not advertise support.
-Supplying `\{\}` means the Agent supports image content in prompts.
+Supplying `{}` means the Agent supports image content in prompts.
 
 </ResponseField>
 
@@ -5644,7 +5897,7 @@ Supplying `\{\}` means the Agent supports image content in prompts.
 
 Capabilities for embedded context in prompt requests.
 
-Supplying `\{\}` means the Agent supports embedded context in prompts.
+Supplying `{}` means the Agent supports embedded context in prompts.
 
 **Type:** Object
 
@@ -5663,7 +5916,7 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/e
 
 Capabilities for image content in prompt requests.
 
-Supplying `\{\}` means the Agent supports image content in prompts.
+Supplying `{}` means the Agent supports image content in prompts.
 
 **Type:** Object
 
@@ -6169,7 +6422,7 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/e
 
 Capabilities for additional session directories support.
 
-Supplying `\{\}` means the Agent supports the `additionalDirectories` field on
+Supplying `{}` means the Agent supports the `additionalDirectories` field on
 supported session lifecycle requests. Agents MAY return
 `SessionInfo.additionalDirectories` in `session/list` to report the
 complete ordered additional-root list associated with a listed session.
@@ -6191,7 +6444,7 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/e
 
 Capability to cancel work in a subagent session without ending that session.
 
-Supplying `\{\}` advertises support. An omitted or `null` `cancel` does not.
+Supplying `{}` advertises support. An omitted or `null` `cancel` does not.
 
 **Type:** Object
 
@@ -6210,7 +6463,7 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/e
 
 Session capabilities supported by the Agent.
 
-Supplying `\{\}` means the Agent supports the baseline session methods:
+Supplying `{}` means the Agent supports the baseline session methods:
 `session/new`, `session/list`, `session/resume`, `session/close`,
 `session/prompt`, `session/cancel`, and `session/update`.
 
@@ -6236,7 +6489,7 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/e
   Whether the Agent supports `additionalDirectories` on supported session lifecycle requests.
 
 Optional. Omitted and `null` are equivalent and mean the Agent does not advertise support.
-Supplying `\{\}` means the Agent supports `additionalDirectories` on
+Supplying `{}` means the Agent supports `additionalDirectories` on
 supported session lifecycle requests.
 
 Agents MAY return `SessionInfo.additionalDirectories` to report the
@@ -6247,7 +6500,7 @@ complete ordered additional-root list associated with a listed session.
   Whether the Agent supports `session/delete`.
 
 Optional. Omitted and `null` are equivalent and mean the Agent does not advertise support.
-Supplying `\{\}` means the Agent supports deleting sessions from `session/list`.
+Supplying `{}` means the Agent supports deleting sessions from `session/list`.
 
 </ResponseField>
 <ResponseField name="mcp" type={<><span><a href="#mcpcapabilities">McpCapabilities</a></span><span> | null</span></>} >
@@ -6269,7 +6522,7 @@ required by `session/prompt`.
   Whether the Agent supports `systemPrompt` on session lifecycle requests.
 
 Optional. Omitted and `null` are equivalent and mean the Agent does not advertise support.
-Supplying `\{\}` means the Agent supports `systemPrompt` in `append` mode.
+Supplying `{}` means the Agent supports `systemPrompt` in `append` mode.
 
 </ResponseField>
 
@@ -6549,7 +6802,7 @@ Unique identifier for a session configuration option value.
 
 Capabilities for the `session/delete` method.
 
-Supplying `\{\}` means the Agent supports deleting sessions from `session/list`.
+Supplying `{}` means the Agent supports deleting sessions from `session/list`.
 
 **Type:** Object
 
@@ -6797,7 +7050,7 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/e
 
 Capabilities for Client-provided system prompts.
 
-Supplying `\{\}` means the Agent supports `systemPrompt` on session lifecycle
+Supplying `{}` means the Agent supports `systemPrompt` on session lifecycle
 requests in `append` mode.
 
 **Type:** Object
@@ -6842,7 +7095,7 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/e
   Whether the Agent supports `override` mode.
 
 Optional. Omitted and `null` are equivalent and mean the Agent does not advertise support.
-Supplying `\{\}` means the Agent supports replacing its built-in default
+Supplying `{}` means the Agent supports replacing its built-in default
 instructions with the Client-provided system prompt.
 
 </ResponseField>
@@ -6851,7 +7104,7 @@ instructions with the Client-provided system prompt.
 
 Capabilities for the `override` system prompt mode.
 
-Supplying `\{\}` means the Agent supports replacing its built-in default
+Supplying `{}` means the Agent supports replacing its built-in default
 instructions with the Client-provided system prompt.
 
 **Type:** Object
@@ -7447,10 +7700,10 @@ call ID the Client has not seen before, omission or `null` means that no
 tool name is available.
 
 </ResponseField>
-<ResponseField name="rawInput" type={"object"} >
+<ResponseField name="rawInput" type={"any"} >
   Raw input parameters sent to the tool.
 </ResponseField>
-<ResponseField name="rawOutput" type={"object"} >
+<ResponseField name="rawOutput" type={"any"} >
   Raw output returned by the tool.
 </ResponseField>
 <ResponseField name="sessionUpdate" type={"string"} required>
@@ -8518,7 +8771,7 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/e
 <ResponseField name="cancel" type={<><span><a href="#sessioncancelcapabilities">SessionCancelCapabilities</a></span><span> | null</span></>} >
   Permits the Client to cancel this child's current work without ending
 the session. Omitted and `null` are equivalent and mean unsupported. An object (including
-`\{\}`) means supported.
+`{}`) means supported.
 </ResponseField>
 
 ## <span class="font-mono">SubagentUpdate</span>
@@ -8733,7 +8986,7 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/e
 
 Capabilities for terminal authentication methods.
 
-Supplying `\{\}` means the Client can reproduce the configured Agent
+Supplying `{}` means the Client can reproduce the configured Agent
 invocation in an interactive terminal and supports terminal authentication
 methods.
 
@@ -8754,7 +9007,7 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/e
 
 Capability to cancel a terminal with `terminal/cancel`.
 
-Supplying `\{\}` advertises support. An omitted or `null` `cancel` does not.
+Supplying `{}` advertises support. An omitted or `null` `cancel` does not.
 
 **Type:** Object
 
@@ -8790,7 +9043,7 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/e
 <ResponseField name="cancel" type={<><span><a href="#terminalcancelcapabilities">TerminalCancelCapabilities</a></span><span> | null</span></>} >
   Permits the Client to cancel this terminal with `terminal/cancel`.
 
-Omitted and `null` are equivalent and mean unsupported. An object (including `\{\}`)
+Omitted and `null` are equivalent and mean unsupported. An object (including `{}`)
 means supported. Agents SHOULD stop advertising it once the terminal reports `exitStatus`.
 
 </ResponseField>
@@ -9076,7 +9329,7 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/e
 
 Capability to cancel a tool call with `tool_call/cancel`.
 
-Supplying `\{\}` advertises support. An omitted or `null` `cancel` does not.
+Supplying `{}` advertises support. An omitted or `null` `cancel` does not.
 
 **Type:** Object
 
@@ -9112,7 +9365,7 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/e
 <ResponseField name="cancel" type={<><span><a href="#toolcallcancelcapabilities">ToolCallCancelCapabilities</a></span><span> | null</span></>} >
   Permits the Client to cancel this tool call with `tool_call/cancel`.
 
-Omitted and `null` are equivalent and mean unsupported. An object (including `\{\}`)
+Omitted and `null` are equivalent and mean unsupported. An object (including `{}`)
 means supported. Agents SHOULD stop advertising it once the tool call reaches a final status.
 
 </ResponseField>
@@ -9457,10 +9710,10 @@ call ID the Client has not seen before, omission or `null` means that no
 tool name is available.
 
 </ResponseField>
-<ResponseField name="rawInput" type={"object"} >
+<ResponseField name="rawInput" type={"any"} >
   Raw input parameters sent to the tool.
 </ResponseField>
-<ResponseField name="rawOutput" type={"object"} >
+<ResponseField name="rawOutput" type={"any"} >
   Raw output returned by the tool.
 </ResponseField>
 <ResponseField name="status" type={<><span><a href="#toolcallstatus">ToolCallStatus</a></span><span> | null</span></>} >

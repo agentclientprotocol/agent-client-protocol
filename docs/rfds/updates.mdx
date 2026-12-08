@@ -6,6 +6,27 @@ rss: true
 
 This page tracks lifecycle changes for ACP Requests for Dialog. For broader ACP announcements, see [Updates](/updates).
 
+<Update label="December 7, 2026" tags={["Completed"]}>
+## Agent Authentication State Query RFD moves to Completed
+
+The [Agent Authentication State Query RFD](/rfds/get-auth-state) has moved to Completed. `auth/status`, `auth/status_update`, and the Agent's `auth.status` capability are part of the default v1 and v2 schemas.
+
+</Update>
+
+<Update label="December 7, 2026" tags={["Draft"]}>
+## Quotas and Limits RFD moves to Draft stage
+
+The RFD for reporting account quota and limits has moved to Draft. Agents that advertise the `quota` capability return a snapshot of quota pools and their meters from `quota/status`, and send a `quota/status_update` notification when it changes. A `Quota exceeded` error says which limit was reached and when it resets. Please review the [RFD](/rfds/quotas-and-limits) and provide feedback.
+
+</Update>
+
+<Update label="December 7, 2026" tags={["Preview"]}>
+## Session options RFD moves to Preview stage
+
+The [Session options RFD](/rfds/session-options) has moved to Preview. Clients can call `session/options` before creating or resuming a session and send the user's choices in `configOptions` on setup. Please try selecting a model and a reasoning level together, compare the values you sent with the ones the Agent returns, and share feedback before stabilization.
+
+</Update>
+
 <Update label="December 3, 2026" tags={["Preview"]}>
 ## Client-Set Session Titles RFD moves to Preview stage
 

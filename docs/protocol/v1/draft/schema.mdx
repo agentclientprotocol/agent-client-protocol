@@ -18,27 +18,27 @@ requests from Clients and execute tasks using language models and tools.
 <a id="auth-status"></a>
 ### <span class="font-mono">auth/status</span>
 
-**UNSTABLE**
+Queries the Agent's current authentication status.
 
-This capability is not part of the spec yet, and may be removed or changed at any point.
+This method is only available if the Agent advertises the `auth.status` capability.
+Agents MUST NOT change any state when they handle it, and MUST NOT reject it
+with `-32000` (Authentication required).
 
-Queries the agent's current authentication state.
-
-This method is only available if the agent advertises the `auth.status` capability.
-It MUST NOT change any agent state, and agents MUST NOT reject it with `auth_required`.
+See protocol docs: [Querying the status](https://agentclientprotocol.com/protocol/v1/draft/authentication#querying-the-status)
 
 #### <span class="font-mono">AuthStatusRequest</span>
 
-**UNSTABLE**
-
-This capability is not part of the spec yet, and may be removed or changed at any point.
-
 Request parameters for the `auth/status` method.
 
-Queries the agent's current authentication state without changing it.
+Asks the Agent for its current authentication status. The request has no
+parameters of its own.
 
-Agents MUST NOT reject it with `auth_required` (`-32000`), since Clients call it to learn
-whether authentication is required.
+Clients MUST NOT call this method unless the Agent advertises the `auth.status`
+capability. Agents MUST NOT change any state when they handle it, and MUST NOT
+reject it with `-32000` (Authentication required), because Clients call it to
+learn whether authentication is required.
+
+See protocol docs: [Querying the status](https://agentclientprotocol.com/protocol/v1/draft/authentication#querying-the-status)
 
 **Type:** Object
 
@@ -55,11 +55,11 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/d
 
 #### <span class="font-mono">AuthStatusResponse</span>
 
-**UNSTABLE**
-
-This capability is not part of the spec yet, and may be removed or changed at any point.
-
 Response to the `auth/status` method.
+
+Reports whether the user needs to sign in and which accounts the Agent uses.
+
+See protocol docs: [Querying the status](https://agentclientprotocol.com/protocol/v1/draft/authentication#querying-the-status)
 
 **Type:** Object
 
@@ -74,18 +74,18 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/d
 
 </ResponseField>
 <ResponseField name="accounts" type={<a href="#authaccount">AuthAccount[]</a>} >
-  The accounts the agent has configured, for display.
+  The accounts and credentials the Agent has configured, for display only.
 
 Optional. Omitted and empty are equivalent and mean no accounts are reported.
-Agents that hold credentials for several providers or accounts SHOULD list each
-of them and mark the ones in effect with `active`.
+Agents that hold several accounts or credentials SHOULD list each of them and
+mark the ones in use with `active`.
 
 </ResponseField>
 <ResponseField name="state" type={<a href="#authstate">AuthState</a>} required>
-  Whether the agent can start sessions without the user signing in first.
+  Whether the Agent can start a session without the user signing in first.
 
-Clients use this field to decide whether sign-in is needed. Clients MUST treat
-values they do not recognize as `unknown`.
+Clients use this field to decide whether to offer sign-in. Clients MUST treat
+a value they do not recognize as `unknown`.
 
 </ResponseField>
 
@@ -503,6 +503,73 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/d
 
 </ResponseField>
 
+<a id="quota-status"></a>
+### <span class="font-mono">quota/status</span>
+
+**UNSTABLE**
+
+This capability is not part of the spec yet, and may be removed or changed at any point.
+
+Returns a snapshot of the quota of the accounts the Agent uses.
+
+This method is only available if the Agent advertises the `quota` capability.
+It names no session.
+
+#### <span class="font-mono">QuotaStatusRequest</span>
+
+**UNSTABLE**
+
+This capability is not part of the spec yet, and may be removed or changed at any point.
+
+Request parameters for the `quota/status` method.
+
+Asks the Agent for a snapshot of every quota pool it knows about for the accounts it
+uses. The request names no session, so Clients can send it at any time after
+`initialize`.
+
+**Type:** Object
+
+**Properties:**
+
+<ResponseField name="_meta" type={"object | null"} >
+  The _meta property is reserved by ACP to allow clients and agents to attach additional
+metadata to their interactions. Implementations MUST NOT make assumptions about values at
+these keys.
+
+See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/draft/extensibility)
+
+</ResponseField>
+
+#### <span class="font-mono">QuotaStatusResponse</span>
+
+**UNSTABLE**
+
+This capability is not part of the spec yet, and may be removed or changed at any point.
+
+Response to the `quota/status` method.
+
+A snapshot of the quota of the accounts the Agent uses. It replaces the snapshot the
+Client holds.
+
+**Type:** Object
+
+**Properties:**
+
+<ResponseField name="_meta" type={"object | null"} >
+  The _meta property is reserved by ACP to allow clients and agents to attach additional
+metadata to their interactions. Implementations MUST NOT make assumptions about values at
+these keys.
+
+See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/draft/extensibility)
+
+</ResponseField>
+<ResponseField name="pools" type={<a href="#quotapool">QuotaPool[]</a>} required>
+  Every quota pool the Agent knows about, in display order.
+
+Required. An empty list means the Agent has no quota data for the accounts it uses.
+
+</ResponseField>
+
 <a id="session-archive"></a>
 ### <span class="font-mono">session/archive</span>
 
@@ -578,7 +645,9 @@ Upon receiving this notification, the Agent SHOULD:
 - Stop all language model requests as soon as possible
 - Abort all tool call invocations in progress
 - Send any pending `session/update` notifications
-- Respond to the original `session/prompt` request with the `cancelled` stop reason
+
+The Agent MUST then respond to the original `session/prompt` request with
+the `cancelled` stop reason.
 
 See protocol docs: [Cancellation](https://agentclientprotocol.com/protocol/v1/draft/prompt-turn#cancellation)
 
@@ -712,7 +781,7 @@ This capability is not part of the spec yet, and may be removed or changed at an
 
 Forks an existing session to create a new independent session.
 
-This method is only available if the agent advertises the `session.fork` capability.
+This method is only available if the agent advertises the `sessionCapabilities.fork` capability.
 
 The agent should create a new session with the same conversation context as the
 original, allowing operations like generating summaries without affecting the
@@ -733,7 +802,7 @@ Request parameters for forking an existing session.
 Creates a new session based on the context of an existing one, allowing
 operations like generating summaries without affecting the original session's history.
 
-Only available if the Agent supports the `session.fork` capability.
+Only available if the Agent supports the `sessionCapabilities.fork` capability.
 
 **Type:** Object
 
@@ -1795,25 +1864,25 @@ and control access to resources.
 <a id="auth-status_update"></a>
 ### <span class="font-mono">auth/status_update</span>
 
-**UNSTABLE**
+Notification that the Agent's authentication status changed.
 
-This capability is not part of the spec yet, and may be removed or changed at any point.
+Only sent by Agents that advertise the `auth.status` capability.
 
-Notification that the agent's authentication state changed.
-
-Only sent by agents that advertise the `auth.status` capability.
+See protocol docs: [Status updates](https://agentclientprotocol.com/protocol/v1/draft/authentication#status-updates)
 
 #### <span class="font-mono">AuthStatusUpdateNotification</span>
 
-**UNSTABLE**
+Notification the Agent sends when its authentication status changes.
 
-This capability is not part of the spec yet, and may be removed or changed at any point.
+Carries the same fields as the `auth/status` response. Each notification is a
+complete snapshot that replaces the status the Client holds. It applies to the
+whole connection, not to one session.
 
-Notification sent by the agent when its authentication status changes.
+Agents that advertise the `auth.status` capability MAY send it at any time after
+`initialize`, and SHOULD only send it when the reported status differs from the
+last one sent on the connection.
 
-Carries the same fields as the `auth/status` response. Agents that advertise the
-`auth.status` capability MAY send it at any time after `initialize`, and SHOULD only
-send it when the reported status differs from the last one sent on the connection.
+See protocol docs: [Status updates](https://agentclientprotocol.com/protocol/v1/draft/authentication#status-updates)
 
 **Type:** Object
 
@@ -1828,18 +1897,18 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/d
 
 </ResponseField>
 <ResponseField name="accounts" type={<a href="#authaccount">AuthAccount[]</a>} >
-  The accounts the agent has configured, for display.
+  The accounts and credentials the Agent has configured, for display only.
 
 Optional. Omitted and empty are equivalent and mean no accounts are reported.
-Agents that hold credentials for several providers or accounts SHOULD list each
-of them and mark the ones in effect with `active`.
+Agents that hold several accounts or credentials SHOULD list each of them and
+mark the ones in use with `active`.
 
 </ResponseField>
 <ResponseField name="state" type={<a href="#authstate">AuthState</a>} required>
-  Whether the agent can start sessions without the user signing in first.
+  Whether the Agent can start a session without the user signing in first.
 
-Clients use this field to decide whether sign-in is needed. Clients MUST treat
-values they do not recognize as `unknown`.
+Clients use this field to decide whether to offer sign-in. Clients MUST treat
+a value they do not recognize as `unknown`.
 
 </ResponseField>
 
@@ -2413,6 +2482,49 @@ A structured inner MCP error.
 </ResponseField>
 
 </Expandable>
+</ResponseField>
+
+<a id="quota-status_update"></a>
+### <span class="font-mono">quota/status_update</span>
+
+**UNSTABLE**
+
+This capability is not part of the spec yet, and may be removed or changed at any point.
+
+Notification that the quota of the accounts the Agent uses changed.
+
+Only sent by Agents that advertise the `quota` capability.
+
+#### <span class="font-mono">QuotaStatusUpdateNotification</span>
+
+**UNSTABLE**
+
+This capability is not part of the spec yet, and may be removed or changed at any point.
+
+Notification sent by the Agent when the quota data it holds changes.
+
+Carries the same fields as the `quota/status` response. Each notification is a full
+snapshot that replaces the one the Client holds. Agents that advertise the `quota`
+capability MAY send it at any time after `initialize`, and SHOULD NOT send a snapshot
+that is the same as the last one sent on the connection.
+
+**Type:** Object
+
+**Properties:**
+
+<ResponseField name="_meta" type={"object | null"} >
+  The _meta property is reserved by ACP to allow clients and agents to attach additional
+metadata to their interactions. Implementations MUST NOT make assumptions about values at
+these keys.
+
+See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/draft/extensibility)
+
+</ResponseField>
+<ResponseField name="pools" type={<a href="#quotapool">QuotaPool[]</a>} required>
+  Every quota pool the Agent knows about, in display order.
+
+Required. An empty list means the Agent has no quota data for the accounts it uses.
+
 </ResponseField>
 
 <a id="session-request_permission"></a>
@@ -3056,18 +3168,15 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/d
   Whether the agent supports the logout method.
 
 Optional. Omitted or `null` both mean the agent does not advertise support.
-Supplying `\{\}` means the agent supports the logout method.
+Supplying `{}` means the agent supports the logout method.
 
 </ResponseField>
 <ResponseField name="status" type={<><span><a href="#authstatuscapabilities">AuthStatusCapabilities</a></span><span> | null</span></>} >
-  **UNSTABLE**
+  Whether the Agent supports the `auth/status` method.
 
-This capability is not part of the spec yet, and may be removed or changed at any point.
-
-Whether the agent supports the `auth/status` method.
-
-Optional. Omitted or `null` both mean the agent does not advertise support.
-Supplying `\{\}` means the agent supports the `auth/status` method.
+Optional. Omitted and `null` are equivalent and mean the Agent does not advertise support.
+Supplying `{}` means the Agent supports the `auth/status` method and can send
+`auth/status_update` notifications.
 
 </ResponseField>
 
@@ -3124,7 +3233,19 @@ This capability is not part of the spec yet, and may be removed or changed at an
 Provider configuration capabilities supported by the agent.
 
 Optional. Omitted or `null` both mean the agent does not advertise support.
-Supplying `\{\}` means the agent supports provider configuration methods.
+Supplying `{}` means the agent supports provider configuration methods.
+
+</ResponseField>
+<ResponseField name="quota" type={<><span><a href="#quotacapabilities">QuotaCapabilities</a></span><span> | null</span></>} >
+  **UNSTABLE**
+
+This capability is not part of the spec yet, and may be removed or changed at any point.
+
+Quota capabilities supported by the Agent.
+
+Optional. Omitted and `null` are equivalent and mean the Agent does not advertise support.
+Supplying `{}` means the Agent supports the `quota/status` method and can send
+`quota/status_update` notifications.
 
 </ResponseField>
 <ResponseField name="sessionCapabilities" type={<a href="#sessioncapabilities">SessionCapabilities</a>} >
@@ -3188,16 +3309,15 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/d
 
 ## <span class="font-mono">AuthAccount</span>
 
-**UNSTABLE**
-
-This capability is not part of the spec yet, and may be removed or changed at any point.
-
-An account or credential the agent has configured, such as a signed-in user
+An account or credential the Agent has configured, such as a signed-in user
 account or an API key.
 
-All fields are display information only. Clients MUST NOT use them as stable
-account identifiers, and SHOULD NOT log them or send them elsewhere, such as to
-telemetry.
+All fields are for display only. Agents MUST NOT put secrets in any field.
+Clients MUST NOT use the fields as stable account identifiers.
+Clients SHOULD NOT log `name`, `email`, or `organization`, or send them
+elsewhere, such as to telemetry.
+
+See protocol docs: [Accounts](https://agentclientprotocol.com/protocol/v1/draft/authentication#accounts)
 
 **Type:** Object
 
@@ -3212,16 +3332,16 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/d
 
 </ResponseField>
 <ResponseField name="active" type={"boolean | null"} >
-  Whether the agent currently uses this account by default.
+  Whether the Agent currently uses this account by default.
 
-Several accounts MAY be active, for example one per provider.
+Several accounts can be active, for example one per provider.
 
-Optional. Omitted and `null` are equivalent and mean the agent does not indicate whether this account is in effect.
+Optional. Omitted and `null` are equivalent and mean the Agent does not say whether it uses this account.
 
 </ResponseField>
 <ResponseField name="description" type={"string | null"} >
-  Short text shown with the label, such as the credential source, for example
-`API key helper`. MUST NOT contain credentials.
+  Short description shown with the label, such as the credential source
+`API key helper`. Agents MUST NOT put credentials in this field.
 
 Optional. Omitted and `null` are equivalent and mean no description is reported.
 
@@ -3233,8 +3353,8 @@ Optional. Omitted and `null` are equivalent and mean no email is reported.
 
 </ResponseField>
 <ResponseField name="label" type={"string"} required>
-  Human-readable name for the account, suitable for display on its own,
-for example `Claude Max`, `OpenAI API key`, or `Vertex AI`.
+  Human-readable name for the account, for example `Claude Max`,
+`OpenAI API key`, or `Vertex AI`. Clients can show it on its own.
 </ResponseField>
 <ResponseField name="name" type={"string | null"} >
   Display name of the user, such as a username or full name.
@@ -3429,11 +3549,11 @@ These values override same-named variables in the base launch configuration.
 
 ## <span class="font-mono">AuthState</span>
 
-**UNSTABLE**
+The Agent's authentication state.
 
-This capability is not part of the spec yet, and may be removed or changed at any point.
+It says whether the user needs to sign in before the Agent can start a session.
 
-The agent's overall authentication state.
+See protocol docs: [States](https://agentclientprotocol.com/protocol/v1/draft/authentication#states)
 
 **Type:** Union
 
@@ -3447,11 +3567,11 @@ The agent's overall authentication state.
 </ResponseField>
 
 <ResponseField name="not_required" type="string">
-  No authentication is needed, for example because the agent uses a local model.
+  No authentication is needed, for example because the Agent uses a local model.
 </ResponseField>
 
 <ResponseField name="unknown" type="string">
-  The agent cannot currently determine the state.
+  The Agent cannot currently determine the state.
 </ResponseField>
 
 <ResponseField name="other" type="string">
@@ -3465,13 +3585,12 @@ future ACP variants.
 
 ## <span class="font-mono">AuthStatusCapabilities</span>
 
-**UNSTABLE**
+Authentication status capabilities supported by the Agent.
 
-This capability is not part of the spec yet, and may be removed or changed at any point.
+Supplying `{}` means the Agent supports the `auth/status` method and can send
+`auth/status_update` notifications.
 
-Auth status capabilities supported by the agent.
-
-Supplying `\{\}` means the agent supports the `auth/status` method.
+See protocol docs: [Authentication status](https://agentclientprotocol.com/protocol/v1/draft/authentication#authentication-status)
 
 **Type:** Object
 
@@ -3584,7 +3703,7 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/d
 
 Capabilities for boolean session configuration options.
 
-Supplying `\{\}` means the client supports boolean session configuration options.
+Supplying `{}` means the client supports boolean session configuration options.
 
 **Type:** Object
 
@@ -3684,7 +3803,7 @@ Determines which file operations the agent can request.
   Whether the Client supports `plan_update` and `plan_removed` session updates.
 
 Optional. Omitted or `null` both mean the Client does not advertise support.
-Supplying `\{\}` means the Client can receive both update types.
+Supplying `{}` means the Client can receive both update types.
 
 </ResponseField>
 <ResponseField name="session" type={<><span><a href="#clientsessioncapabilities">ClientSessionCapabilities</a></span><span> | null</span></>} >
@@ -3699,7 +3818,7 @@ session-related extensions.
 
 Optional and nullable. Omitted or `null` both mean the client does not
 advertise support.
-Supplying `\{\}` means the client understands child associations, work-state
+Supplying `{}` means the client understands child associations, work-state
 snapshots, session-directed messages, and restricted-session semantics.
 
 See protocol docs: [Subagents](https://agentclientprotocol.com/protocol/v1/draft/subagents)
@@ -3730,7 +3849,7 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/d
 </ResponseField>
 <ResponseField name="compaction" type={<><span><a href="#compactioncapabilities">CompactionCapabilities</a></span><span> | null</span></>} >
   Support for ID-addressed context compaction updates. Omitted or `null`
-means unsupported. `\{\}` advertises the complete compaction contract.
+means unsupported. `{}` advertises the complete compaction contract.
 </ResponseField>
 <ResponseField name="configOptions" type={<><span><a href="#sessionconfigoptionscapabilities">SessionConfigOptionsCapabilities</a></span><span> | null</span></>} >
   Config option capabilities supported by the client.
@@ -3747,14 +3866,14 @@ This capability is not part of the spec yet, and may be removed or changed at an
 Support for `cursor_update` session updates.
 
 Optional. Omitted or `null` both mean the client does not advertise support.
-Supplying `\{\}` means the client handles `cursor_update`.
+Supplying `{}` means the client handles `cursor_update`.
 
 </ResponseField>
 <ResponseField name="notices" type={<><span><a href="#noticecapabilities">NoticeCapabilities</a></span><span> | null</span></>} >
   Support for live user-facing `notice` session updates.
 
 Optional. Omitted or `null` both mean the client does not advertise support.
-Supplying `\{\}` means the client can present notices to the user.
+Supplying `{}` means the client can present notices to the user.
 
 </ResponseField>
 <ResponseField name="promptSuggestions" type={<><span><a href="#promptsuggestionscapabilities">PromptSuggestionsCapabilities</a></span><span> | null</span></>} >
@@ -3765,7 +3884,7 @@ This capability is not part of the spec yet, and may be removed or changed at an
 Support for `prompt_suggestions_update` session updates.
 
 Optional. Omitted or `null` both mean the client does not advertise support.
-Supplying `\{\}` means the client can offer prompt suggestions made of
+Supplying `{}` means the client can offer prompt suggestions made of
 `text` and `resource_link` content blocks.
 
 </ResponseField>
@@ -4437,7 +4556,7 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/d
 <ResponseField name="fork" type={<><span><a href="#cursorforkcapabilities">CursorForkCapabilities</a></span><span> | null</span></>} >
   Permits the Client to fork the session at this cursor with `session/fork`.
 
-Omitted and `null` are equivalent and mean unsupported. An object (including `\{\}`)
+Omitted and `null` are equivalent and mean unsupported. An object (including `{}`)
 means supported.
 
 </ResponseField>
@@ -4477,7 +4596,7 @@ This capability is not part of the spec yet, and may be removed or changed at an
 
 Capability to fork the session at a cursor with `session/fork`.
 
-Supplying `\{\}` advertises support. An omitted or `null` `fork` does not.
+Supplying `{}` advertises support. An omitted or `null` `fork` does not.
 
 **Type:** Object
 
@@ -4670,14 +4789,14 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/d
   Whether the client supports form-based elicitation.
 
 Optional. Omitted and `null` are equivalent and mean form support is not advertised.
-Supplying `\{\}` explicitly advertises form support.
+Supplying `{}` explicitly advertises form support.
 
 </ResponseField>
 <ResponseField name="url" type={<><span><a href="#elicitationurlcapabilities">ElicitationUrlCapabilities</a></span><span> | null</span></>} >
   Whether the client supports URL-based elicitation.
 
 Optional. Omitted or `null` both mean the client does not advertise support.
-Supplying `\{\}` means the client supports URL-based elicitation.
+Supplying `{}` means the client supports URL-based elicitation.
 
 </ResponseField>
 
@@ -4711,7 +4830,7 @@ Allowed wire representations for `ElicitationContentValue`.
 
 Form-based elicitation capabilities.
 
-Supplying `\{\}` means the client supports form-based elicitation.
+Supplying `{}` means the client supports form-based elicitation.
 
 **Type:** Object
 
@@ -5210,7 +5329,7 @@ session without a specific tool call.
 
 URL-based elicitation capabilities.
 
-Supplying `\{\}` means the client supports URL-based elicitation.
+Supplying `{}` means the client supports URL-based elicitation.
 
 **Type:** Object
 
@@ -5435,7 +5554,7 @@ See protocol docs: [JSON-RPC Error Object](https://www.jsonrpc.org/specification
   A number indicating the error type that occurred. This MUST be an integer as
   defined in the JSON-RPC specification.
 </ResponseField>
-<ResponseField name="data" type={"object"}>
+<ResponseField name="data" type={"any"}>
   Optional primitive or structured value that contains additional information
   about the error. This may include debugging information or context-specific
   details.
@@ -5492,6 +5611,15 @@ range LSP reserves (-32899 to -32800).
   found.
 </ResponseField>
 
+<ResponseField name="-32003" type="int32">
+**Quota exceeded**: A quota limit was reached. The error data is a `QuotaExceededErrorData`.
+
+**UNSTABLE**
+
+This capability is not part of the spec yet, and may be removed or changed at any point.
+
+</ResponseField>
+
 <ResponseField name="Other" type="int32">
   Other undefined error code.
 </ResponseField>
@@ -5540,7 +5668,7 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/d
 
 File system capabilities that a client may support.
 
-See protocol docs: [FileSystem](https://agentclientprotocol.com/protocol/v1/draft/initialization#filesystem)
+See protocol docs: [FileSystem](https://agentclientprotocol.com/protocol/v1/draft/initialization#file-system)
 
 **Type:** Object
 
@@ -5950,7 +6078,7 @@ Protocol names that do not begin with `_` are reserved for the ACP spec.
 
 Logout capabilities supported by the agent.
 
-Supplying `\{\}` means the agent supports the logout method.
+Supplying `{}` means the agent supports the logout method.
 
 **Type:** Object
 
@@ -6054,7 +6182,7 @@ See protocol docs: [MCP Servers](https://agentclientprotocol.com/protocol/v1/dra
 <ResponseField name="http" type="object">
 HTTP transport configuration
 
-Only available when the Agent capabilities indicate `mcp_capabilities.http` is `true`.
+Only available when the Agent capabilities indicate `mcpCapabilities.http` is `true`.
 
 <Expandable title="Properties">
 
@@ -6085,7 +6213,7 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/d
 <ResponseField name="sse" type="object">
 SSE transport configuration
 
-Only available when the Agent capabilities indicate `mcp_capabilities.sse` is `true`.
+Only available when the Agent capabilities indicate `mcpCapabilities.sse` is `true`.
 
 <Expandable title="Properties">
 
@@ -6120,7 +6248,7 @@ This capability is not part of the spec yet, and may be removed or changed at an
 
 ACP transport configuration
 
-Only available when the Agent capabilities indicate `mcp_capabilities.acp` is `true`.
+Only available when the Agent capabilities indicate `mcpCapabilities.acp` is `true`.
 The MCP server is provided by an ACP component and communicates over the ACP channel.
 
 <Expandable title="Properties">
@@ -7001,7 +7129,7 @@ This capability is not part of the spec yet, and may be removed or changed at an
 
 Capabilities for audio content in prompt suggestions.
 
-Supplying `\{\}` means the client can offer suggestions that include audio.
+Supplying `{}` means the client can offer suggestions that include audio.
 
 **Type:** Object
 
@@ -7024,7 +7152,7 @@ This capability is not part of the spec yet, and may be removed or changed at an
 
 Client support for `prompt_suggestions_update` session updates.
 
-Supplying `\{\}` means the client can offer prompt suggestions made of `text`
+Supplying `{}` means the client can offer prompt suggestions made of `text`
 and `resource_link` content blocks. The client opts in to other content
 block types with the fields below. They have the same names as the agent's
 prompt capabilities.
@@ -7045,14 +7173,14 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/d
   Whether prompt suggestions may include `audio` content blocks.
 
 Optional. Omitted or `null` both mean the client does not advertise support.
-Supplying `\{\}` means the client can offer suggestions that include audio.
+Supplying `{}` means the client can offer suggestions that include audio.
 
 </ResponseField>
 <ResponseField name="embeddedContext" type={<><span><a href="#promptsuggestionsembeddedcontextcapabilities">PromptSuggestionsEmbeddedContextCapabilities</a></span><span> | null</span></>} >
   Whether prompt suggestions may include `resource` content blocks.
 
 Optional. Omitted or `null` both mean the client does not advertise support.
-Supplying `\{\}` means the client can offer suggestions that include
+Supplying `{}` means the client can offer suggestions that include
 embedded resources.
 
 </ResponseField>
@@ -7060,7 +7188,7 @@ embedded resources.
   Whether prompt suggestions may include `image` content blocks.
 
 Optional. Omitted or `null` both mean the client does not advertise support.
-Supplying `\{\}` means the client can offer suggestions that include images.
+Supplying `{}` means the client can offer suggestions that include images.
 
 </ResponseField>
 
@@ -7072,7 +7200,7 @@ This capability is not part of the spec yet, and may be removed or changed at an
 
 Capabilities for embedded resources in prompt suggestions.
 
-Supplying `\{\}` means the client can offer suggestions that include
+Supplying `{}` means the client can offer suggestions that include
 `resource` content blocks.
 
 **Type:** Object
@@ -7096,7 +7224,7 @@ This capability is not part of the spec yet, and may be removed or changed at an
 
 Capabilities for image content in prompt suggestions.
 
-Supplying `\{\}` means the client can offer suggestions that include images.
+Supplying `{}` means the client can offer suggestions that include images.
 
 **Type:** Object
 
@@ -7244,7 +7372,7 @@ This capability is not part of the spec yet, and may be removed or changed at an
 
 Provider configuration capabilities supported by the agent.
 
-Supplying `\{\}` means the agent supports provider configuration methods.
+Supplying `{}` means the agent supports provider configuration methods.
 
 **Type:** Object
 
@@ -7256,6 +7384,264 @@ metadata to their interactions. Implementations MUST NOT make assumptions about 
 these keys.
 
 See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/draft/extensibility)
+
+</ResponseField>
+
+## <span class="font-mono">QuotaCapabilities</span>
+
+**UNSTABLE**
+
+This capability is not part of the spec yet, and may be removed or changed at any point.
+
+Quota capabilities supported by the Agent.
+
+Supplying `{}` means the Agent supports the `quota/status` method and can send
+`quota/status_update` notifications.
+
+**Type:** Object
+
+**Properties:**
+
+<ResponseField name="_meta" type={"object | null"} >
+  The _meta property is reserved by ACP to allow clients and agents to attach additional
+metadata to their interactions. Implementations MUST NOT make assumptions about values at
+these keys.
+
+See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/draft/extensibility)
+
+</ResponseField>
+
+## <span class="font-mono">QuotaMeter</span>
+
+**UNSTABLE**
+
+This capability is not part of the spec yet, and may be removed or changed at any point.
+
+One measurement of a quota pool, such as a 5-hour window, a weekly window, a balance,
+or a spend cap.
+
+Every value is optional. Agents report what their provider reports, and MUST NOT make
+up a value that the provider did not report.
+
+**Type:** Object
+
+**Properties:**
+
+<ResponseField name="_meta" type={"object | null"} >
+  The _meta property is reserved by ACP to allow clients and agents to attach additional
+metadata to their interactions. Implementations MUST NOT make assumptions about values at
+these keys.
+
+See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/draft/extensibility)
+
+</ResponseField>
+<ResponseField name="label" type={"string | null"} >
+  Human-readable name for the meter, suitable for display on its own as plain text,
+for example `5-hour limit`.
+
+Optional. Omitted and `null` are equivalent and mean no label is reported.
+
+</ResponseField>
+<ResponseField name="limit" type={"number | null"} >
+  Size of the limit, in `unit`.
+
+Optional. Omitted and `null` are equivalent and mean no limit is reported.
+Neither means that the meter is unlimited.
+
+</ResponseField>
+<ResponseField name="meterId" type={<a href="#quotameterid">QuotaMeterId</a>} required>
+  Identifies the meter. Unique within its pool.
+
+The Agent chooses the value and keeps it stable, as it does for the pool
+identifier. Clients do not interpret it.
+
+</ResponseField>
+<ResponseField name="remaining" type={"number | null"} >
+  Amount left, in `unit`, for example a balance.
+
+Optional. Omitted and `null` are equivalent and mean no remaining amount is reported.
+
+</ResponseField>
+<ResponseField name="resetsAt" type={"string | null"} >
+  RFC 3339 timestamp of when the window or period resets.
+
+Optional. Omitted and `null` are equivalent and mean no reset time is reported.
+
+    - Format: `date-time`
+
+</ResponseField>
+<ResponseField name="status" type={<><span><a href="#quotameterstatus">QuotaMeterStatus</a></span><span> | null</span></>} >
+  How close the meter is to its limit, as judged by the Agent or its provider.
+
+Optional. Omitted and `null` are equivalent and mean no status is reported.
+
+</ResponseField>
+<ResponseField name="unit" type={"string | null"} >
+  Unit of `used`, `limit`, and `remaining`: an ISO 4217 currency code (three uppercase
+letters, such as `USD`), or another unit in lowercase, such as `requests`, `tokens`,
+or `credits`. A currency amount is in the currency's main unit, for example `12.5`
+with `USD`.
+
+Optional. Omitted and `null` are equivalent and mean the provider did not report a
+unit. Agents MUST NOT guess a unit that the provider did not report.
+
+</ResponseField>
+<ResponseField name="used" type={"number | null"} >
+  Amount used in the current window or period, in `unit`.
+
+Optional. Omitted and `null` are equivalent and mean no used amount is reported.
+
+</ResponseField>
+<ResponseField name="usedPercent" type={"number | null"} >
+  Percentage of the limit that is used, from 0 to 100. The value can be above 100
+when the provider reports usage over the limit.
+
+Optional. Omitted and `null` are equivalent and mean no percentage is reported.
+
+</ResponseField>
+<ResponseField name="window" type={"string | null"} >
+  Length of the window or period as an ISO 8601 duration, such as `PT5H`, `P7D`, or
+`P1M`. Agents SHOULD send it whenever the provider reports the length.
+
+Optional. Omitted and `null` are equivalent and mean no length is reported.
+
+</ResponseField>
+
+## <span class="font-mono">QuotaMeterId</span>
+
+**UNSTABLE**
+
+This capability is not part of the spec yet, and may be removed or changed at any point.
+
+Typed identifier of a quota meter. It is unique within its pool.
+
+**Type:** `string`
+
+## <span class="font-mono">QuotaMeterStatus</span>
+
+**UNSTABLE**
+
+This capability is not part of the spec yet, and may be removed or changed at any point.
+
+How close a quota meter is to its limit.
+
+**Type:** Union
+
+<ResponseField name="ok" type="string">
+  Within the limit.
+</ResponseField>
+
+<ResponseField name="warning" type="string">
+  Close to the limit.
+</ResponseField>
+
+<ResponseField name="exceeded" type="string">
+  The limit has been reached.
+</ResponseField>
+
+<ResponseField name="other" type="string">
+Custom or future meter status.
+
+Values beginning with `_` are reserved for implementation-specific
+extensions. Unknown values that do not begin with `_` are reserved for
+future ACP variants.
+
+</ResponseField>
+
+## <span class="font-mono">QuotaPool</span>
+
+**UNSTABLE**
+
+This capability is not part of the spec yet, and may be removed or changed at any point.
+
+An allowance that usage counts against, such as a plan allowance, a per-model
+allowance, a credit balance, or a budget for extra usage.
+
+**Type:** Object
+
+**Properties:**
+
+<ResponseField name="_meta" type={"object | null"} >
+  The _meta property is reserved by ACP to allow clients and agents to attach additional
+metadata to their interactions. Implementations MUST NOT make assumptions about values at
+these keys.
+
+See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/draft/extensibility)
+
+</ResponseField>
+<ResponseField name="description" type={"string | null"} >
+  Short plain-text description shown with the label, for example the reason the pool
+is unavailable.
+
+Optional. Omitted and `null` are equivalent and mean no description is reported.
+
+</ResponseField>
+<ResponseField name="label" type={"string | null"} >
+  Human-readable name for the pool, suitable for display on its own as plain text,
+for example `Plan usage`.
+
+Optional. Omitted and `null` are equivalent and mean no label is reported.
+
+</ResponseField>
+<ResponseField name="meters" type={<a href="#quotameter">QuotaMeter[]</a>} required>
+  The measurements of this pool, in display order.
+
+Required. The list can be empty, for example for a pool that is not enabled.
+
+</ResponseField>
+<ResponseField name="poolId" type={<a href="#quotapoolid">QuotaPoolId</a>} required>
+  Identifies the pool. Unique within the snapshot.
+
+The Agent chooses the value and SHOULD keep it the same across snapshots and
+connections. Clients do not interpret it.
+
+</ResponseField>
+<ResponseField name="state" type={<><span><a href="#quotapoolstate">QuotaPoolState</a></span><span> | null</span></>} >
+  Whether the pool can be used now.
+
+Optional. Omitted and `null` are equivalent and mean the Agent does not know.
+Clients MUST treat values they do not recognize as `unavailable`.
+
+</ResponseField>
+
+## <span class="font-mono">QuotaPoolId</span>
+
+**UNSTABLE**
+
+This capability is not part of the spec yet, and may be removed or changed at any point.
+
+Typed identifier of a quota pool.
+
+**Type:** `string`
+
+## <span class="font-mono">QuotaPoolState</span>
+
+**UNSTABLE**
+
+This capability is not part of the spec yet, and may be removed or changed at any point.
+
+Whether a quota pool can be used.
+
+**Type:** Union
+
+<ResponseField name="available" type="string">
+  The pool can be used.
+</ResponseField>
+
+<ResponseField name="exhausted" type="string">
+  A limit of the pool has been reached, or its balance is used up.
+</ResponseField>
+
+<ResponseField name="unavailable" type="string">
+  The pool cannot be used for another reason, such as a setting or a policy.
+</ResponseField>
+
+<ResponseField name="other" type="string">
+Custom or future pool state.
+
+Values beginning with `_` are reserved for implementation-specific
+extensions. Unknown values that do not begin with `_` are reserved for
+future ACP variants.
 
 </ResponseField>
 
@@ -7436,7 +7822,7 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/d
 
 Capabilities for additional session directories support.
 
-Supplying `\{\}` means the agent supports the `additionalDirectories` field on
+Supplying `{}` means the agent supports the `additionalDirectories` field on
 supported session lifecycle requests. Agents that also support
 `session/list` may return `SessionInfo.additionalDirectories` to report the
 complete ordered additional-root list associated with a listed session.
@@ -7462,7 +7848,7 @@ This capability is not part of the spec yet, and may be removed or changed at an
 
 Capabilities for `session/archive` and `session/unarchive`.
 
-Supplying `\{\}` means the agent supports both methods, the `archived` filter on
+Supplying `{}` means the agent supports both methods, the `archived` filter on
 `session/list`, and `SessionInfo.archived`.
 
 **Type:** Object
@@ -7516,7 +7902,7 @@ future ACP variants.
 
 Capability to cancel work in a subagent session without ending that session.
 
-Supplying `\{\}` advertises support. An omitted or `null` `cancel` does not.
+Supplying `{}` advertises support. An omitted or `null` `cancel` does not.
 
 **Type:** Object
 
@@ -7559,7 +7945,7 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/d
   Whether the agent supports `additionalDirectories` on supported session lifecycle requests.
 
 Optional. Omitted or `null` both mean the agent does not advertise support.
-Supplying `\{\}` means the agent supports `additionalDirectories` on
+Supplying `{}` means the agent supports `additionalDirectories` on
 supported session lifecycle requests.
 
 Agents that also support `session/list` may return
@@ -7575,7 +7961,7 @@ This capability is not part of the spec yet, and may be removed or changed at an
 Whether the agent supports `session/archive` and `session/unarchive`.
 
 Optional. Omitted or `null` both mean the agent does not advertise support.
-Supplying `\{\}` means the agent supports both methods, the `archived` filter on
+Supplying `{}` means the agent supports both methods, the `archived` filter on
 `session/list`, and `SessionInfo.archived`. Agents that advertise it MUST also advertise `sessionCapabilities.list`.
 
 </ResponseField>
@@ -7583,14 +7969,14 @@ Supplying `\{\}` means the agent supports both methods, the `archived` filter on
   Whether the agent supports `session/close`.
 
 Optional. Omitted or `null` both mean the agent does not advertise support.
-Supplying `\{\}` means the agent supports closing sessions.
+Supplying `{}` means the agent supports closing sessions.
 
 </ResponseField>
 <ResponseField name="delete" type={<><span><a href="#sessiondeletecapabilities">SessionDeleteCapabilities</a></span><span> | null</span></>} >
   Whether the agent supports `session/delete`.
 
 Optional. Omitted or `null` both mean the agent does not advertise support.
-Supplying `\{\}` means the agent supports deleting sessions from `session/list`.
+Supplying `{}` means the agent supports deleting sessions from `session/list`.
 
 </ResponseField>
 <ResponseField name="fork" type={<><span><a href="#sessionforkcapabilities">SessionForkCapabilities</a></span><span> | null</span></>} >
@@ -7601,14 +7987,14 @@ This capability is not part of the spec yet, and may be removed or changed at an
 Whether the agent supports `session/fork`.
 
 Optional. Omitted or `null` both mean the agent does not advertise support.
-Supplying `\{\}` means the agent supports forking sessions.
+Supplying `{}` means the agent supports forking sessions.
 
 </ResponseField>
 <ResponseField name="list" type={<><span><a href="#sessionlistcapabilities">SessionListCapabilities</a></span><span> | null</span></>} >
   Whether the agent supports `session/list`.
 
 Optional. Omitted or `null` both mean the agent does not advertise support.
-Supplying `\{\}` means the agent supports listing sessions.
+Supplying `{}` means the agent supports listing sessions.
 
 </ResponseField>
 <ResponseField name="options" type={<><span><a href="#sessionoptionscapabilities">SessionOptionsCapabilities</a></span><span> | null</span></>} >
@@ -7619,7 +8005,7 @@ This capability is not part of the spec yet, and may be removed or changed at an
 Whether the agent supports `session/options`.
 
 Optional. Omitted or `null` both mean the agent does not advertise support.
-Supplying `\{\}` means the agent supports `session/options` and accepts initial
+Supplying `{}` means the agent supports `session/options` and accepts initial
 config option values on session setup requests.
 
 </ResponseField>
@@ -7627,7 +8013,7 @@ config option values on session setup requests.
   Whether the agent supports `session/resume`.
 
 Optional. Omitted or `null` both mean the agent does not advertise support.
-Supplying `\{\}` means the agent supports resuming sessions.
+Supplying `{}` means the agent supports resuming sessions.
 
 </ResponseField>
 <ResponseField name="status" type={<><span><a href="#sessionstatuscapabilities">SessionStatusCapabilities</a></span><span> | null</span></>} >
@@ -7638,14 +8024,14 @@ This capability is not part of the spec yet, and may be removed or changed at an
 Whether the agent supports `session/status`.
 
 Optional. Omitted or `null` both mean the agent does not advertise support.
-Supplying `\{\}` means the agent supports checking session status.
+Supplying `{}` means the agent supports checking session status.
 
 </ResponseField>
 <ResponseField name="systemPrompt" type={<><span><a href="#sessionsystempromptcapabilities">SessionSystemPromptCapabilities</a></span><span> | null</span></>} >
   Whether the agent supports `systemPrompt` on session lifecycle requests.
 
 Optional. Omitted or `null` both mean the agent does not advertise support.
-Supplying `\{\}` means the agent supports `systemPrompt` in `append` mode.
+Supplying `{}` means the agent supports `systemPrompt` in `append` mode.
 
 </ResponseField>
 <ResponseField name="title" type={<><span><a href="#sessiontitlecapabilities">SessionTitleCapabilities</a></span><span> | null</span></>} >
@@ -7659,7 +8045,7 @@ Agents report titles through `session/list` and `session_info_update` without th
 capability. It only advertises that Clients can set titles.
 
 Optional. Omitted or `null` both mean the agent does not advertise support.
-Supplying `\{\}` means the agent supports setting session titles.
+Supplying `{}` means the agent supports setting session titles.
 
 </ResponseField>
 
@@ -7667,7 +8053,7 @@ Supplying `\{\}` means the agent supports setting session titles.
 
 Capabilities for the `session/close` method.
 
-Supplying `\{\}` means the agent supports closing sessions.
+Supplying `{}` means the agent supports closing sessions.
 
 **Type:** Object
 
@@ -7836,7 +8222,7 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/d
   Whether the client supports boolean session configuration options.
 
 Optional. Omitted or `null` both mean the client does not advertise support.
-Supplying `\{\}` means agents may include `type: "boolean"` entries in
+Supplying `{}` means agents may include `type: "boolean"` entries in
 `configOptions`, and the client may send `session/set_config_option`
 requests with `type: "boolean"` and a boolean `value`.
 
@@ -7953,7 +8339,7 @@ See the [Session Cursors RFD](https://agentclientprotocol.com/rfds/session-curso
 
 Capabilities for the `session/delete` method.
 
-Supplying `\{\}` means the agent supports deleting sessions from `session/list`.
+Supplying `{}` means the agent supports deleting sessions from `session/list`.
 
 **Type:** Object
 
@@ -7976,7 +8362,7 @@ This capability is not part of the spec yet, and may be removed or changed at an
 
 Capabilities for the `session/fork` method.
 
-Supplying `\{\}` means the agent supports forking sessions.
+Supplying `{}` means the agent supports forking sessions.
 
 **Type:** Object
 
@@ -8080,7 +8466,7 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/d
 
 Capabilities for the `session/list` method.
 
-Supplying `\{\}` means the agent supports listing sessions.
+Supplying `{}` means the agent supports listing sessions.
 
 **Type:** Object
 
@@ -8234,7 +8620,7 @@ This capability is not part of the spec yet, and may be removed or changed at an
 
 Capabilities for the `session/options` method.
 
-Supplying `\{\}` means the agent supports `session/options` and accepts initial config
+Supplying `{}` means the agent supports `session/options` and accepts initial config
 option values on session setup requests.
 
 **Type:** Object
@@ -8280,7 +8666,7 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/d
 
 Capabilities for the `session/resume` method.
 
-Supplying `\{\}` means the agent supports resuming sessions.
+Supplying `{}` means the agent supports resuming sessions.
 
 **Type:** Object
 
@@ -8340,7 +8726,7 @@ This capability is not part of the spec yet, and may be removed or changed at an
 
 Capabilities for the `session/status` method.
 
-Supplying `\{\}` means the agent supports checking session status.
+Supplying `{}` means the agent supports checking session status.
 
 **Type:** Object
 
@@ -8359,7 +8745,7 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/d
 
 Capabilities for client-provided system prompts.
 
-Supplying `\{\}` means the agent supports `systemPrompt` on session lifecycle
+Supplying `{}` means the agent supports `systemPrompt` on session lifecycle
 requests in `append` mode.
 
 **Type:** Object
@@ -8404,7 +8790,7 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/d
   Whether the agent supports `override` mode.
 
 Optional. Omitted or `null` both mean the agent does not advertise support.
-Supplying `\{\}` means the agent supports replacing its built-in default
+Supplying `{}` means the agent supports replacing its built-in default
 instructions with the client-provided system prompt.
 
 </ResponseField>
@@ -8413,7 +8799,7 @@ instructions with the client-provided system prompt.
 
 Capabilities for the `override` system prompt mode.
 
-Supplying `\{\}` means the agent supports replacing its built-in default
+Supplying `{}` means the agent supports replacing its built-in default
 instructions with the client-provided system prompt.
 
 **Type:** Object
@@ -8437,7 +8823,7 @@ This capability is not part of the spec yet, and may be removed or changed at an
 
 Capabilities for Client-set session titles.
 
-Supplying `\{\}` means the agent supports `session/set_title`. Agents report titles
+Supplying `{}` means the agent supports `session/set_title`. Agents report titles
 through `session/list` and `session_info_update` without this capability.
 
 **Type:** Object
@@ -8584,10 +8970,10 @@ This field is optional. Omitting it or sending `null` both mean that no
 tool name is available.
 
 </ResponseField>
-<ResponseField name="rawInput" type={"object"} >
+<ResponseField name="rawInput" type={"any"} >
   Raw input parameters sent to the tool.
 </ResponseField>
-<ResponseField name="rawOutput" type={"object"} >
+<ResponseField name="rawOutput" type={"any"} >
   Raw output returned by the tool.
 </ResponseField>
 <ResponseField name="sessionUpdate" type={"string"} required>
@@ -8635,10 +9021,10 @@ This field is optional. Omitting it or sending `null` both mean that
 the existing name is left unchanged.
 
 </ResponseField>
-<ResponseField name="rawInput" type={"object"} >
+<ResponseField name="rawInput" type={"any"} >
   Update the raw input.
 </ResponseField>
-<ResponseField name="rawOutput" type={"object"} >
+<ResponseField name="rawOutput" type={"any"} >
   Update the raw output.
 </ResponseField>
 <ResponseField name="sessionUpdate" type={"string"} required>
@@ -9474,7 +9860,7 @@ The turn was cancelled by the client via `session/cancel`.
 
 This stop reason MUST be returned when the client sends a `session/cancel`
 notification, even if the cancellation causes exceptions in underlying operations.
-Agents SHOULD catch these exceptions and return this semantically meaningful
+Agents MUST catch these exceptions and return this semantically meaningful
 response to confirm successful cancellation.
 
 </ResponseField>
@@ -9605,7 +9991,7 @@ Optional. Omitted and `null` are equivalent and mean no title is provided.
 
 Capability marker for exposing reusable child sessions as restricted ACP sessions.
 
-Supplying `\{\}` advertises support for child association and state updates,
+Supplying `{}` advertises support for child association and state updates,
 session-directed messages, and restricted-session semantics. The client
 must advertise this capability before the agent sends subagent updates or
 session-directed messages.
@@ -9631,15 +10017,25 @@ on ordinary sessions does not grant support on a child.
 
 **Properties:**
 
-<ResponseField name="_meta" type={"object | null"} >
-  The _meta property is reserved by ACP to allow clients and agents to attach additional
-metadata to their interactions. Implementations MUST NOT make assumptions about values at
-these keys.
+<ResponseField name="_meta" type={"object | null"}>
+  The _meta property is reserved by ACP to allow clients and agents to attach
+  additional metadata to their interactions. Implementations MUST NOT make
+  assumptions about values at these keys.
 </ResponseField>
-<ResponseField name="cancel" type={<><span><a href="#sessioncancelcapabilities">SessionCancelCapabilities</a></span><span> | null</span></>} >
-  Permits the client to cancel this child's current work without ending
-the session. Omitted or `null` means unsupported. An object (including
-`\{\}`) means supported.
+<ResponseField
+  name="cancel"
+  type={
+    <>
+      <span>
+        <a href="#sessioncancelcapabilities">SessionCancelCapabilities</a>
+      </span>
+      <span> | null</span>
+    </>
+  }
+>
+  Permits the client to cancel this child's current work without ending the
+  session. Omitted or `null` means unsupported. An object (including `{}`) means
+  supported.
 </ResponseField>
 
 ## <span class="font-mono">SubagentUpdate</span>
@@ -9983,10 +10379,10 @@ This field is optional. Omitting it or sending `null` both mean that no
 tool name is available.
 
 </ResponseField>
-<ResponseField name="rawInput" type={"object"} >
+<ResponseField name="rawInput" type={"any"} >
   Raw input parameters sent to the tool.
 </ResponseField>
-<ResponseField name="rawOutput" type={"object"} >
+<ResponseField name="rawOutput" type={"any"} >
   Raw output returned by the tool.
 </ResponseField>
 <ResponseField name="status" type={<a href="#toolcallstatus">ToolCallStatus</a>} >
@@ -10218,10 +10614,10 @@ This field is optional. Omitting it or sending `null` both mean that
 the existing name is left unchanged.
 
 </ResponseField>
-<ResponseField name="rawInput" type={"object"} >
+<ResponseField name="rawInput" type={"any"} >
   Update the raw input.
 </ResponseField>
-<ResponseField name="rawOutput" type={"object"} >
+<ResponseField name="rawOutput" type={"any"} >
   Update the raw output.
 </ResponseField>
 <ResponseField name="status" type={<><span><a href="#toolcallstatus">ToolCallStatus</a></span><span> | null</span></>} >

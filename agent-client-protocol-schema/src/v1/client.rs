@@ -12,8 +12,9 @@ use schemars::Schema;
 use serde::{Deserialize, Serialize};
 use serde_with::{DefaultOnError, DefaultOnNull, VecSkipError, serde_as, skip_serializing_none};
 
-#[cfg(feature = "unstable_auth_status")]
 use super::AuthStatusUpdateNotification;
+#[cfg(feature = "unstable_quota")]
+use super::QuotaStatusUpdateNotification;
 #[cfg(feature = "unstable_session_cursors")]
 use super::ToolCallId;
 #[cfg(feature = "unstable_end_turn_token_usage")]
@@ -4725,7 +4726,7 @@ impl AuthCapabilities {
 
 /// File system capabilities that a client may support.
 ///
-/// See protocol docs: [FileSystem](https://agentclientprotocol.com/protocol/v1/initialization#filesystem)
+/// See protocol docs: [FileSystem](https://agentclientprotocol.com/protocol/v1/initialization#file-system)
 #[serde_as]
 #[skip_serializing_none]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -4822,8 +4823,10 @@ pub struct ClientMethodNames {
     /// Notification for elicitation completion.
     pub elicitation_complete: &'static str,
     /// Notification for authentication status changes.
-    #[cfg(feature = "unstable_auth_status")]
     pub auth_status_update: &'static str,
+    /// Notification for quota changes.
+    #[cfg(feature = "unstable_quota")]
+    pub quota_status_update: &'static str,
 }
 
 /// Constant containing all client method names.
@@ -4841,8 +4844,9 @@ pub const CLIENT_METHOD_NAMES: ClientMethodNames = ClientMethodNames {
     mcp_message: MCP_MESSAGE_METHOD_NAME,
     elicitation_create: ELICITATION_CREATE_METHOD_NAME,
     elicitation_complete: ELICITATION_COMPLETE_NOTIFICATION,
-    #[cfg(feature = "unstable_auth_status")]
     auth_status_update: AUTH_STATUS_UPDATE_NOTIFICATION,
+    #[cfg(feature = "unstable_quota")]
+    quota_status_update: QUOTA_STATUS_UPDATE_NOTIFICATION,
 };
 
 /// Notification name for session updates.
@@ -4868,8 +4872,10 @@ pub(crate) const ELICITATION_CREATE_METHOD_NAME: &str = "elicitation/create";
 /// Notification name for elicitation completion.
 pub(crate) const ELICITATION_COMPLETE_NOTIFICATION: &str = "elicitation/complete";
 /// Notification name for authentication status changes.
-#[cfg(feature = "unstable_auth_status")]
 pub(crate) const AUTH_STATUS_UPDATE_NOTIFICATION: &str = "auth/status_update";
+/// Notification name for quota changes.
+#[cfg(feature = "unstable_quota")]
+pub(crate) const QUOTA_STATUS_UPDATE_NOTIFICATION: &str = "quota/status_update";
 
 /// All possible requests that an agent can send to a client.
 ///
@@ -5067,15 +5073,21 @@ pub enum AgentNotification {
     ///
     /// See protocol docs: [Elicitation](https://agentclientprotocol.com/protocol/v1/elicitation#url-completion)
     CompleteElicitationNotification(CompleteElicitationNotification),
+    /// Notification that the Agent's authentication status changed.
+    ///
+    /// Only sent by Agents that advertise the `auth.status` capability.
+    ///
+    /// See protocol docs: [Status updates](https://agentclientprotocol.com/protocol/v1/authentication#status-updates)
+    AuthStatusUpdateNotification(AuthStatusUpdateNotification),
     /// **UNSTABLE**
     ///
     /// This capability is not part of the spec yet, and may be removed or changed at any point.
     ///
-    /// Notification that the agent's authentication state changed.
+    /// Notification that the quota of the accounts the Agent uses changed.
     ///
-    /// Only sent by agents that advertise the `auth.status` capability.
-    #[cfg(feature = "unstable_auth_status")]
-    AuthStatusUpdateNotification(AuthStatusUpdateNotification),
+    /// Only sent by Agents that advertise the `quota` capability.
+    #[cfg(feature = "unstable_quota")]
+    QuotaStatusUpdateNotification(QuotaStatusUpdateNotification),
     /// Handles extension notifications from the agent.
     ///
     /// Allows the Agent to send an arbitrary notification that is not part of the ACP spec.
@@ -5090,8 +5102,9 @@ impl_message_dispatch! {
     AgentNotification {
         SessionNotification => CLIENT_METHOD_NAMES.session_update,
         CompleteElicitationNotification => CLIENT_METHOD_NAMES.elicitation_complete,
-        #[cfg(feature = "unstable_auth_status")]
         AuthStatusUpdateNotification => CLIENT_METHOD_NAMES.auth_status_update,
+        #[cfg(feature = "unstable_quota")]
+        QuotaStatusUpdateNotification => CLIENT_METHOD_NAMES.quota_status_update,
     }
     extension ExtNotification(ExtNotification);
 }

@@ -21,7 +21,7 @@ When displaying the following fields, Clients **SHOULD** render them as [CommonM
 - `content` in a [plan entry](/protocol/v2/draft/agent-plan#plan-entries) or a [Markdown plan](/protocol/v2/draft/agent-plan#markdown-plans).
 - `description` on an [authentication method](/protocol/v2/draft/authentication#authentication-method-types), a [command or skill](/protocol/v2/draft/slash-commands), a [config option or one of its select values](/protocol/v2/draft/session-config-options), a [permission request](/protocol/v2/draft/tool-calls#requesting-permission), or a [subagent](/protocol/v2/draft/subagents).
 
-The `description` of a [notice](/protocol/v2/draft/prompt-lifecycle#session-notices), a [resource link](#resource-link), an [elicitation form, property, or option](/protocol/v2/draft/elicitation#form-mode), or an [auth account](/protocol/v2/draft/schema#authaccount) is plain text. See [Rendering Agent content](/protocol/v2/draft/security#rendering-agent-content) for handling raw HTML and links when displaying Markdown.
+The `description` of a [notice](/protocol/v2/draft/prompt-lifecycle#session-notices), a [resource link](#resource-link), an [elicitation form, property, or option](/protocol/v2/draft/elicitation#form-mode), or an [account](/protocol/v2/draft/authentication#accounts) reported by `auth/status` is plain text. See [Rendering Agent content](/protocol/v2/draft/security#rendering-agent-content) for handling raw HTML and links when displaying Markdown.
 
 Payloads have their own formats. An embedded resource's `text` is the resource itself, a diff's `patch.text` is in the format named by `patch.format`, and terminal output carries bytes. None of these is a text content block.
 

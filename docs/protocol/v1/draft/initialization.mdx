@@ -330,8 +330,25 @@ The Agent **SHOULD** specify whether it supports the following capabilities:
   that may be included in `session/prompt` requests.
 </ResponseField>
 
+<ResponseField name="mcpCapabilities" type="McpCapabilities Object">
+  Object indicating which [MCP capabilities](#mcp-capabilities) the Agent
+  supports.
+</ResponseField>
+
+<ResponseField name="sessionCapabilities" type="SessionCapabilities Object">
+  Object indicating which optional [session capabilities](#session-capabilities)
+  the Agent supports.
+</ResponseField>
+
 <ResponseField name="auth" type="AgentAuthCapabilities Object">
   Authentication-related capabilities supported by the Agent.
+</ResponseField>
+
+<ResponseField name="quota" type="QuotaCapabilities Object">
+  **Unstable.** The [`quota/status`](/rfds/quotas-and-limits) method and the
+  `quota/status_update` notification are available. Omitted or `null` both mean
+  the Agent does not advertise support. Supplying an empty object means the
+  Agent supports them.
 </ResponseField>
 
 #### Prompt capabilities
@@ -373,10 +390,8 @@ Note: This transport has been deprecated by the MCP spec.
 </ResponseField>
 
 <ResponseField name="status" type="AuthStatusCapabilities Object">
-  **Unstable.** The [`auth/status`](/rfds/get-auth-state) method and the
-  `auth/status_update` notification are available. Omitted or `null` both mean
-  the Agent does not advertise support. Supplying an empty object means the
-  Agent supports them.
+  The [`auth/status`](/protocol/v1/draft/authentication#authentication-status)
+  method and the `auth/status_update` notification are available.
 </ResponseField>
 
 <Card icon="shield-check" horizontal href="/protocol/v1/draft/authentication">
@@ -388,6 +403,12 @@ Note: This transport has been deprecated by the MCP spec.
 As a baseline, all Agents **MUST** support `session/new`, `session/prompt`, `session/cancel`, and `session/update`.
 
 Optionally, they **MAY** support other session methods and notifications by specifying additional capabilities.
+
+<ResponseField name="list" type="SessionListCapabilities Object">
+  The [`session/list`](/protocol/v1/draft/session-list) method is available.
+  Omitted or `null` both mean the Agent does not advertise support. Supplying an
+  empty object means the Agent supports listing sessions.
+</ResponseField>
 
 <ResponseField name="delete" type="SessionDeleteCapabilities Object">
   The [`session/delete`](/protocol/v1/draft/session-delete) method is available.
@@ -439,6 +460,19 @@ Optionally, they **MAY** support other session methods and notifications by spec
   Supplying an empty object means Clients can set session titles. Agents report
   titles through `session/list` and `session_info_update` without this
   capability.
+</ResponseField>
+
+<ResponseField name="resume" type="SessionResumeCapabilities Object">
+  The [`session/resume`](/protocol/v1/draft/session-setup#resuming-sessions)
+  method is available. Omitted or `null` both mean the Agent does not advertise
+  support. Supplying an empty object means the Agent supports resuming sessions.
+</ResponseField>
+
+<ResponseField name="close" type="SessionCloseCapabilities Object">
+  The
+  [`session/close`](/protocol/v1/draft/session-setup#closing-active-sessions)
+  method is available. Omitted or `null` both mean the Agent does not advertise
+  support. Supplying an empty object means the Agent supports closing sessions.
 </ResponseField>
 
 <Note>

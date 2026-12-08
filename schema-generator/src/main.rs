@@ -342,6 +342,73 @@ mod schema_annotation_tests {
     }
 
     #[test]
+    fn generated_auth_status_schema_is_available_without_unstable_features() {
+        let schema = root_schema_value();
+        for (name, method) in [
+            ("AuthStatusRequest", Some("auth/status")),
+            ("AuthStatusResponse", Some("auth/status")),
+            ("AuthStatusUpdateNotification", Some("auth/status_update")),
+            ("AuthState", None),
+            ("AuthAccount", None),
+            ("AuthStatusCapabilities", None),
+        ] {
+            let def = def_schema(&schema, name);
+            let description = def["description"]
+                .as_str()
+                .unwrap_or_else(|| panic!("`{name}` has no description"));
+            assert!(!description.contains("UNSTABLE"), "{name}");
+            assert_eq!(
+                def.get("x-method").and_then(Value::as_str),
+                method,
+                "{name}"
+            );
+        }
+
+        // Clients act on `state`, so it is required and has no fallback.
+        // Everything in `accounts` is display information.
+        for name in ["AuthStatusResponse", "AuthStatusUpdateNotification"] {
+            assert_eq!(
+                def_schema(&schema, name)["required"],
+                serde_json::json!(["state"])
+            );
+            assert_no_extension(
+                property_schema(&schema, name, "state"),
+                DEFAULT_ON_ERROR_EXTENSION,
+            );
+            for extension in [DEFAULT_ON_ERROR_EXTENSION, SKIP_INVALID_ITEMS_EXTENSION] {
+                assert_bool_extension(property_schema(&schema, name, "accounts"), extension);
+            }
+        }
+        assert_eq!(
+            def_schema(&schema, "AuthAccount")["required"],
+            serde_json::json!(["label"])
+        );
+        let states = def_schema(&schema, "AuthState")["anyOf"]
+            .as_array()
+            .unwrap();
+        for state in [
+            "authenticated",
+            "unauthenticated",
+            "not_required",
+            "unknown",
+        ] {
+            assert!(states.iter().any(|variant| variant["const"] == state));
+        }
+
+        let capability = property_schema(&schema, "AgentAuthCapabilities", "status");
+        assert!(schema_contains_ref(
+            capability,
+            "#/$defs/AuthStatusCapabilities"
+        ));
+        assert!(
+            !capability["description"]
+                .as_str()
+                .unwrap()
+                .contains("UNSTABLE")
+        );
+    }
+
+    #[test]
     fn generated_notice_schema_is_available_without_unstable_features() {
         let schema = root_schema_value();
         let notice = def_schema(&schema, "Notice");
@@ -2977,12 +3044,14 @@ or Client **MAY** ignore a `$/` notification it cannot act on."
         }
 
         fn get_type_string(schema: &Value) -> String {
-            // An unconstrained JSON Schema (possibly with only a description)
-            // accepts every JSON value, not only objects.
-            if schema
-                .as_object()
-                .is_some_and(|fields| fields.keys().all(|key| key == "description"))
-            {
+            // An unconstrained JSON Schema accepts every JSON value, not only
+            // objects. A description and `x-` extension annotations do not
+            // constrain it.
+            if schema.as_object().is_some_and(|fields| {
+                fields
+                    .keys()
+                    .all(|key| key == "description" || key.starts_with("x-"))
+            }) {
                 return "\"any\"".to_string();
             }
 
@@ -3103,11 +3172,27 @@ or Client **MAY** ignore a `$/` notification it cannot act on."
         }
 
         fn escape_mdx(text: &str) -> String {
-            text.replace('|', "\\|")
-                .replace('<', "&lt;")
-                .replace('>', "&gt;")
-                .replace('{', "\\{")
-                .replace('}', "\\}")
+            let mut escaped = String::with_capacity(text.len());
+            // Braces start an MDX expression in prose and need escaping there.
+            // Inline code is literal, so an escape inside it would be shown.
+            let mut in_code = false;
+            for character in text.chars() {
+                match character {
+                    '`' => {
+                        in_code = !in_code;
+                        escaped.push(character);
+                    }
+                    '|' => escaped.push_str("\\|"),
+                    '<' => escaped.push_str("&lt;"),
+                    '>' => escaped.push_str("&gt;"),
+                    '{' | '}' if !in_code => {
+                        escaped.push('\\');
+                        escaped.push(character);
+                    }
+                    _ => escaped.push(character),
+                }
+            }
+            escaped
         }
 
         fn escape_description(text: &str) -> String {
@@ -3268,6 +3353,7 @@ or Client **MAY** ignore a `$/` notification it cannot act on."
                 "logout" => self.agent.get("LogoutRequest").unwrap(),
                 "auth/logout" => self.agent.get("LogoutAuthRequest").unwrap(),
                 "auth/status" => self.agent.get("AuthStatusRequest").unwrap(),
+                "quota/status" => self.agent.get("QuotaStatusRequest").unwrap(),
                 "mcp/message" => self.agent.get("MessageMcpNotification").unwrap(),
                 _ => panic!("Introduced a method? Add it here :)"),
             }
@@ -3295,6 +3381,7 @@ or Client **MAY** ignore a `$/` notification it cannot act on."
                     self.client.get("CompleteElicitationNotification").unwrap()
                 }
                 "auth/status_update" => self.client.get("AuthStatusUpdateNotification").unwrap(),
+                "quota/status_update" => self.client.get("QuotaStatusUpdateNotification").unwrap(),
                 "mcp/message" => self.client.get("MessageMcpRequest").unwrap(),
                 _ => panic!("Introduced a method? Add it here :)"),
             }
@@ -3449,10 +3536,31 @@ or Client **MAY** ignore a `$/` notification it cannot act on."
         }
 
         #[test]
+        fn escape_mdx_keeps_braces_in_inline_code() {
+            // MDX reads braces in prose as an expression, so they are escaped.
+            assert_eq!(
+                MarkdownGenerator::escape_mdx("Send {} or <T> | none"),
+                "Send \\{\\} or &lt;T&gt; \\| none"
+            );
+            // Inline code is literal: a backslash there is shown to the reader.
+            assert_eq!(
+                MarkdownGenerator::escape_mdx("Supplying `{}` means {yes}. Use `{ \"a\": {} }`."),
+                "Supplying `{}` means \\{yes\\}. Use `{ \"a\": {} }`."
+            );
+        }
+
+        #[test]
         fn unconstrained_json_schema_renders_any_value() {
             assert_eq!(MarkdownGenerator::get_type_string(&json!({})), "\"any\"");
             assert_eq!(
                 MarkdownGenerator::get_type_string(&json!({"description": "Opaque MCP result"})),
+                "\"any\""
+            );
+            assert_eq!(
+                MarkdownGenerator::get_type_string(&json!({
+                    "description": "Raw input parameters sent to the tool.",
+                    "x-deserialize-default-on-error": true
+                })),
                 "\"any\""
             );
             assert_eq!(

@@ -26,10 +26,12 @@ use super::CursorId;
 #[cfg(feature = "unstable_session_status")]
 use super::StateUpdate;
 
-#[cfg(all(feature = "unstable_auth_status", feature = "schemars"))]
+#[cfg(feature = "schemars")]
 use super::AUTH_STATUS_UPDATE_NOTIFICATION;
 #[cfg(feature = "unstable_mcp_over_acp")]
 use super::mcp::{MCP_MESSAGE_METHOD_NAME, MessageMcpNotification};
+#[cfg(feature = "unstable_quota")]
+use super::{QuotaCapabilities, QuotaStatusRequest, QuotaStatusResponse};
 
 // Initialize
 
@@ -449,18 +451,18 @@ impl LogoutAuthResponse {
 
 // Auth status
 
-#[cfg(feature = "unstable_auth_status")]
 crate::serde_util::default_on_null! {
-    /// **UNSTABLE**
-    ///
-    /// This capability is not part of the spec yet, and may be removed or changed at any point.
-    ///
     /// Request parameters for the `auth/status` method.
     ///
-    /// Queries the Agent's current authentication state without changing it.
+    /// Asks the Agent for its current authentication status. The request has no
+    /// parameters of its own.
     ///
-    /// Agents MUST NOT reject it with `-32000` (Authentication required), since Clients call it to learn
-    /// whether authentication is required.
+    /// Clients MUST NOT call this method unless the Agent advertises the `auth.status`
+    /// capability. Agents MUST NOT change any state when they handle it, and MUST NOT
+    /// reject it with `-32000` (Authentication required), because Clients call it to
+    /// learn whether authentication is required.
+    ///
+    /// See protocol docs: [Querying the status](https://agentclientprotocol.com/protocol/v2/authentication#querying-the-status)
     #[serde_as]
     #[skip_serializing_none]
     #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -482,7 +484,6 @@ crate::serde_util::default_on_null! {
     }
 }
 
-#[cfg(feature = "unstable_auth_status")]
 impl AuthStatusRequest {
     /// Builds [`AuthStatusRequest`] with the required request fields set. Optional fields start unset or empty.
     #[must_use]
@@ -502,12 +503,11 @@ impl AuthStatusRequest {
     }
 }
 
-/// **UNSTABLE**
-///
-/// This capability is not part of the spec yet, and may be removed or changed at any point.
-///
 /// Response to the `auth/status` method.
-#[cfg(feature = "unstable_auth_status")]
+///
+/// Reports whether the user needs to sign in and which accounts the Agent uses.
+///
+/// See protocol docs: [Querying the status](https://agentclientprotocol.com/protocol/v2/authentication#querying-the-status)
 #[serde_as]
 #[skip_serializing_none]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -517,16 +517,16 @@ impl AuthStatusRequest {
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
 pub struct AuthStatusResponse {
-    /// Whether the Agent can start sessions without the user signing in first.
+    /// Whether the Agent can start a session without the user signing in first.
     ///
-    /// Clients use this field to decide whether sign-in is needed. Clients MUST treat
-    /// values they do not recognize as `unknown`.
+    /// Clients use this field to decide whether to offer sign-in. Clients MUST treat
+    /// a value they do not recognize as `unknown`.
     pub state: AuthState,
-    /// The accounts the Agent has configured, for display.
+    /// The accounts and credentials the Agent has configured, for display only.
     ///
     /// Optional. Omitted and empty are equivalent and mean no accounts are reported.
-    /// Agents that hold credentials for several providers or accounts SHOULD list each
-    /// of them and mark the ones in effect with `active`.
+    /// Agents that hold several accounts or credentials SHOULD list each of them and
+    /// mark the ones in use with `active`.
     #[serde_as(deserialize_as = "DefaultOnError<VecSkipError<_>>")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true, "x-deserialize-skip-invalid-items" = true)))]
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -543,7 +543,6 @@ pub struct AuthStatusResponse {
     pub meta: Option<Meta>,
 }
 
-#[cfg(feature = "unstable_auth_status")]
 impl AuthStatusResponse {
     /// Builds [`AuthStatusResponse`] with the required fields set. Optional fields start unset or empty.
     #[must_use]
@@ -555,7 +554,7 @@ impl AuthStatusResponse {
         }
     }
 
-    /// The accounts the Agent has configured, for display.
+    /// The accounts and credentials the Agent has configured, for display only.
     #[must_use]
     pub fn accounts(mut self, accounts: Vec<AuthAccount>) -> Self {
         self.accounts = accounts;
@@ -574,16 +573,17 @@ impl AuthStatusResponse {
     }
 }
 
-/// **UNSTABLE**
+/// Notification the Agent sends when its authentication status changes.
 ///
-/// This capability is not part of the spec yet, and may be removed or changed at any point.
+/// Carries the same fields as the `auth/status` response. Each notification is a
+/// complete snapshot that replaces the status the Client holds. It applies to the
+/// whole connection, not to one session.
 ///
-/// Notification sent by the Agent when its authentication status changes.
+/// Agents that advertise the `auth.status` capability MAY send it at any time after
+/// `initialize`, and SHOULD only send it when the reported status differs from the
+/// last one sent on the connection.
 ///
-/// Carries the same fields as the `auth/status` response. Agents that advertise the
-/// `auth.status` capability MAY send it at any time after `initialize`, and SHOULD only
-/// send it when the reported status differs from the last one sent on the connection.
-#[cfg(feature = "unstable_auth_status")]
+/// See protocol docs: [Status updates](https://agentclientprotocol.com/protocol/v2/authentication#status-updates)
 #[serde_as]
 #[skip_serializing_none]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -594,16 +594,16 @@ impl AuthStatusResponse {
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
 pub struct AuthStatusUpdateNotification {
-    /// Whether the Agent can start sessions without the user signing in first.
+    /// Whether the Agent can start a session without the user signing in first.
     ///
-    /// Clients use this field to decide whether sign-in is needed. Clients MUST treat
-    /// values they do not recognize as `unknown`.
+    /// Clients use this field to decide whether to offer sign-in. Clients MUST treat
+    /// a value they do not recognize as `unknown`.
     pub state: AuthState,
-    /// The accounts the Agent has configured, for display.
+    /// The accounts and credentials the Agent has configured, for display only.
     ///
     /// Optional. Omitted and empty are equivalent and mean no accounts are reported.
-    /// Agents that hold credentials for several providers or accounts SHOULD list each
-    /// of them and mark the ones in effect with `active`.
+    /// Agents that hold several accounts or credentials SHOULD list each of them and
+    /// mark the ones in use with `active`.
     #[serde_as(deserialize_as = "DefaultOnError<VecSkipError<_>>")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true, "x-deserialize-skip-invalid-items" = true)))]
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -620,7 +620,6 @@ pub struct AuthStatusUpdateNotification {
     pub meta: Option<Meta>,
 }
 
-#[cfg(feature = "unstable_auth_status")]
 impl AuthStatusUpdateNotification {
     /// Builds [`AuthStatusUpdateNotification`] with the required fields set. Optional fields start unset or empty.
     #[must_use]
@@ -632,7 +631,7 @@ impl AuthStatusUpdateNotification {
         }
     }
 
-    /// The accounts the Agent has configured, for display.
+    /// The accounts and credentials the Agent has configured, for display only.
     #[must_use]
     pub fn accounts(mut self, accounts: Vec<AuthAccount>) -> Self {
         self.accounts = accounts;
@@ -651,12 +650,11 @@ impl AuthStatusUpdateNotification {
     }
 }
 
-/// **UNSTABLE**
+/// The Agent's authentication state.
 ///
-/// This capability is not part of the spec yet, and may be removed or changed at any point.
+/// It says whether the user needs to sign in before the Agent can start a session.
 ///
-/// The Agent's overall authentication state.
-#[cfg(feature = "unstable_auth_status")]
+/// See protocol docs: [States](https://agentclientprotocol.com/protocol/v2/authentication#states)
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -680,17 +678,15 @@ pub enum AuthState {
     Other(String),
 }
 
-/// **UNSTABLE**
-///
-/// This capability is not part of the spec yet, and may be removed or changed at any point.
-///
 /// An account or credential the Agent has configured, such as a signed-in user
 /// account or an API key.
 ///
-/// All fields are display information only. Clients MUST NOT use them as stable
-/// account identifiers, and SHOULD NOT log them or send them elsewhere, such as to
-/// telemetry.
-#[cfg(feature = "unstable_auth_status")]
+/// All fields are for display only. Agents MUST NOT put secrets in any field.
+/// Clients MUST NOT use the fields as stable account identifiers.
+/// Clients SHOULD NOT log `name`, `email`, or `organization`, or send them
+/// elsewhere, such as to telemetry.
+///
+/// See protocol docs: [Accounts](https://agentclientprotocol.com/protocol/v2/authentication#accounts)
 #[serde_as]
 #[skip_serializing_none]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -698,11 +694,11 @@ pub enum AuthState {
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
 pub struct AuthAccount {
-    /// Human-readable name for the account, suitable for display on its own as plain text,
-    /// for example `Claude Max`, `OpenAI API key`, or `Vertex AI`.
+    /// Human-readable name for the account, in plain text, for example `Claude Max`,
+    /// `OpenAI API key`, or `Vertex AI`. Clients can show it on its own.
     pub label: String,
-    /// Short plain-text description shown with the label, such as the credential source
-    /// `API key helper`. Agents MUST NOT put credentials in this field.
+    /// Short description shown with the label, in plain text, such as the credential
+    /// source `API key helper`. Agents MUST NOT put credentials in this field.
     ///
     /// Optional. Omitted and `null` are equivalent and mean no description is reported.
     #[serde_as(deserialize_as = "DefaultOnError")]
@@ -711,9 +707,9 @@ pub struct AuthAccount {
     pub description: Option<String>,
     /// Whether the Agent currently uses this account by default.
     ///
-    /// Several accounts MAY be active, for example one per provider.
+    /// Several accounts can be active, for example one per provider.
     ///
-    /// Optional. Omitted and `null` are equivalent and mean the Agent does not indicate whether this account is in effect.
+    /// Optional. Omitted and `null` are equivalent and mean the Agent does not say whether it uses this account.
     #[serde_as(deserialize_as = "DefaultOnError")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
@@ -751,7 +747,6 @@ pub struct AuthAccount {
     pub meta: Option<Meta>,
 }
 
-#[cfg(feature = "unstable_auth_status")]
 impl AuthAccount {
     /// Builds [`AuthAccount`] with the required fields set. Optional fields start unset or empty.
     #[must_use]
@@ -767,7 +762,7 @@ impl AuthAccount {
         }
     }
 
-    /// Short plain-text description shown with the label, such as the credential source.
+    /// Short description shown with the label, in plain text.
     #[must_use]
     pub fn description(mut self, description: impl IntoOption<String>) -> Self {
         self.description = description.into_option();
@@ -814,14 +809,12 @@ impl AuthAccount {
     }
 }
 
-/// **UNSTABLE**
+/// Authentication status capabilities supported by the Agent.
 ///
-/// This capability is not part of the spec yet, and may be removed or changed at any point.
+/// Supplying `{}` means the Agent supports the `auth/status` method and can send
+/// `auth/status_update` notifications.
 ///
-/// Auth status capabilities supported by the Agent.
-///
-/// Supplying `{}` means the Agent supports the `auth/status` method.
-#[cfg(feature = "unstable_auth_status")]
+/// See protocol docs: [Authentication status](https://agentclientprotocol.com/protocol/v2/authentication#authentication-status)
 #[serde_as]
 #[skip_serializing_none]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -840,7 +833,6 @@ pub struct AuthStatusCapabilities {
     pub meta: Option<Meta>,
 }
 
-#[cfg(feature = "unstable_auth_status")]
 impl AuthStatusCapabilities {
     /// Builds an empty [`AuthStatusCapabilities`]. Use builder methods to advertise supported sub-capabilities.
     #[must_use]
@@ -872,15 +864,11 @@ impl AuthStatusCapabilities {
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
 pub struct AgentAuthCapabilities {
-    /// **UNSTABLE**
-    ///
-    /// This capability is not part of the spec yet, and may be removed or changed at any point.
-    ///
     /// Whether the Agent supports the `auth/status` method.
     ///
     /// Optional. Omitted and `null` are equivalent and mean the Agent does not advertise support.
-    /// Supplying `{}` means the Agent supports the `auth/status` method.
-    #[cfg(feature = "unstable_auth_status")]
+    /// Supplying `{}` means the Agent supports the `auth/status` method and can send
+    /// `auth/status_update` notifications.
     #[serde_as(deserialize_as = "DefaultOnError")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
@@ -904,12 +892,7 @@ impl AgentAuthCapabilities {
         Self::default()
     }
 
-    /// **UNSTABLE**
-    ///
-    /// This capability is not part of the spec yet, and may be removed or changed at any point.
-    ///
     /// Whether the Agent supports the `auth/status` method.
-    #[cfg(feature = "unstable_auth_status")]
     #[must_use]
     pub fn status(mut self, status: impl IntoOption<AuthStatusCapabilities>) -> Self {
         self.status = status.into_option();
@@ -6218,6 +6201,20 @@ pub struct AgentCapabilities {
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
     pub providers: Option<ProvidersCapabilities>,
+    /// **UNSTABLE**
+    ///
+    /// This capability is not part of the spec yet, and may be removed or changed at any point.
+    ///
+    /// Quota capabilities supported by the Agent.
+    ///
+    /// Optional. Omitted and `null` are equivalent and mean the Agent does not advertise support.
+    /// Supplying `{}` means the Agent supports the `quota/status` method and can send
+    /// `quota/status_update` notifications.
+    #[cfg(feature = "unstable_quota")]
+    #[serde_as(deserialize_as = "DefaultOnError")]
+    #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
+    #[serde(default)]
+    pub quota: Option<QuotaCapabilities>,
     /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
     /// metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
     /// Implementations MUST NOT assign meaning to keys they do not recognize.
@@ -6268,6 +6265,18 @@ impl AgentCapabilities {
     #[must_use]
     pub fn providers(mut self, providers: impl IntoOption<ProvidersCapabilities>) -> Self {
         self.providers = providers.into_option();
+        self
+    }
+
+    /// **UNSTABLE**
+    ///
+    /// This capability is not part of the spec yet, and may be removed or changed at any point.
+    ///
+    /// Quota capabilities supported by the Agent.
+    #[cfg(feature = "unstable_quota")]
+    #[must_use]
+    pub fn quota(mut self, quota: impl IntoOption<QuotaCapabilities>) -> Self {
+        self.quota = quota.into_option();
         self
     }
 
@@ -7828,9 +7837,11 @@ pub struct AgentMethodNames {
     pub terminal_cancel: &'static str,
     /// Method for logging out of an authenticated session.
     pub auth_logout: &'static str,
-    /// Method for querying the Agent's authentication state.
-    #[cfg(feature = "unstable_auth_status")]
+    /// Method for querying the Agent's authentication status.
     pub auth_status: &'static str,
+    /// Method for querying the quota of the accounts the Agent uses.
+    #[cfg(feature = "unstable_quota")]
+    pub quota_status: &'static str,
 }
 
 /// Constant containing all Agent method names.
@@ -7868,8 +7879,9 @@ pub const AGENT_METHOD_NAMES: AgentMethodNames = AgentMethodNames {
     tool_call_cancel: TOOL_CALL_CANCEL_METHOD_NAME,
     terminal_cancel: TERMINAL_CANCEL_METHOD_NAME,
     auth_logout: AUTH_LOGOUT_METHOD_NAME,
-    #[cfg(feature = "unstable_auth_status")]
     auth_status: AUTH_STATUS_METHOD_NAME,
+    #[cfg(feature = "unstable_quota")]
+    quota_status: QUOTA_STATUS_METHOD_NAME,
 };
 
 /// Method name for the initialize request.
@@ -7926,8 +7938,10 @@ pub(crate) const TERMINAL_CANCEL_METHOD_NAME: &str = "terminal/cancel";
 /// Method name for the `auth/logout` request.
 pub(crate) const AUTH_LOGOUT_METHOD_NAME: &str = "auth/logout";
 /// Method name for the `auth/status` request.
-#[cfg(feature = "unstable_auth_status")]
 pub(crate) const AUTH_STATUS_METHOD_NAME: &str = "auth/status";
+/// Method name for the `quota/status` request.
+#[cfg(feature = "unstable_quota")]
+pub(crate) const QUOTA_STATUS_METHOD_NAME: &str = "quota/status";
 
 /// All possible requests that a Client can send to an Agent.
 ///
@@ -8001,16 +8015,24 @@ pub enum ClientRequest {
     /// Client to complete an advertised authentication flow again. There is no
     /// guarantee about the behavior of already running sessions.
     LogoutAuthRequest(Box<LogoutAuthRequest>),
+    /// Queries the Agent's current authentication status.
+    ///
+    /// This method is only available if the Agent advertises the `auth.status` capability.
+    /// Agents MUST NOT change any state when they handle it, and MUST NOT reject it
+    /// with `-32000` (Authentication required).
+    ///
+    /// See protocol docs: [Querying the status](https://agentclientprotocol.com/protocol/v2/authentication#querying-the-status)
+    AuthStatusRequest(Box<AuthStatusRequest>),
     /// **UNSTABLE**
     ///
     /// This capability is not part of the spec yet, and may be removed or changed at any point.
     ///
-    /// Queries the Agent's current authentication state.
+    /// Returns a snapshot of the quota of the accounts the Agent uses.
     ///
-    /// This method is only available if the Agent advertises the `auth.status` capability.
-    /// It MUST NOT change any Agent state, and Agents MUST NOT reject it with `-32000` (Authentication required).
-    #[cfg(feature = "unstable_auth_status")]
-    AuthStatusRequest(Box<AuthStatusRequest>),
+    /// This method is only available if the Agent advertises the `quota` capability.
+    /// It names no session.
+    #[cfg(feature = "unstable_quota")]
+    QuotaStatusRequest(Box<QuotaStatusRequest>),
     /// Creates a new conversation session with the Agent.
     ///
     /// Sessions represent independent conversation contexts with their own history and state.
@@ -8163,8 +8185,9 @@ impl_request_dispatch! {
         #[cfg(feature = "unstable_llm_providers")]
         DisableProviderRequest => DisableProviderResponse: AGENT_METHOD_NAMES.providers_disable,
         LogoutAuthRequest => LogoutAuthResponse: AGENT_METHOD_NAMES.auth_logout,
-        #[cfg(feature = "unstable_auth_status")]
         AuthStatusRequest => AuthStatusResponse: AGENT_METHOD_NAMES.auth_status,
+        #[cfg(feature = "unstable_quota")]
+        QuotaStatusRequest => QuotaStatusResponse: AGENT_METHOD_NAMES.quota_status,
         NewSessionRequest => NewSessionResponse: AGENT_METHOD_NAMES.session_new,
         ListSessionsRequest => ListSessionsResponse: AGENT_METHOD_NAMES.session_list,
         DeleteSessionRequest => DeleteSessionResponse: AGENT_METHOD_NAMES.session_delete,
@@ -8218,8 +8241,10 @@ pub enum AgentResponse {
     /// Successful result returned for an `auth/logout` request.
     LogoutAuthResponse(#[serde(default)] Box<LogoutAuthResponse>),
     /// Successful result returned for an `auth/status` request.
-    #[cfg(feature = "unstable_auth_status")]
     AuthStatusResponse(Box<AuthStatusResponse>),
+    /// Successful result returned for a `quota/status` request.
+    #[cfg(feature = "unstable_quota")]
+    QuotaStatusResponse(Box<QuotaStatusResponse>),
     /// Successful result returned for a `session/new` request.
     NewSessionResponse(Box<NewSessionResponse>),
     /// Successful result returned for a `session/list` request.
@@ -10976,7 +11001,6 @@ mod test_serialization {
         );
     }
 
-    #[cfg(feature = "unstable_auth_status")]
     #[test]
     fn auth_status_response_round_trips() {
         let response = AuthStatusResponse::new(AuthState::Authenticated).accounts(vec![
@@ -11013,7 +11037,6 @@ mod test_serialization {
         );
     }
 
-    #[cfg(feature = "unstable_auth_status")]
     #[test]
     fn auth_status_state_is_strict_and_accounts_are_lenient() {
         assert!(serde_json::from_value::<AuthStatusResponse>(json!({})).is_err());
@@ -11047,7 +11070,6 @@ mod test_serialization {
         );
     }
 
-    #[cfg(feature = "unstable_auth_status")]
     #[test]
     fn auth_status_update_notification_routes() {
         use crate::v2::{AgentNotification, CLIENT_METHOD_NAMES};

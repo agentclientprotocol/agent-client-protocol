@@ -208,10 +208,10 @@
               "rfds/end-turn-token-usage",
               "rfds/session-status",
               "rfds/session-archive",
-              "rfds/session-options",
               "rfds/prompt-suggestions",
               "rfds/agent-skills",
-              "rfds/session-cursors"
+              "rfds/session-cursors",
+              "rfds/quotas-and-limits"
             ]
           },
           {
@@ -239,8 +239,8 @@
                   "rfds/v2/idempotency-keys"
                 ]
               },
-              "rfds/get-auth-state",
-              "rfds/session-set-title"
+              "rfds/session-set-title",
+              "rfds/session-options"
             ]
           },
           {
@@ -271,7 +271,8 @@
               "rfds/client-system-prompt",
               "rfds/plan-operations",
               "rfds/subagents",
-              "rfds/speed-config-category"
+              "rfds/speed-config-category",
+              "rfds/get-auth-state"
             ]
           }
         ]
@@ -297,6 +298,7 @@
           {
             "group": "Announcements",
             "pages": [
+              "announcements/auth-status-stabilized",
               "announcements/speed-config-category-stabilized",
               "announcements/acp-v2-preview",
               "announcements/subagents-stabilized",

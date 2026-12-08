@@ -7,7 +7,7 @@ The `session/list` method returns the sessions an Agent knows about. Clients use
 
 Agents can also send a `session_info_update` notification when a session's title or metadata changes, so Clients don't have to poll.
 
-Before listing sessions, Clients **MUST** first complete the [initialization](/protocol/v1/initialization) phase to verify the Agent supports this capability.
+Before listing sessions, Clients **MUST** first complete the [initialization](/protocol/v1/draft/initialization) phase to verify the Agent supports this capability.
 
 <br />
 
@@ -152,7 +152,7 @@ The Agent **MUST** respond with a list of sessions and optional pagination metad
       ISO 8601 timestamp of the last activity in the session.
     </ResponseField>
     <ResponseField name="_meta" type="object">
-      Agent-specific metadata. See [Extensibility](/protocol/v1/extensibility).
+      Agent-specific metadata. See [Extensibility](/protocol/v1/draft/extensibility).
     </ResponseField>
 
   </Expandable>
@@ -176,7 +176,7 @@ When no sessions match the criteria, the Agent **MUST** return an empty `session
 
 ## Updating session metadata
 
-Agents can update session metadata in real-time by sending a `session_info_update` notification via `session/update`. This follows the same pattern as other session notifications like [`available_commands_update`](/protocol/v1/slash-commands) and [`current_mode_update`](/protocol/v1/session-modes).
+Agents can update session metadata in real-time by sending a `session_info_update` notification via `session/update`. This follows the same pattern as other session notifications like [`available_commands_update`](/protocol/v1/draft/slash-commands) and [`current_mode_update`](/protocol/v1/draft/session-modes).
 
 ```json
 {
@@ -207,7 +207,8 @@ All fields are optional. Only include fields that have changed. Omitted fields a
 </ResponseField>
 
 <ResponseField name="_meta" type="object">
-  Agent-specific metadata. See [Extensibility](/protocol/v1/extensibility).
+  Agent-specific metadata. See
+  [Extensibility](/protocol/v1/draft/extensibility).
 </ResponseField>
 
 The `sessionId`, `cwd`, and `additionalDirectories` fields are **not** included
@@ -222,7 +223,7 @@ after the first meaningful exchange to auto-generate a title.
 
 1. Client calls `session/list` to discover available sessions
 2. User selects a session from the list
-3. Client calls [`session/load`](/protocol/v1/session-setup#loading-sessions) with the chosen `sessionId` to resume the conversation
+3. Client calls [`session/load`](/protocol/v1/draft/session-setup#loading-sessions) with the chosen `sessionId` to resume the conversation
 
 ## Archived sessions (unstable)
 

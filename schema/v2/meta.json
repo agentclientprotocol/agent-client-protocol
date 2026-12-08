@@ -13,13 +13,15 @@
     "session_close": "session/close",
     "tool_call_cancel": "tool_call/cancel",
     "terminal_cancel": "terminal/cancel",
-    "auth_logout": "auth/logout"
+    "auth_logout": "auth/logout",
+    "auth_status": "auth/status"
   },
   "clientMethods": {
     "session_request_permission": "session/request_permission",
     "session_update": "session/update",
     "elicitation_create": "elicitation/create",
-    "elicitation_complete": "elicitation/complete"
+    "elicitation_complete": "elicitation/complete",
+    "auth_status_update": "auth/status_update"
   },
   "protocolMethods": {
     "cancel_request": "$/cancel_request"
