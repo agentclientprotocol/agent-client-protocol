@@ -1037,8 +1037,15 @@ session's history is the source session's history before the cursor:
 }
 ```
 
-`cursorId` is optional. Omitted and `null` are equivalent and fork the whole
-session. The source session does not change, and its cursors stay valid. The new
+`cursorId` is optional. Omitted and `null` are equivalent.
+
+- Clients **SHOULD** send a `cursorId` when they hold a cursor that advertises `capabilities.fork` for the position they want.
+- Without a `cursorId`, the Agent chooses the position to fork at. It **MUST NOT** reject the request only because it has no `cursorId`, and it **SHOULD** fork at the latest position it can. The response does not report the position.
+- While foreground work is running on the source session, the Agent **MAY** reject a request without a `cursorId`. When it accepts, the new session can contain all, part, or none of that work.
+- Agents that advertise `session.fork` **SHOULD** announce a cursor with `capabilities.fork` for the end of the session each time foreground work ends and at the end of a replay. When foreground work ends, the Agent sends the `cursor_update` before the `state_update` that reports `idle`. That cursor is anchored `after` the last entity in the session.
+- To fork at the end of the session, Clients send the cursor anchored `after` the last entity they hold. Clients that hold no such cursor omit `cursorId`.
+
+The source session does not change, and its cursors stay valid. The new
 session does not inherit them. The Client learns the new session's cursors from
 `cursor_update` notifications on the new session.
 

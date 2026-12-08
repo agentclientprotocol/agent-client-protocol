@@ -1524,11 +1524,15 @@ pub struct ForkSessionRequest {
     /// The session cursor to fork at. The new session's history is the source
     /// session's history before the cursor.
     ///
-    /// Optional. Omitted and `null` are equivalent and fork the whole session.
+    /// Optional. Omitted and `null` are equivalent. Without it, the Agent chooses
+    /// the position to fork at. The Agent MUST NOT reject the request only
+    /// because it has no `cursorId`, and SHOULD fork at the latest position it
+    /// can. Clients SHOULD send it when they hold a cursor that advertises
+    /// `capabilities.fork` for the position they want.
+    ///
     /// Clients MUST only send the ID of a cursor that the Agent announced on the
     /// source session and that currently advertises `capabilities.fork`. The Agent
-    /// rejects any other ID with `-32602`. It does not fall back to forking the
-    /// whole session.
+    /// rejects any other ID with `-32602`.
     #[cfg(feature = "unstable_session_cursors")]
     #[serde(default)]
     pub cursor_id: Option<CursorId>,
@@ -1617,10 +1621,13 @@ impl ForkSessionRequest {
     ///
     /// This capability is not part of the spec yet, and may be removed or changed at any point.
     ///
-    /// The session cursor to fork at. Omitting it forks the whole session.
+    /// The session cursor to fork at. Without it, the Agent chooses the position
+    /// to fork at.
     ///
-    /// Clients MUST only send the ID of a cursor that the Agent announced on the
-    /// source session and that currently advertises `capabilities.fork`.
+    /// Clients SHOULD send it when they hold a cursor that advertises
+    /// `capabilities.fork` for the position they want. Clients MUST only send the
+    /// ID of a cursor that the Agent announced on the source session and that
+    /// currently advertises `capabilities.fork`.
     #[cfg(feature = "unstable_session_cursors")]
     #[must_use]
     pub fn cursor_id(mut self, cursor_id: impl IntoOption<CursorId>) -> Self {
@@ -11081,7 +11088,7 @@ mod test_serialization {
             request
         );
 
-        // Omitted and `null` both fork the whole session.
+        // Omitted and `null` are equivalent.
         for wire in [
             json!({ "sessionId": "sess_abc123", "cwd": "/home/user/project" }),
             json!({ "sessionId": "sess_abc123", "cwd": "/home/user/project", "cursorId": null }),
@@ -11094,7 +11101,7 @@ mod test_serialization {
             );
         }
 
-        // A malformed cursor ID fails the request. It never forks the whole session.
+        // A malformed cursor ID fails the request.
         assert!(
             serde_json::from_value::<ForkSessionRequest>(json!({
                 "sessionId": "sess_abc123",
