@@ -6892,18 +6892,18 @@
       "required": ["amount", "currency"]
     },
     "UsageUpdate": {
-      "description": "Context window and cost update for a session.",
+      "description": "Context window and cost update for a session.\n\nOmitted fields leave the last reported values unchanged. `null` clears the\ncorresponding value. A concrete `_meta` object patches the stored metadata by\ntop-level key.",
       "type": "object",
       "properties": {
         "used": {
-          "description": "Tokens currently in context.",
-          "type": "integer",
+          "description": "Tokens currently in context.\n\nOmitted leaves the last reported value unchanged. `null` clears it. A value replaces it.",
+          "type": ["integer", "null"],
           "format": "uint64",
           "minimum": 0
         },
         "size": {
-          "description": "Total context window size in tokens.",
-          "type": "integer",
+          "description": "Total context window size in tokens.\n\nOmitted leaves the last reported size unchanged. `null` clears it. A value replaces it.",
+          "type": ["integer", "null"],
           "format": "uint64",
           "minimum": 0
         },
@@ -6925,8 +6925,7 @@
           "x-deserialize-default-on-error": true,
           "additionalProperties": true
         }
-      },
-      "required": ["used", "size"]
+      }
     },
     "NoticeSeverity": {
       "description": "Severity hint for a session notice.",

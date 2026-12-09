@@ -2101,17 +2101,27 @@ impl SessionInfoUpdate {
 }
 
 /// Context window and cost update for a session.
+///
+/// Omitted fields leave the last reported values unchanged. `null` clears the
+/// corresponding value. A concrete `_meta` object patches the stored metadata by
+/// top-level key.
 #[serde_as]
 #[skip_serializing_none]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Default, Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
 pub struct UsageUpdate {
     /// Tokens currently in context.
-    pub used: u64,
+    ///
+    /// Omitted leaves the last reported value unchanged. `null` clears it. A value replaces it.
+    #[serde(default, skip_serializing_if = "MaybeUndefined::is_undefined")]
+    pub used: MaybeUndefined<u64>,
     /// Total context window size in tokens.
-    pub size: u64,
+    ///
+    /// Omitted leaves the last reported size unchanged. `null` clears it. A value replaces it.
+    #[serde(default, skip_serializing_if = "MaybeUndefined::is_undefined")]
+    pub size: MaybeUndefined<u64>,
     /// Cumulative session cost.
     ///
     /// Omitted leaves the last reported cost unchanged. `null` clears it. A value replaces it.
@@ -2140,13 +2150,22 @@ pub struct UsageUpdate {
 impl UsageUpdate {
     /// Builds [`UsageUpdate`] with the required fields set. Optional fields start unset or empty.
     #[must_use]
-    pub fn new(used: u64, size: u64) -> Self {
-        Self {
-            used,
-            size,
-            cost: MaybeUndefined::Undefined,
-            meta: MaybeUndefined::Undefined,
-        }
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Sets, clears, or leaves unchanged the tokens currently in context.
+    #[must_use]
+    pub fn used(mut self, used: impl IntoMaybeUndefined<u64>) -> Self {
+        self.used = used.into_maybe_undefined();
+        self
+    }
+
+    /// Sets, clears, or leaves unchanged the total context window size in tokens.
+    #[must_use]
+    pub fn size(mut self, size: impl IntoMaybeUndefined<u64>) -> Self {
+        self.size = size.into_maybe_undefined();
+        self
     }
 
     /// Sets, clears, or leaves unchanged the cumulative session cost.
@@ -7016,20 +7035,16 @@ mod tests {
         use serde_json::json;
 
         assert_eq!(
-            serde_json::to_value(SessionUpdate::UsageUpdate(UsageUpdate::new(
-                53_000, 200_000
-            )))
-            .unwrap(),
-            json!({
-                "sessionUpdate": "usage_update",
-                "used": 53000,
-                "size": 200_000
-            })
+            serde_json::to_value(SessionUpdate::UsageUpdate(UsageUpdate::new())).unwrap(),
+            json!({ "sessionUpdate": "usage_update" })
         );
 
         assert_eq!(
             serde_json::to_value(SessionUpdate::UsageUpdate(
-                UsageUpdate::new(53_000, 200_000).cost(Cost::new(0.045, "USD"))
+                UsageUpdate::new()
+                    .used(53_000)
+                    .size(200_000)
+                    .cost(Cost::new(0.045, "USD"))
             ))
             .unwrap(),
             json!({
@@ -7045,7 +7060,6 @@ mod tests {
 
         let SessionUpdate::UsageUpdate(update) = serde_json::from_value(json!({
             "sessionUpdate": "usage_update",
-            "used": 53000,
             "size": 200_000,
             "cost": null
         }))
@@ -7053,18 +7067,17 @@ mod tests {
             panic!("expected usage update");
         };
 
-        assert_eq!(update.cost, MaybeUndefined::Null);
+        assert_eq!(update, UsageUpdate::new().size(200_000).cost(None::<Cost>));
 
         let SessionUpdate::UsageUpdate(update) = serde_json::from_value(json!({
             "sessionUpdate": "usage_update",
-            "used": 53000,
-            "size": 200_000
+            "used": null
         }))
         .unwrap() else {
             panic!("expected usage update");
         };
 
-        assert_eq!(update.cost, MaybeUndefined::Undefined);
+        assert_eq!(update, UsageUpdate::new().used(None::<u64>));
     }
 
     #[test]
