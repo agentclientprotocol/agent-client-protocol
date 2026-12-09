@@ -533,7 +533,7 @@ The response contains the options the session would start with:
 }
 ```
 
-`configOptions` uses the same type and rules as on `NewSessionResponse`. `modes` uses the same type as on `NewSessionResponse`. Agents only return `type: "boolean"` options when the Client advertises `sessionCapabilities.configOptions.boolean`.
+`configOptions` uses the same type and rules as on `NewSessionResponse`. `modes` uses the same type as on `NewSessionResponse`. Agents **MUST NOT** return `type: "boolean"` options unless the Client advertised [`clientCapabilities.session.configOptions.boolean`](#boolean-config-options).
 
 `session/options` **MUST NOT** create or resume a session, send `session/update` notifications, add an entry to `session/list`, or change an existing session. Agents **MAY** start their runtime to resolve the options. These rules still hold for it: it stores no session, writes nothing to the history of `sessionId`, and adds no entry to `session/list`. Clients **SHOULD NOT** call `session/options` on a timer, because an Agent may start its runtime for each call. The response is a snapshot. The options a session actually starts with are the ones in the setup response.
 
@@ -541,7 +541,7 @@ The response contains the options the session would start with:
 
 Clients can set initial option values on any supported `session/new`, `session/load`, `session/resume`, or `session/fork` request. If a Client includes `configOptions`, it **MUST** send an array. Omit the field or send `[]` when there are no values to set.
 
-Each entry uses the parameters of `session/set_config_option` except `sessionId`. The `type` field defaults to `id`. Clients only send `type: "boolean"` entries when they advertise `sessionCapabilities.configOptions.boolean`.
+Each entry uses the parameters of `session/set_config_option` except `sessionId`. The `type` field defaults to `id`. Clients **MUST NOT** send `type: "boolean"` entries unless they advertised [`clientCapabilities.session.configOptions.boolean`](#boolean-config-options).
 
 ```json
 {

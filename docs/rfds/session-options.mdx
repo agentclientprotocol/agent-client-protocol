@@ -86,7 +86,7 @@ The request takes the same workspace parameters as `session/new`, plus an option
 
 When `sessionId` is present, the Agent returns what restoring that session with the same `cwd` and `additionalDirectories` would return (`session/load` or `session/resume` in v1, `session/resume` in v2). The same `cwd` rules as those methods apply. If the session does not exist, the Agent **MUST** return `-32002` (Resource not found).
 
-The response contains the config options the session would start with:
+The response contains the config options the session would start with. The example uses v1 field names. v2 names the option ID `configId`:
 
 ```json
 {
@@ -166,7 +166,7 @@ Error handling:
 - The capability is `sessionCapabilities.options`, behind an unstable feature.
 - `session/options` returns `configOptions` and `modes`, with the same types and optionality as on `NewSessionResponse`.
 - `configOptions` is accepted on `session/new`, `session/load`, `session/resume`, and, when the Agent supports it, `session/fork`. As on v1 `session/set_config_option`, `type` is optional and defaults to `id`.
-- The existing rules for boolean options still apply. Agents only return `type: "boolean"` options from `session/options`, and Clients only send `type: "boolean"` entries in `configOptions`, when the Client advertises `sessionCapabilities.configOptions.boolean`.
+- Boolean options stay gated on `clientCapabilities.session.configOptions.boolean`. Agents **MUST NOT** return `type: "boolean"` options from `session/options` unless the Client advertised it. Clients **MUST NOT** send `type: "boolean"` entries in `configOptions` unless they advertised it.
 - Clients **MUST NOT** send `sessionId` on `session/options` unless the Agent supports `session/load` (`loadSession`), `session/resume` (`sessionCapabilities.resume`), or `session/fork` (`sessionCapabilities.fork`).
 - Modes do not get an initial value field. Agents that expose modes as a config option (category `mode`) can receive the mode through `configOptions`.
 - There is no `availableCommands` in the response. v1 session setup responses do not include `availableCommands`. Agents send them in a `session/update` notification after the session exists.
