@@ -74,6 +74,7 @@
                   "protocol/v1/session-setup",
                   "protocol/v1/session-list",
                   "protocol/v1/session-delete",
+                  "protocol/v1/session-titles",
                   "protocol/v1/prompt-turn",
                   "protocol/v1/content",
                   "protocol/v1/tool-calls",
@@ -101,6 +102,7 @@
                       "protocol/v1/draft/session-setup",
                       "protocol/v1/draft/session-list",
                       "protocol/v1/draft/session-delete",
+                      "protocol/v1/draft/session-titles",
                       "protocol/v1/draft/prompt-turn",
                       "protocol/v1/draft/content",
                       "protocol/v1/draft/tool-calls",
@@ -134,6 +136,7 @@
                   "protocol/v2/session-setup",
                   "protocol/v2/session-list",
                   "protocol/v2/session-delete",
+                  "protocol/v2/session-titles",
                   "protocol/v2/prompt-lifecycle",
                   "protocol/v2/content",
                   "protocol/v2/tool-calls",
@@ -158,6 +161,7 @@
                       "protocol/v2/draft/session-setup",
                       "protocol/v2/draft/session-list",
                       "protocol/v2/draft/session-delete",
+                      "protocol/v2/draft/session-titles",
                       "protocol/v2/draft/prompt-lifecycle",
                       "protocol/v2/draft/content",
                       "protocol/v2/draft/tool-calls",
@@ -239,7 +243,6 @@
                   "rfds/v2/idempotency-keys"
                 ]
               },
-              "rfds/session-set-title",
               "rfds/session-options"
             ]
           },
@@ -272,7 +275,8 @@
               "rfds/plan-operations",
               "rfds/subagents",
               "rfds/speed-config-category",
-              "rfds/get-auth-state"
+              "rfds/get-auth-state",
+              "rfds/session-set-title"
             ]
           }
         ]
@@ -298,6 +302,7 @@
           {
             "group": "Announcements",
             "pages": [
+              "announcements/session-titles-stabilized",
               "announcements/auth-status-stabilized",
               "announcements/speed-config-category-stabilized",
               "announcements/acp-v2-preview",

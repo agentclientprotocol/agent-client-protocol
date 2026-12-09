@@ -3230,20 +3230,17 @@ impl SessionInfo {
 
 // Set session title
 
-/// **UNSTABLE**
-///
-/// This capability is not part of the spec yet, and may be removed or changed at any point.
-///
 /// Request parameters for setting the title of a session.
 ///
 /// Only available if the Agent supports the `sessionCapabilities.title` capability.
 ///
-/// The session does not need to be active on the connection. Any session the Agent would
-/// return from `session/list` can be retitled. A session that does not exist gets `-32002`.
+/// The session does not need to be active on the connection, so Clients can rename sessions
+/// they found through `session/list`. A session that does not exist gets `-32002`.
 ///
-/// The Agent responds only after it has stored the title. After a successful response, the
-/// Agent SHOULD NOT replace the title with one it generates automatically.
-#[cfg(feature = "unstable_session_set_title")]
+/// The Agent responds once it has stored the title. After that, the Agent SHOULD NOT
+/// replace the title with one it generates.
+///
+/// See protocol docs: [Setting a title](https://agentclientprotocol.com/protocol/v1/session-titles#setting-a-title)
 #[serde_as]
 #[skip_serializing_none]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -3252,14 +3249,13 @@ impl SessionInfo {
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
 pub struct SetSessionTitleRequest {
-    /// The ID of the session to retitle.
+    /// The ID of the session to rename.
     pub session_id: SessionId,
     /// The new title for the session.
     ///
-    /// Required and non-null. Omission and explicit `null` are both invalid. The Agent MAY
-    /// normalize the title before storing it, for example by trimming whitespace or
-    /// truncating it. The Agent rejects a title that fails its validation, including one
-    /// that is empty after normalization, with `-32602`.
+    /// Required and non-null. The Agent MAY normalize the title before storing it, for
+    /// example by trimming whitespace or truncating it. A title the Agent doesn't accept,
+    /// including one that is empty after normalization, gets `-32602`.
     pub title: String,
     /// The _meta property is reserved by ACP to allow clients and agents to attach additional
     /// metadata to their interactions. Implementations MUST NOT make assumptions about values at
@@ -3273,7 +3269,6 @@ pub struct SetSessionTitleRequest {
     pub meta: Option<Meta>,
 }
 
-#[cfg(feature = "unstable_session_set_title")]
 impl SetSessionTitleRequest {
     /// Builds [`SetSessionTitleRequest`] with the required request fields set. Optional fields start unset or empty.
     #[must_use]
@@ -3297,12 +3292,9 @@ impl SetSessionTitleRequest {
     }
 }
 
-/// **UNSTABLE**
-///
-/// This capability is not part of the spec yet, and may be removed or changed at any point.
-///
 /// Response from setting the title of a session.
-#[cfg(feature = "unstable_session_set_title")]
+///
+/// See protocol docs: [Setting a title](https://agentclientprotocol.com/protocol/v1/session-titles#setting-a-title)
 #[serde_as]
 #[skip_serializing_none]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -3313,7 +3305,7 @@ impl SetSessionTitleRequest {
 pub struct SetSessionTitleResponse {
     /// The title the Agent stored.
     ///
-    /// This differs from the requested title if the Agent normalized it. Clients SHOULD
+    /// It differs from the requested title if the Agent normalized it. Clients SHOULD
     /// display this value rather than the one they sent.
     pub title: String,
     /// The _meta property is reserved by ACP to allow clients and agents to attach additional
@@ -3328,7 +3320,6 @@ pub struct SetSessionTitleResponse {
     pub meta: Option<Meta>,
 }
 
-#[cfg(feature = "unstable_session_set_title")]
 impl SetSessionTitleResponse {
     /// Builds [`SetSessionTitleResponse`] with the required response fields set. Optional fields start unset or empty.
     #[must_use]
@@ -5785,18 +5776,13 @@ pub struct SessionCapabilities {
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
     pub options: Option<SessionOptionsCapabilities>,
-    /// **UNSTABLE**
+    /// Whether the Agent supports `session/set_title`.
     ///
-    /// This capability is not part of the spec yet, and may be removed or changed at any point.
+    /// Optional. Omitted or `null` both mean the Agent does not advertise support.
+    /// Supplying `{}` means Clients can set session titles.
     ///
-    /// Whether the agent supports `session/set_title`.
-    ///
-    /// Agents report titles through `session/list` and `session_info_update` without this
-    /// capability. It only advertises that Clients can set titles.
-    ///
-    /// Optional. Omitted or `null` both mean the agent does not advertise support.
-    /// Supplying `{}` means the agent supports setting session titles.
-    #[cfg(feature = "unstable_session_set_title")]
+    /// Agents report titles through `session/list` and `session_info_update` whether or not
+    /// they advertise this capability.
     #[serde_as(deserialize_as = "DefaultOnError")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
@@ -5945,18 +5931,13 @@ impl SessionCapabilities {
         self
     }
 
-    /// **UNSTABLE**
+    /// Whether the Agent supports `session/set_title`.
     ///
-    /// This capability is not part of the spec yet, and may be removed or changed at any point.
+    /// Omitted or `null` both mean the Agent does not advertise support.
+    /// Supplying `{}` means Clients can set session titles.
     ///
-    /// Whether the agent supports `session/set_title`.
-    ///
-    /// Agents report titles through `session/list` and `session_info_update` without this
-    /// capability. It only advertises that Clients can set titles.
-    ///
-    /// Omitted or `null` both mean the agent does not advertise support.
-    /// Supplying `{}` means the agent supports setting session titles.
-    #[cfg(feature = "unstable_session_set_title")]
+    /// Agents report titles through `session/list` and `session_info_update` whether or not
+    /// they advertise this capability.
     #[must_use]
     pub fn title(mut self, title: impl IntoOption<SessionTitleCapabilities>) -> Self {
         self.title = title.into_option();
@@ -6468,15 +6449,11 @@ impl SessionOptionsCapabilities {
     }
 }
 
-/// **UNSTABLE**
+/// Capabilities for the `session/set_title` method.
 ///
-/// This capability is not part of the spec yet, and may be removed or changed at any point.
+/// Supplying `{}` means Clients can set session titles.
 ///
-/// Capabilities for Client-set session titles.
-///
-/// Supplying `{}` means the agent supports `session/set_title`. Agents report titles
-/// through `session/list` and `session_info_update` without this capability.
-#[cfg(feature = "unstable_session_set_title")]
+/// See protocol docs: [Checking support](https://agentclientprotocol.com/protocol/v1/session-titles#checking-support)
 #[serde_as]
 #[skip_serializing_none]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -6495,7 +6472,6 @@ pub struct SessionTitleCapabilities {
     pub meta: Option<Meta>,
 }
 
-#[cfg(feature = "unstable_session_set_title")]
 impl SessionTitleCapabilities {
     /// Builds an empty [`SessionTitleCapabilities`]. Use builder methods to advertise supported sub-capabilities.
     #[must_use]
@@ -6828,7 +6804,6 @@ pub struct AgentMethodNames {
     #[cfg(feature = "unstable_session_options")]
     pub session_options: &'static str,
     /// Method for setting the title of a session.
-    #[cfg(feature = "unstable_session_set_title")]
     pub session_set_title: &'static str,
     /// Method for resuming an existing session.
     pub session_resume: &'static str,
@@ -6873,7 +6848,6 @@ pub const AGENT_METHOD_NAMES: AgentMethodNames = AgentMethodNames {
     session_status: SESSION_STATUS_METHOD_NAME,
     #[cfg(feature = "unstable_session_options")]
     session_options: SESSION_OPTIONS_METHOD_NAME,
-    #[cfg(feature = "unstable_session_set_title")]
     session_set_title: SESSION_SET_TITLE_METHOD_NAME,
     session_resume: SESSION_RESUME_METHOD_NAME,
     session_close: SESSION_CLOSE_METHOD_NAME,
@@ -6928,7 +6902,6 @@ pub(crate) const SESSION_STATUS_METHOD_NAME: &str = "session/status";
 #[cfg(feature = "unstable_session_options")]
 pub(crate) const SESSION_OPTIONS_METHOD_NAME: &str = "session/options";
 /// Method name for setting the title of a session.
-#[cfg(feature = "unstable_session_set_title")]
 pub(crate) const SESSION_SET_TITLE_METHOD_NAME: &str = "session/set_title";
 /// Method name for resuming an existing session.
 pub(crate) const SESSION_RESUME_METHOD_NAME: &str = "session/resume";
@@ -7111,17 +7084,12 @@ pub enum ClientRequest {
     ///
     /// This method is only available if the agent advertises the `sessionCapabilities.options` capability.
     SessionOptionsRequest(SessionOptionsRequest),
-    #[cfg(feature = "unstable_session_set_title")]
-    /// **UNSTABLE**
-    ///
-    /// This capability is not part of the spec yet, and may be removed or changed at any point.
-    ///
     /// Sets the title of a session.
     ///
-    /// This method is only available if the agent advertises the `sessionCapabilities.title` capability.
+    /// This method is only available if the Agent advertises the `sessionCapabilities.title` capability.
     ///
-    /// The session does not need to be active on the connection. The agent stores the
-    /// title and returns the stored title, which may be normalized.
+    /// The session does not need to be active on the connection. The Agent stores the title
+    /// and returns the title it stored, which can differ from the requested one.
     SetSessionTitleRequest(SetSessionTitleRequest),
     /// Resumes an existing session without returning previous messages.
     ///
@@ -7202,7 +7170,6 @@ impl_request_dispatch! {
         SessionStatusRequest => SessionStatusResponse: AGENT_METHOD_NAMES.session_status,
         #[cfg(feature = "unstable_session_options")]
         SessionOptionsRequest => SessionOptionsResponse: AGENT_METHOD_NAMES.session_options,
-        #[cfg(feature = "unstable_session_set_title")]
         SetSessionTitleRequest => SetSessionTitleResponse: AGENT_METHOD_NAMES.session_set_title,
         ResumeSessionRequest => ResumeSessionResponse: AGENT_METHOD_NAMES.session_resume,
         CloseSessionRequest => CloseSessionResponse: AGENT_METHOD_NAMES.session_close,
@@ -7273,7 +7240,6 @@ pub enum AgentResponse {
     #[cfg(feature = "unstable_session_options")]
     SessionOptionsResponse(#[serde(default)] SessionOptionsResponse),
     /// Successful result returned for a `session/set_title` request.
-    #[cfg(feature = "unstable_session_set_title")]
     SetSessionTitleResponse(SetSessionTitleResponse),
     /// Successful result returned for a `session/resume` request.
     ResumeSessionResponse(#[serde(default)] ResumeSessionResponse),
@@ -7911,7 +7877,6 @@ mod test_serialization {
             })
         );
     }
-    #[cfg(feature = "unstable_session_set_title")]
     #[test]
     fn test_session_set_title_serialization() {
         assert_eq!(AGENT_METHOD_NAMES.session_set_title, "session/set_title");
@@ -7950,7 +7915,6 @@ mod test_serialization {
         );
     }
 
-    #[cfg(feature = "unstable_session_set_title")]
     #[test]
     fn test_session_set_title_requires_title() {
         for params in [

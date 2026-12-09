@@ -151,6 +151,14 @@ Some baseline methods are optional as a group. An Agent that returns a non-empty
 </ResponseField>
 
 <ResponseField
+  name="session/set_title"
+  post={[<a href="/protocol/v2/schema#session%2Fset_title">Schema</a>]}
+>
+  [Set the title of a session](/protocol/v2/session-titles) (requires the
+  `session.title` capability).
+</ResponseField>
+
+<ResponseField
   name="tool_call/cancel"
   post={[<a href="/protocol/v2/schema#tool_call%2Fcancel">Schema</a>]}
 >
@@ -265,6 +273,7 @@ Requests the Client sends:
 | `session/list`                        | Idempotent  | Read-only.                                                                                                                                                                                                     |
 | `session/close`                       | Idempotent  | Succeeds.                                                                                                                                                                                                      |
 | `session/delete`                      | Idempotent  | Succeeds. A Client treats `-32002` as a successful delete.                                                                                                                                                     |
+| `session/set_title`                   | Idempotent  | Sets the same value again.                                                                                                                                                                                     |
 | `tool_call/cancel`, `terminal/cancel` | Idempotent  | Has no second effect. Once the tool call is final or the terminal has exited, the retry gets `-32602`, and the `tool_call_update` or `terminal_update` reports what happened.                                  |
 
 Requests the Agent sends:

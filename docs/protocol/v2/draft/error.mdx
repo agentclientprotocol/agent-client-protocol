@@ -47,7 +47,7 @@ A receiver that does not implement a method, or receives a capability-gated meth
 
 ### Invalid parameters
 
-Malformed parameters and unsupported values get `-32602`. For example, an invalid `session/list` cursor, or in `session/set_config_option` an unknown `configId`, an invalid value, or a value `type` that is unsupported or doesn't match the option.
+Malformed parameters and unsupported values get `-32602`. For example, an invalid `session/list` cursor, or in `session/set_config_option` an unknown `configId`, an invalid value, or a value `type` that is unsupported or doesn't match the option. So does a title the Agent rejects in `session/set_title`.
 
 A `systemPrompt` with an unadvertised mode, an unsupported content block type, or content that exceeds the Agent's limits gets `-32602`. See [System prompt](/protocol/v2/draft/session-setup#system-prompt).
 
@@ -56,6 +56,8 @@ A `systemPrompt` with an unadvertised mode, an unsupported content block type, o
 If a session-scoped request names a session that does not exist or is not active on the connection, the Agent **MUST** respond with `-32002` and set `data.sessionId` to the requested ID. A session is active once it is created, resumed, or forked on the connection, until it is closed or the connection ends. See [Session Lifecycle](/protocol/v2/draft/session-setup#session-lifecycle).
 
 This applies to `session/prompt`, `session/set_config_option`, `tool_call/cancel`, and `terminal/cancel`, and to `session/resume` of a session that does not exist or was deleted. `session/close` and `session/delete` are exceptions: Agents **SHOULD** still return success when closing a session that does not exist or is not active, or deleting one that does not exist. Clients **SHOULD** treat a `-32002` response to either as success. See [Closing Active Sessions](/protocol/v2/draft/session-setup#closing-active-sessions) and [Deleting Sessions](/protocol/v2/draft/session-delete).
+
+`session/set_title` is an exception. The session has to exist, but it doesn't have to be active on the connection. A session that does not exist gets `-32002`. See [Session Titles](/protocol/v2/draft/session-titles#errors).
 
 A [child session](/protocol/v2/draft/subagents) that the Agent announced with `subagent_update` is not an unknown session, although the Client did not create or resume it. `session/cancel`, `tool_call/cancel`, and `terminal/cancel` can name a child as [Restricted methods](/protocol/v2/draft/subagents#restricted-methods) describes. Agents **SHOULD** reject any other request that names a child with `-32602`.
 
@@ -68,6 +70,5 @@ Agents **MUST** reject any request other than `initialize` that arrives before i
 - `session/fork` of a session that does not exist gets `-32002`, as for [unknown sessions](#unknown-sessions). The source session only has to exist. It doesn't have to be active on the connection.
 - `session/status` of a session the Agent does not know gets `-32002`, with `data.sessionId` set to the requested ID. A session that exists but isn't active on the connection is not an error. The Agent reports its status.
 - `session/archive` and `session/unarchive` of a session that does not exist get `-32002`. Unlike `session/delete`, they don't succeed silently. An `archived` filter value the Agent does not support gets `-32602`. See [Archived Sessions](/protocol/v2/draft/session-list#archived-sessions-unstable).
-- `session/set_title` of a session that does not exist gets `-32002`. The session only has to exist. It doesn't have to be active on the connection. A title the Agent rejects gets `-32602`.
 - `providers/*` methods called without the [`providers` capability](/protocol/v2/draft/initialization#agent-capabilities) get `-32601`.
 - A request or a prompt that fails because a quota limit was reached gets `-32003` (Quota exceeded). For a prompt whose user message was already inserted, it is the `error` on the idle `state_update` with `stopReason: "error"`. Its `data` can carry `poolId`, `meterId`, and `resetsAt`. See the [Quotas and Limits RFD](/rfds/quotas-and-limits#quota-exceeded-error).
