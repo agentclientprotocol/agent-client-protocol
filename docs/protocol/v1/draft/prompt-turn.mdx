@@ -628,9 +628,9 @@ means unsupported, and `{}` advertises support. `capabilities: null` and
 `capabilities: {}` both mean that no method accepts the cursor. Clients ignore
 capabilities they don't recognize.
 
-| Capability | Meaning                                              |
-| ---------- | ---------------------------------------------------- |
-| `fork`     | `session/fork` accepts the cursor in its `cursorId`. |
+| Capability | Meaning                                                                                 |
+| ---------- | --------------------------------------------------------------------------------------- |
+| `fork`     | [`session/fork`](/protocol/v1/draft/session-fork) accepts the cursor in its `cursorId`. |
 
 `anchor` names an entity the Client holds by its `type` and ID:
 
@@ -678,33 +678,7 @@ A method that accepts a cursor takes its `cursorId`:
 - Clients **MUST** pass the `cursorId`. They **MUST NOT** pass the anchor's entity ID in its place.
 - The Agent **MUST** reject the request with `-32602` (Invalid params) when it did not issue the `cursorId` for that session, when it no longer accepts the cursor, or when the cursor does not support that method. It **MUST NOT** act at a different position, and it **MUST NOT** handle the request as if the `cursorId` had been omitted.
 
-`session/fork` is the first method that accepts a cursor. With a `cursorId`, the new
-session's history is the source session's history before the cursor:
-
-```json
-{
-  "jsonrpc": "2.0",
-  "id": 7,
-  "method": "session/fork",
-  "params": {
-    "sessionId": "sess_abc123def456",
-    "cursorId": "cur_9f2c41",
-    "cwd": "/home/user/project"
-  }
-}
-```
-
-`cursorId` is optional. Omitted and `null` are equivalent.
-
-- Clients **SHOULD** send a `cursorId` when they hold a cursor that advertises `capabilities.fork` for the position they want.
-- Without a `cursorId`, the Agent chooses the position to fork at. It **MUST NOT** reject the request only because it has no `cursorId`, and it **SHOULD** fork at the latest position it can. The response does not report the position.
-- While a prompt turn is running on the source session, the Agent **MAY** reject a request without a `cursorId`. When it accepts, the new session can contain all, part, or none of that turn.
-- Agents that advertise `sessionCapabilities.fork` **SHOULD** announce a cursor with `capabilities.fork` for the end of the session each time a prompt turn ends and at the end of a replay. When a prompt turn ends, the Agent sends the `cursor_update` before the `session/prompt` response. That cursor is anchored `after` the last entity in the session.
-- To fork at the end of the session, Clients send the cursor anchored `after` the last entity they hold. Clients that hold no such cursor omit `cursorId`.
-
-The source session does not change, and its cursors stay valid. The new
-session does not inherit them. The Client learns the new session's cursors from
-`cursor_update` notifications on the new session.
+`session/fork` is the first method that accepts a cursor. See [Forking at a cursor](/protocol/v1/draft/session-fork#forking-at-a-cursor).
 
 A cursor belongs to its session, not to a connection or a Client. It stays valid
 until the Agent invalidates it. The end of a connection, `session/close`, `session/load`, and `session/resume` do not
