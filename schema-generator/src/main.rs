@@ -2199,6 +2199,7 @@ mod markdown_generator {
         definitions: BTreeMap<String, Value>,
         output: String,
         schema_file: &'static str,
+        uses_union_type: bool,
     }
 
     impl MarkdownGenerator {
@@ -2207,10 +2208,11 @@ mod markdown_generator {
                 definitions: BTreeMap::new(),
                 output: String::new(),
                 schema_file,
+                uses_union_type: false,
             }
         }
 
-        fn write_header(&mut self) {
+        fn write_header(&mut self) -> usize {
             writeln!(&mut self.output, "---").unwrap();
             writeln!(&mut self.output, "title: \"Schema\"").unwrap();
             writeln!(
@@ -2220,6 +2222,7 @@ mod markdown_generator {
             .unwrap();
             writeln!(&mut self.output, "---").unwrap();
             writeln!(&mut self.output).unwrap();
+            let binding_offset = self.output.len();
             let schema_file = self.schema_file;
             let download_file = schema_file.rsplit('/').next().unwrap_or(schema_file);
             if schema_file.starts_with("v2/") {
@@ -2237,13 +2240,14 @@ mod markdown_generator {
                 .unwrap();
             }
             writeln!(&mut self.output).unwrap();
+            binding_offset
         }
 
         pub fn generate(&mut self, schema: &Value) -> String {
             if let Some(defs) = schema.get("$defs").and_then(Value::as_object) {
                 self.definitions = defs.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
             }
-            self.write_header();
+            let binding_offset = self.write_header();
 
             let sections = Sections::from_definitions(&self.definitions);
             let side_docs = extract_side_docs();
@@ -2325,6 +2329,14 @@ Ordinary clients and agents never send or receive these messages. A conductor se
 
             for (name, def) in sections.referenced {
                 self.document_type(2, &name, &def);
+            }
+            self.finish_document(binding_offset)
+        }
+
+        fn finish_document(&mut self, binding_offset: usize) -> String {
+            if self.uses_union_type {
+                self.output
+                    .insert_str(binding_offset, "export const union = \"union\";\n\n");
             }
             self.output.clone()
         }
@@ -2820,6 +2832,7 @@ or Client **MAY** ignore a `$/` notification it cannot act on."
             for (prop_name, prop_schema) in sorted_props {
                 let is_required = required.contains(&prop_name.as_str());
                 let type_str = Self::get_type_string(prop_schema);
+                self.uses_union_type |= type_str == "union";
 
                 // Simple field without nesting
                 writeln!(
@@ -4210,6 +4223,30 @@ or Client **MAY** ignore a `$/` notification it cannot act on."
                     .contains("**Values:** `\"assistant\"`, `\"user\"`")
             );
             assert!(!generator.output.contains("<ResponseField name=\"string\""));
+        }
+
+        #[test]
+        fn generated_mdx_binds_the_union_label_only_when_used() {
+            let union = json!({"anyOf": [{"type": "object"}, {"type": "array"}, {"type": "null"}]});
+            for (field, uses_union) in [(union, true), (json!({"type": "string"}), false)] {
+                let mut generator = MarkdownGenerator::new("schema.json");
+                let binding_offset = generator.write_header();
+                let definition = json!({
+                    "type": "object",
+                    "properties": {"first": field, "second": field},
+                });
+                generator.document_type(4, "Payload", &definition);
+                let mdx = generator.finish_document(binding_offset);
+                let binding = "export const union = \"union\";";
+                if uses_union {
+                    assert_eq!(mdx.matches(binding).count(), 1);
+                    assert_eq!(mdx.matches("type={union}").count(), 2);
+                    assert!(mdx.find(binding).unwrap() < mdx.find("type={union}").unwrap());
+                } else {
+                    assert!(!mdx.contains(binding));
+                    assert!(!mdx.contains("type={union}"));
+                }
+            }
         }
 
         #[test]
