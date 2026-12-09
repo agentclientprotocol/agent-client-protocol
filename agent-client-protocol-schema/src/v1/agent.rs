@@ -2564,7 +2564,7 @@ impl SessionOptionsResponse {
 /// `session/set_config_option`, an unknown `configId`, a `type` that does not match the
 /// option, or a value that is not allowed is ignored instead of rejected.
 ///
-/// Clients only send `type: "boolean"` entries when they advertise
+/// Clients MUST NOT send `type: "boolean"` entries unless they advertised
 /// `clientCapabilities.session.configOptions.boolean`.
 #[cfg(feature = "unstable_session_options")]
 #[serde_as]

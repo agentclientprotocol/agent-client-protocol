@@ -8241,7 +8241,7 @@
       ]
     },
     "InitialSessionConfigOption": {
-      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nAn initial value for a config option, sent on session setup requests.\n\nSame shape as `session/set_config_option` without `sessionId`. Unlike\n`session/set_config_option`, an unknown `configId`, a `type` that does not match the\noption, or a value that is not allowed is ignored instead of rejected.\n\nClients only send `type: \"boolean\"` entries when they advertise\n`clientCapabilities.session.configOptions.boolean`.",
+      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nAn initial value for a config option, sent on session setup requests.\n\nSame shape as `session/set_config_option` without `sessionId`. Unlike\n`session/set_config_option`, an unknown `configId`, a `type` that does not match the\noption, or a value that is not allowed is ignored instead of rejected.\n\nClients MUST NOT send `type: \"boolean\"` entries unless they advertised\n`clientCapabilities.session.configOptions.boolean`.",
       "type": "object",
       "properties": {
         "configId": {

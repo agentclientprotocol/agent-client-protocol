@@ -541,7 +541,7 @@ The response contains the options the session would start with:
 
 Clients can set initial option values on any supported `session/new`, `session/load`, `session/resume`, or `session/fork` request. If a Client includes `configOptions`, it **MUST** send an array. Omit the field or send `[]` when there are no values to set.
 
-Each entry uses the parameters of `session/set_config_option` except `sessionId`. The `type` field defaults to `id`. Clients only send `type: "boolean"` entries when they advertise `clientCapabilities.session.configOptions.boolean`.
+Each entry uses the parameters of `session/set_config_option` except `sessionId`. The `type` field defaults to `id`. Clients **MUST NOT** send `type: "boolean"` entries unless they advertised [`clientCapabilities.session.configOptions.boolean`](#boolean-config-options).
 
 ```json
 {
