@@ -4470,7 +4470,7 @@
       ]
     },
     "SessionOptionsResponse": {
-      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nResponse from `session/options`.\n\nThe result is a snapshot. The options a session actually starts with are the ones in\nthe session setup response.\n\nAgents only return `type: \"boolean\"` options when the Client advertises\n`clientCapabilities.session.configOptions.boolean`.",
+      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nResponse from `session/options`.\n\nThe result is a snapshot. The options a session actually starts with are the ones in\nthe session setup response.\n\nAgents MUST NOT return `type: \"boolean\"` options unless the Client advertised\n`clientCapabilities.session.configOptions.boolean`.",
       "type": "object",
       "properties": {
         "modes": {

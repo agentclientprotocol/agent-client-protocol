@@ -2477,7 +2477,7 @@ crate::serde_util::default_on_null! {
     /// The result is a snapshot. The options a session actually starts with are the ones in
     /// the session setup response.
     ///
-    /// Agents only return `type: "boolean"` options when the Client advertises
+    /// Agents MUST NOT return `type: "boolean"` options unless the Client advertised
     /// `clientCapabilities.session.configOptions.boolean`.
     #[serde_as]
     #[skip_serializing_none]
