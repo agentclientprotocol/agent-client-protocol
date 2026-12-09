@@ -60,7 +60,9 @@ additional workspace roots for listed sessions.
 <Note>
   If the Agent advertises the `sessionCapabilities.delete` capability, Clients
   can remove sessions from future `session/list` results with
-  [`session/delete`](/protocol/v1/session-delete).
+  [`session/delete`](/protocol/v1/session-delete). If it advertises
+  `sessionCapabilities.title`, Clients can rename sessions with
+  [`session/set_title`](/protocol/v1/session-titles).
 </Note>
 
 ## Listing sessions

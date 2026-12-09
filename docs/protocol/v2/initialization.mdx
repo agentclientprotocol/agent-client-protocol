@@ -252,6 +252,14 @@ session the Client created or resumed **MUST** also support
   empty object means the Agent supports deleting sessions from `session/list`.
 </ResponseField>
 
+<ResponseField name="title" type="SessionTitleCapabilities Object">
+  The [`session/set_title`](/protocol/v2/session-titles) method is available.
+  Omitted or `null` both mean the Agent does not advertise support. Supplying an
+  empty object means Clients can set session titles. Agents report titles
+  through `session/list` and `session_info_update` whether or not they advertise
+  this capability.
+</ResponseField>
+
 <ResponseField
   name="additionalDirectories"
   type="SessionAdditionalDirectoriesCapabilities Object"

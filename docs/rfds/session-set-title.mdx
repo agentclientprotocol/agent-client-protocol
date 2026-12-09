@@ -42,7 +42,7 @@ A user renames a session in their editor's session list, and the new title shows
 
 ### Protocol
 
-The method is added to both ACP v1 and v2. The request, response, and resulting `session_info_update` are identical in both versions; only where the capability is advertised differs.
+The method is added to both ACP v1 and v2. The request, response, and resulting `session_info_update` are identical in both versions. Only where the capability is advertised differs.
 
 #### Capability
 
@@ -99,15 +99,14 @@ The request is the same in v1 and v2:
 ```
 
 <ParamField path="sessionId" type="SessionId" required>
-  The session to retitle. The session does not need to be loaded on the current
-  connection; any session the Agent would return from `session/list` can be
-  retitled.
+  The session to rename. The session does not need to be loaded on the current
+  connection. Clients can rename any session the Agent would return from
+  `session/list`.
 </ParamField>
 
 <ParamField path="title" type="string" required>
-  The new title for the session. Must be present and must not be `null`. There
-  is no way to clear a title or return to an Agent-generated title through this
-  method.
+  The new title for the session. Required, and it can't be `null`. This method
+  can't clear a title or switch back to a title the Agent generates.
 </ParamField>
 
 The response contains the title the Agent persisted:
@@ -131,7 +130,7 @@ The response contains the title the Agent persisted:
 #### Validation and normalization
 
 - The Agent **MAY** normalize the title before persisting it, for example by trimming surrounding whitespace, collapsing line breaks and repeated whitespace, or truncating it to a maximum length. The response reports the normalized title.
-- Other validation rules are defined by the Agent. If a title fails validation, including a title that is empty after normalization, the Agent returns `InvalidParams` (`-32602`) with a message explaining why it was rejected. For example:
+- Other validation rules are defined by the Agent. If a title fails validation, including a title that is empty after normalization, the Agent returns `-32602` (Invalid params) with a message that explains why. For example:
 
   ```json
   {
@@ -148,12 +147,12 @@ The response contains the title the Agent persisted:
 
 #### Errors
 
-- If `sessionId` does not identify a session the Agent knows about, the Agent returns `ResourceNotFound` (`-32002`).
-- An Agent **MAY** refuse to retitle a session it cannot safely update, such as an archived session, an ephemeral session that is not persisted, or a session currently held by another process that would overwrite the new title. In that case it returns an error with a message explaining why.
+- If `sessionId` does not identify a session the Agent knows about, the Agent returns `-32002` (Resource not found).
+- An Agent **MAY** refuse to rename a session it cannot safely update, such as an archived session, a session that isn't saved, or a session that another process holds and would overwrite. In that case it returns an error with a message that explains why.
 
 #### Notifications and `session/list`
 
-- If the session is loaded, the Agent **MAY** send a `session/update` notification containing a `session_info_update` with the persisted title, for example so that other Clients viewing the session see the change. The requesting Client **SHOULD NOT** depend on this notification; the response already carries the persisted title.
+- If the session is loaded, the Agent **MAY** send a `session/update` notification containing a `session_info_update` with the persisted title, for example so that other Clients viewing the session see the change. The requesting Client **SHOULD NOT** depend on this notification, because the response already carries the persisted title.
 
   The notification uses the existing `session_info_update`, which has the same shape in v1 and v2:
 
@@ -171,20 +170,28 @@ The response contains the title the Agent persisted:
   }
   ```
 
-- If the Agent supports `session/list`, later `session/list` results return the persisted title for the session. `session/set_title` does not require `session/list` support; a successful response is enough for the Client to know the title was persisted.
+- If the Agent supports `session/list`, later `session/list` results return the persisted title for the session. `session/set_title` does not require `session/list` support. A successful response is enough for the Client to know the title was persisted.
 
 #### Agent-generated titles
 
 - After `session/set_title` succeeds, the Agent **SHOULD NOT** replace the title with one it generates automatically. This is a SHOULD rather than a MUST because some Agents, such as adapters around an existing CLI, do not fully control when the underlying agent generates titles.
 - If the Agent is generating a title when `session/set_title` succeeds, it **SHOULD** discard the generated title.
 - This does not restrict later user-initiated renames through other paths, such as an Agent slash command like `/rename` or another Client calling `session/set_title`. Each successful rename replaces the previous title.
-- Clients **MAY** call `session/set_title` while a prompt turn is in progress. Retitling does not affect the turn.
+- Clients **MAY** call `session/set_title` while a prompt turn is in progress. Setting the title does not affect the turn.
+
+### Protocol implementation
+
+`session/set_title` and the Agent's `title` session capability are part of the default schemas for both protocol versions. See the [v1 guide](/protocol/v1/session-titles) and the [v2 guide](/protocol/v2/session-titles).
+
+In v2, the rule on the [Session List page](/protocol/v2/session-list#updating-session-metadata) also covers the notification: Agents **SHOULD** send `session_info_update` on each connection where the session is active, including for changes a Client requested. The v1 guide keeps the **MAY** above.
 
 ### Implementations
 
-- The [Rust SDK 5.0.0](https://github.com/agentclientprotocol/rust-sdk/releases/tag/v5.0.0) and [TypeScript SDK 2.3.0](https://github.com/agentclientprotocol/typescript-sdk/releases/tag/v2.3.0) expose `session/set_title` in their unstable APIs for ACP v1 and v2.
-- [`claude-agent-acp` 0.105.0](https://github.com/agentclientprotocol/claude-agent-acp/releases/tag/v0.105.0) and [`codex-acp` 2.6.0](https://github.com/agentclientprotocol/codex-acp/releases/tag/v2.6.0) advertise `title` and serve `session/set_title` on ACP v1 and v2. Both rename sessions that are not loaded, send `session_info_update` for a loaded session, and stop generated titles from replacing the Client's title, including a generation already in progress.
-- The [Zed client PR](https://github.com/zed-industries/zed/pull/67793) sends `session/set_title` behind `acp-beta` when a user renames a thread, and displays the title the Agent returns.
+- The [Rust SDK 5.0.0](https://github.com/agentclientprotocol/rust-sdk/releases/tag/v5.0.0) and [TypeScript SDK 2.3.0](https://github.com/agentclientprotocol/typescript-sdk/releases/tag/v2.3.0) added `session/set_title` to their unstable APIs for ACP v1 and v2 while this RFD was in Draft.
+- The Claude Agent adapter has served `session/set_title` on both protocol versions since [v0.105.0](https://github.com/agentclientprotocol/claude-agent-acp/releases/tag/v0.105.0) ([PR #1585](https://github.com/agentclientprotocol/claude-agent-acp/pull/1585)).
+- The Codex adapter has done the same since [v2.6.0](https://github.com/agentclientprotocol/codex-acp/releases/tag/v2.6.0) ([PR #727](https://github.com/agentclientprotocol/codex-acp/pull/727)). Its [session title guide](https://github.com/agentclientprotocol/codex-acp/blob/v2.13.0/docs/session-title.md) describes how it normalizes titles and which sessions it refuses to rename.
+- Both adapters rename sessions that are not loaded, send `session_info_update` for a loaded session, and stop generated titles from replacing the Client's title, including a generation already in progress.
+- [Delta](https://delta.dev) sends a thread's name to Agents that advertise `session.title`. [Zed](https://github.com/zed-industries/zed/pull/67793) sends `session/set_title` behind `acp-beta` when a user renames a thread, and displays the title the Agent returns.
 
 ## Frequently asked questions
 
@@ -212,7 +219,7 @@ The main use case is renaming from a session list, where most sessions are not l
 
 ### Why is there no `title` on `session/new`?
 
-[Issue #1978](https://github.com/agentclientprotocol/agent-client-protocol/issues/1978) also proposes letting a Client supply an initial title when creating a session. This RFD leaves that out; a Client can call `session/set_title` right after `session/new`, and an initial title can be added in a follow-up if needed.
+[Issue #1978](https://github.com/agentclientprotocol/agent-client-protocol/issues/1978) also proposes letting a Client supply an initial title when creating a session. This RFD leaves that out. A Client can call `session/set_title` right after `session/new`, and an initial title can be added in a follow-up if needed.
 
 ## Revision history
 
@@ -220,3 +227,4 @@ The main use case is renaming from a session list, where most sessions are not l
 - 2026-10-26: Show v1 and v2 capabilities, return the persisted title in the response, allow normalization, allow retitling sessions that are not loaded, make the notification optional, define errors, and add FAQ.
 - 2026-10-30: Rename the capability from `setTitle` to `title` so later title features can extend the same object.
 - 2026-12-03: Moved to Preview. The capability and method remain unstable. Added implementations and updated the normalization examples to match the adapters.
+- 2026-12-09: Moved to Completed. `session/set_title` and the `title` session capability are part of the default v1 and v2 schemas, and the rules are on the stable [v1](/protocol/v1/session-titles) and [v2](/protocol/v2/session-titles) Session Titles pages. Updated the implementation references.

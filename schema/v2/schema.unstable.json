@@ -3402,7 +3402,7 @@
           "x-deserialize-default-on-error": true
         },
         "title": {
-          "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nWhether the Agent supports `session/set_title`.\n\nAgents report titles through `session/list` and `session_info_update` without this\ncapability. It only advertises that Clients can set titles.\n\nOptional. Omitted and `null` are equivalent and mean the Agent does not advertise support.\nSupplying `{}` means the Agent supports setting session titles.",
+          "description": "Whether the Agent supports `session/set_title`.\n\nOptional. Omitted and `null` are equivalent and mean the Agent does not advertise support.\nSupplying `{}` means Clients can set session titles.\n\nAgents report titles through `session/list` and `session_info_update` whether or not\nthey advertise this capability.",
           "anyOf": [
             {
               "$ref": "#/$defs/SessionTitleCapabilities"
@@ -3770,7 +3770,7 @@
       }
     },
     "SessionTitleCapabilities": {
-      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nCapabilities for Client-set session titles.\n\nSupplying `{}` means the Agent supports `session/set_title`. Agents report titles\nthrough `session/list` and `session_info_update` without this capability.",
+      "description": "Capabilities for the `session/set_title` method.\n\nSupplying `{}` means Clients can set session titles.\n\nSee protocol docs: [Checking support](https://agentclientprotocol.com/protocol/v2/draft/session-titles#checking-support)",
       "type": "object",
       "properties": {
         "_meta": {
@@ -6241,11 +6241,11 @@
       "x-method": "session/options"
     },
     "SetSessionTitleResponse": {
-      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nResponse from setting the title of a session.",
+      "description": "Response from setting the title of a session.\n\nSee protocol docs: [Setting a title](https://agentclientprotocol.com/protocol/v2/draft/session-titles#setting-a-title)",
       "type": "object",
       "properties": {
         "title": {
-          "description": "The plain-text title the Agent stored.\n\nThis differs from the requested title if the Agent normalized it. Clients SHOULD\ndisplay this value rather than the one they sent.",
+          "description": "The title the Agent stored, in plain text.\n\nIt differs from the requested title if the Agent normalized it. Clients SHOULD\ndisplay this value rather than the one they sent.",
           "type": "string"
         },
         "_meta": {
@@ -9297,7 +9297,7 @@
                 },
                 {
                   "title": "SetSessionTitleRequest",
-                  "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nSets the title of a session.\n\nThis method is only available if the Agent advertises the `session.title` capability.\n\nThe session does not need to be active on the connection. The Agent stores the\ntitle and returns the stored title, which may be normalized.",
+                  "description": "Sets the title of a session.\n\nThis method is only available if the Agent advertises the `session.title` capability.\n\nThe session does not need to be active on the connection. The Agent stores the title\nand returns the title it stored, which can differ from the requested one.",
                   "allOf": [
                     {
                       "$ref": "#/$defs/SetSessionTitleRequest"
@@ -10569,11 +10569,11 @@
       "x-method": "session/options"
     },
     "SetSessionTitleRequest": {
-      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nRequest parameters for setting the title of a session.\n\nOnly available if the Agent supports the `session.title` capability.\n\nThe session does not need to be active on the connection. Any session the Agent would\nreturn from `session/list` can be retitled. A session that does not exist gets `-32002`.\n\nThe Agent responds only after it has stored the title. After a successful response, the\nAgent SHOULD NOT replace the title with one it generates automatically.",
+      "description": "Request parameters for setting the title of a session.\n\nOnly available if the Agent supports the `session.title` capability.\n\nThe session does not need to be active on the connection, so Clients can rename sessions\nthey found through `session/list`. A session that does not exist gets `-32002`.\n\nThe Agent responds once it has stored the title. After that, the Agent SHOULD NOT\nreplace the title with one it generates.\n\nSee protocol docs: [Setting a title](https://agentclientprotocol.com/protocol/v2/draft/session-titles#setting-a-title)",
       "type": "object",
       "properties": {
         "sessionId": {
-          "description": "The ID of the session to retitle.",
+          "description": "The ID of the session to rename.",
           "allOf": [
             {
               "$ref": "#/$defs/SessionId"
@@ -10581,7 +10581,7 @@
           ]
         },
         "title": {
-          "description": "The new plain-text title for the session.\n\nRequired and non-null. Omission and explicit `null` are both invalid. The Agent MAY\nnormalize the title before storing it, for example by trimming whitespace or\ntruncating it. The Agent rejects a title that fails its validation, including one\nthat is empty after normalization, with `-32602`.",
+          "description": "The new title for the session, in plain text.\n\nRequired and non-null. The Agent MAY normalize the title before storing it, for\nexample by trimming whitespace or truncating it. A title the Agent doesn't accept,\nincluding one that is empty after normalization, gets `-32602`.",
           "type": "string"
         },
         "_meta": {

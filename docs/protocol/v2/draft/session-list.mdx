@@ -39,7 +39,9 @@ additional workspace roots for listed sessions.
 <Note>
   If the Agent advertises the `session.delete` capability, Clients can remove
   sessions from future `session/list` results with
-  [`session/delete`](/protocol/v2/draft/session-delete).
+  [`session/delete`](/protocol/v2/draft/session-delete). If it advertises
+  `session.title`, Clients can rename sessions with
+  [`session/set_title`](/protocol/v2/draft/session-titles).
 </Note>
 
 ## Listing sessions

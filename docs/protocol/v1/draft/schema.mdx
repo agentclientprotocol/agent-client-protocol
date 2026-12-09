@@ -1657,32 +1657,26 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/d
 <a id="session-set_title"></a>
 ### <span class="font-mono">session/set_title</span>
 
-**UNSTABLE**
-
-This capability is not part of the spec yet, and may be removed or changed at any point.
-
 Sets the title of a session.
 
-This method is only available if the agent advertises the `sessionCapabilities.title` capability.
+This method is only available if the Agent advertises the `sessionCapabilities.title` capability.
 
-The session does not need to be active on the connection. The agent stores the
-title and returns the stored title, which may be normalized.
+The session does not need to be active on the connection. The Agent stores the title
+and returns the title it stored, which can differ from the requested one.
 
 #### <span class="font-mono">SetSessionTitleRequest</span>
-
-**UNSTABLE**
-
-This capability is not part of the spec yet, and may be removed or changed at any point.
 
 Request parameters for setting the title of a session.
 
 Only available if the Agent supports the `sessionCapabilities.title` capability.
 
-The session does not need to be active on the connection. Any session the Agent would
-return from `session/list` can be retitled. A session that does not exist gets `-32002`.
+The session does not need to be active on the connection, so Clients can rename sessions
+they found through `session/list`. A session that does not exist gets `-32002`.
 
-The Agent responds only after it has stored the title. After a successful response, the
-Agent SHOULD NOT replace the title with one it generates automatically.
+The Agent responds once it has stored the title. After that, the Agent SHOULD NOT
+replace the title with one it generates.
+
+See protocol docs: [Setting a title](https://agentclientprotocol.com/protocol/v1/draft/session-titles#setting-a-title)
 
 **Type:** Object
 
@@ -1697,25 +1691,22 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/d
 
 </ResponseField>
 <ResponseField name="sessionId" type={<a href="#sessionid">SessionId</a>} required>
-  The ID of the session to retitle.
+  The ID of the session to rename.
 </ResponseField>
 <ResponseField name="title" type={"string"} required>
   The new title for the session.
 
-Required and non-null. Omission and explicit `null` are both invalid. The Agent MAY
-normalize the title before storing it, for example by trimming whitespace or
-truncating it. The Agent rejects a title that fails its validation, including one
-that is empty after normalization, with `-32602`.
+Required and non-null. The Agent MAY normalize the title before storing it, for
+example by trimming whitespace or truncating it. A title the Agent doesn't accept,
+including one that is empty after normalization, gets `-32602`.
 
 </ResponseField>
 
 #### <span class="font-mono">SetSessionTitleResponse</span>
 
-**UNSTABLE**
-
-This capability is not part of the spec yet, and may be removed or changed at any point.
-
 Response from setting the title of a session.
+
+See protocol docs: [Setting a title](https://agentclientprotocol.com/protocol/v1/draft/session-titles#setting-a-title)
 
 **Type:** Object
 
@@ -1732,7 +1723,7 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/d
 <ResponseField name="title" type={"string"} required>
   The title the Agent stored.
 
-This differs from the requested title if the Agent normalized it. Clients SHOULD
+It differs from the requested title if the Agent normalized it. Clients SHOULD
 display this value rather than the one they sent.
 
 </ResponseField>
@@ -8054,17 +8045,13 @@ Supplying `{}` means the agent supports `systemPrompt` in `append` mode.
 
 </ResponseField>
 <ResponseField name="title" type={<><span><a href="#sessiontitlecapabilities">SessionTitleCapabilities</a></span><span> | null</span></>} >
-  **UNSTABLE**
+  Whether the Agent supports `session/set_title`.
 
-This capability is not part of the spec yet, and may be removed or changed at any point.
+Optional. Omitted or `null` both mean the Agent does not advertise support.
+Supplying `{}` means Clients can set session titles.
 
-Whether the agent supports `session/set_title`.
-
-Agents report titles through `session/list` and `session_info_update` without this
-capability. It only advertises that Clients can set titles.
-
-Optional. Omitted or `null` both mean the agent does not advertise support.
-Supplying `{}` means the agent supports setting session titles.
+Agents report titles through `session/list` and `session_info_update` whether or not
+they advertise this capability.
 
 </ResponseField>
 
@@ -8836,14 +8823,11 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/d
 
 ## <span class="font-mono">SessionTitleCapabilities</span>
 
-**UNSTABLE**
+Capabilities for the `session/set_title` method.
 
-This capability is not part of the spec yet, and may be removed or changed at any point.
+Supplying `{}` means Clients can set session titles.
 
-Capabilities for Client-set session titles.
-
-Supplying `{}` means the agent supports `session/set_title`. Agents report titles
-through `session/list` and `session_info_update` without this capability.
+See protocol docs: [Checking support](https://agentclientprotocol.com/protocol/v1/draft/session-titles#checking-support)
 
 **Type:** Object
 

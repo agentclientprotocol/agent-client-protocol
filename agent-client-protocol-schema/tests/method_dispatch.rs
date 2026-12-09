@@ -59,6 +59,8 @@ macro_rules! shared_tests {
                 "session/list", json!({}), json!({"sessions": []}));
             request_case!(ClientRequest, AgentResponse, DeleteSessionRequest => DeleteSessionResponse,
                 "session/delete", json!({"sessionId": "s1"}), json!({}));
+            request_case!(ClientRequest, AgentResponse, SetSessionTitleRequest => SetSessionTitleResponse,
+                "session/set_title", json!({"sessionId": "s1", "title": "Fix login"}), json!({"title": "Fix login"}));
             request_case!(ClientRequest, AgentResponse, CloseSessionRequest => CloseSessionResponse,
                 "session/close", json!({"sessionId": "s1"}), json!({}));
             request_case!(ClientRequest, AgentResponse, ResumeSessionRequest => ResumeSessionResponse,
@@ -203,7 +205,6 @@ macro_rules! shared_tests {
                 (cfg!(feature = "unstable_session_archive"), "session/unarchive"),
                 (cfg!(feature = "unstable_session_status"), "session/status"),
                 (cfg!(feature = "unstable_session_options"), "session/options"),
-                (cfg!(feature = "unstable_session_set_title"), "session/set_title"),
             ] {
                 assert_eq!(ClientRequest::supports_method(method), feature, "{method}");
                 for error in [

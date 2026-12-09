@@ -340,6 +340,14 @@ session the Client created or resumed **MUST** also support
   empty object means the Agent supports deleting sessions from `session/list`.
 </ResponseField>
 
+<ResponseField name="title" type="SessionTitleCapabilities Object">
+  The [`session/set_title`](/protocol/v2/draft/session-titles) method is
+  available. Omitted or `null` both mean the Agent does not advertise support.
+  Supplying an empty object means Clients can set session titles. Agents report
+  titles through `session/list` and `session_info_update` whether or not they
+  advertise this capability.
+</ResponseField>
+
 <ResponseField name="archive" type="SessionArchiveCapabilities Object">
   **Unstable.** The `session/archive` and `session/unarchive` methods, the
   `archived` filter on `session/list`, and `archived` on listed sessions are
@@ -365,14 +373,6 @@ session the Client created or resumed **MUST** also support
   **Unstable.** The [`session/status`](/rfds/session-status) method is
   available. Omitted or `null` both mean the Agent does not advertise support.
   Supplying an empty object means the Agent supports checking session status.
-</ResponseField>
-
-<ResponseField name="title" type="SessionTitleCapabilities Object">
-  **Unstable.** The [`session/set_title`](/rfds/session-set-title) method is
-  available. Omitted or `null` both mean the Agent does not advertise support.
-  Supplying an empty object means Clients can set session titles. Agents report
-  titles through `session/list` and `session_info_update` without this
-  capability.
 </ResponseField>
 
 <ResponseField
