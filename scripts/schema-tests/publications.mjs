@@ -5,12 +5,8 @@ import addFormats from "ajv-formats";
 
 export const schemaFiles = ["schema.json", "schema.unstable.json"];
 
-export function createAjv(version, { allowUnionTypes = false } = {}) {
-  const ajv = new Ajv2020({
-    strict: true,
-    allowUnionTypes,
-    validateFormats: true,
-  });
+export function createAjv(version) {
+  const ajv = new Ajv2020({ strict: true, validateFormats: true });
   // Annotations for documentation, SDK generators and lenient readers. List them
   // by name so that a typo or a new extension requires a deliberate change here.
   ajv.addVocabulary([
@@ -40,10 +36,7 @@ export function createAjv(version, { allowUnionTypes = false } = {}) {
 
 export function validators(version, file) {
   const url = new URL(`../../schema/${version}/${file}`, import.meta.url);
-  // Unstable proxy/successor params use a JSON Schema type array.
-  const ajv = createAjv(version, {
-    allowUnionTypes: file === "schema.unstable.json",
-  });
+  const ajv = createAjv(version);
   const schema = JSON.parse(readFileSync(url, "utf8"));
   ajv.addSchema(schema, url.href);
   return {

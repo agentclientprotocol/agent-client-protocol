@@ -46,7 +46,9 @@ where
 
 #[cfg(all(feature = "schemars", feature = "unstable_proxy_chains"))]
 pub(crate) fn proxy_successor_params_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
-    schemars::json_schema!({"type": ["object", "array", "null"]})
+    schemars::json_schema!({
+        "anyOf": [{"type": "object"}, {"type": "array"}, {"type": "null"}]
+    })
 }
 
 // ---- Default-on-null payloads ----

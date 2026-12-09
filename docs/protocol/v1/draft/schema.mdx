@@ -3050,7 +3050,7 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/d
 <ResponseField name="method" type={"string"} required>
   Method name of the wrapped notification.
 </ResponseField>
-<ResponseField name="params" type={"object | array | null"} >
+<ResponseField name="params" type={union} >
   Params of the wrapped notification, forwarded unchanged.
 
 Optional. Omitted and `null` are equivalent and mean the wrapped notification has no params.
@@ -3099,7 +3099,7 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/d
 <ResponseField name="method" type={"string"} required>
   Method name of the wrapped request.
 </ResponseField>
-<ResponseField name="params" type={"object | array | null"} >
+<ResponseField name="params" type={union} >
   Params of the wrapped request, forwarded unchanged.
 
 Optional. Omitted and `null` are equivalent and mean the wrapped request has no params.

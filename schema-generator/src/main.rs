@@ -293,8 +293,8 @@ mod schema_annotation_tests {
             assert_eq!(def["required"], serde_json::json!(["method"]), "{name}");
             let params = &def["properties"]["params"];
             assert_eq!(
-                params["type"],
-                serde_json::json!(["object", "array", "null"]),
+                params["anyOf"],
+                serde_json::json!([{"type": "object"}, {"type": "array"}, {"type": "null"}]),
                 "{name}"
             );
             let description = params["description"]
