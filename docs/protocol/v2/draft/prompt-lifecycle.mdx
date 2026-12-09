@@ -1080,7 +1080,9 @@ The Agent **MAY** also report current session context and cumulative cost state 
 }
 ```
 
-`used` and `size` are required and non-null token counts for the current session context. `cost` is a patch field: omitting it leaves the last reported cost unchanged, `null` clears it, and a value replaces it, including when the currency differs. A value requires `amount` and `currency`. `currency` is the unit of `amount`: an ISO 4217 currency code such as `"USD"` for money, or another unit such as `"credits"`.
+`used` is the number of tokens currently in the session context, and `size` is the total context window size in tokens. `cost` is the cumulative session cost. A `cost` value requires `amount` and `currency`. `currency` is the unit of `amount`: an ISO 4217 currency code such as `"USD"` for money, or another unit such as `"credits"`.
+
+`used`, `size`, and `cost` are patch fields, so an update can carry only the values that changed. Omitting a field leaves its last reported value unchanged, `null` clears it, and a value replaces it, including a `cost` in a different currency. A Client holds no usage values until an update sets them. For example, an Agent that switches to a model whose context window it does not know can clear `size` with `null`.
 
 Top-level `_meta` on `usage_update` is a [metadata patch](/protocol/v2/draft/extensibility#metadata-patches).
 

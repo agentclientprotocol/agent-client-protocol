@@ -11088,14 +11088,18 @@ Omitted leaves the last reported cost unchanged. `null` clears it. A value repla
 <ResponseField name="sessionUpdate" type={"string"} required>
   The discriminator value. Must be `"usage_update"`.
 </ResponseField>
-<ResponseField name="size" type={"uint64"} required>
+<ResponseField name="size" type={"integer | null"} >
   Total context window size in tokens.
+
+Omitted leaves the last reported size unchanged. `null` clears it. A value replaces it.
 
     - Minimum: `0`
 
 </ResponseField>
-<ResponseField name="used" type={"uint64"} required>
+<ResponseField name="used" type={"integer | null"} >
   Tokens currently in context.
+
+Omitted leaves the last reported value unchanged. `null` clears it. A value replaces it.
 
     - Minimum: `0`
 
@@ -13239,6 +13243,10 @@ Omitted and `null` are equivalent and mean the count is not reported.
 
 Context window and cost update for a session.
 
+Omitted fields leave the last reported values unchanged. `null` clears the
+corresponding value. A concrete `_meta` object patches the stored metadata by
+top-level key.
+
 **Type:** Object
 
 **Properties:**
@@ -13260,14 +13268,18 @@ See protocol docs: [Metadata Patches](https://agentclientprotocol.com/protocol/v
 Omitted leaves the last reported cost unchanged. `null` clears it. A value replaces it.
 
 </ResponseField>
-<ResponseField name="size" type={"uint64"} required>
+<ResponseField name="size" type={"integer | null"} >
   Total context window size in tokens.
+
+Omitted leaves the last reported size unchanged. `null` clears it. A value replaces it.
 
     - Minimum: `0`
 
 </ResponseField>
-<ResponseField name="used" type={"uint64"} required>
+<ResponseField name="used" type={"integer | null"} >
   Tokens currently in context.
+
+Omitted leaves the last reported value unchanged. `null` clears it. A value replaces it.
 
     - Minimum: `0`
 
