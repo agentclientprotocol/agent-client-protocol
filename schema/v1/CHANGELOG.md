@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.37.0](https://github.com/agentclientprotocol/agent-client-protocol/compare/schema-v1.36.1...schema-v1.37.0) - 2026-12-09
+
+### Added
+
+- *(unstable)* use ACP error codes for MCP-over-ACP binding failures ([#3093](https://github.com/agentclientprotocol/agent-client-protocol/pull/3093))
+- *(schema)* stabilize session titles ([#3090](https://github.com/agentclientprotocol/agent-client-protocol/pull/3090))
+
+### Other
+
+- *(unstable)* fix session options capability path and RFD anchor ([#3085](https://github.com/agentclientprotocol/agent-client-protocol/pull/3085))
+- *(unstable)* recommend a cursor on session/fork ([#3084](https://github.com/agentclientprotocol/agent-client-protocol/pull/3084))
+- *(unstable)* clarify optional arrays for session options ([#3080](https://github.com/agentclientprotocol/agent-client-protocol/pull/3080))
+
 ## [1.36.1](https://github.com/agentclientprotocol/agent-client-protocol/compare/schema-v1.36.0...schema-v1.36.1) - 2026-12-07
 
 ### Other
