@@ -34,7 +34,7 @@ Failed requests return a [JSON-RPC 2.0 error object](https://www.jsonrpc.org/spe
 | `-32000` | Authentication required | The request requires [authentication](/protocol/v1/draft/authentication) first.                                |
 | `-32002` | Resource not found      | A referenced resource, such as a session or file, does not exist.                                              |
 
-Receivers **MUST** treat an unrecognized code as a generic failure. Implementation-specific errors **SHOULD** use codes outside `-32768` to `-32000` and `-32899` to `-32800`, which are reserved for JSON-RPC and ACP. ACP takes `-32800` (Request cancelled) from the second range, which LSP also reserves.
+Receivers **MUST** treat an unrecognized code as a generic failure. Senders **SHOULD** use codes outside `-32768` to `-32000` and `-32899` to `-32800` for implementation-specific errors. Those ranges are reserved for JSON-RPC and ACP. ACP takes `-32800` (Request cancelled) from the second range, which LSP also reserves.
 
 ## Common cases
 
@@ -70,3 +70,5 @@ Agents **SHOULD** reject any request other than `initialize` that arrives before
 - `session/status` of a session the Agent does not know gets `-32002`, with `data.sessionId` set to the requested ID. A session that exists but isn't loaded is not an error. The Agent reports its status.
 - `session/archive` and `session/unarchive` of a session that does not exist get `-32002`. Unlike `session/delete`, they don't succeed silently. An `archived` filter value the Agent does not support gets `-32602`. See [Archived Sessions](/protocol/v1/draft/session-list#archived-sessions-unstable).
 - A request that fails because a quota limit was reached gets `-32003` (Quota exceeded). Its `data` can carry `poolId`, `meterId`, and `resetsAt`. See the [Quotas and Limits RFD](/rfds/quotas-and-limits#quota-exceeded-error).
+- `mcp/message` gets `-32004` (Overloaded) when the receiver cannot handle the request now because it has reached a capacity limit, such as its number of active requests. A later attempt can succeed. See the [MCP over ACP RFD](/rfds/mcp-over-acp#binding-failures).
+- `mcp/message` for a `serverId` that is not registered, or whose registration was released, gets `-32002`. An error that the MCP server returns is not an ACP error. It arrives in the `error` field of a successful `mcp/message` result.

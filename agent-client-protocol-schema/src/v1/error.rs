@@ -236,6 +236,18 @@ impl Error {
         ErrorCode::QuotaExceeded.into()
     }
 
+    /// **UNSTABLE**
+    ///
+    /// This capability is not part of the spec yet, and may be removed or changed at any point.
+    ///
+    /// The receiver cannot handle the request now because it, or a service it depends on,
+    /// is at capacity. A later attempt can succeed.
+    #[cfg(feature = "unstable_mcp_over_acp")]
+    #[must_use]
+    pub fn overloaded() -> Self {
+        ErrorCode::Overloaded.into()
+    }
+
     /// Converts a standard error into an internal JSON-RPC error.
     ///
     /// The error's string representation is included as additional data.
@@ -288,9 +300,9 @@ pub enum ErrorCode {
 
     // Custom errors
     //
-    // New ACP codes go in -32000 to -32019. MCP allocates no new codes in that part of the
-    // range, so a code there cannot collide with a later MCP code. Use a number from -32020
-    // to -32099 only for an MCP code with the same meaning.
+    // New ACP codes take the next free number in -32000 to -32099, the range JSON-RPC leaves
+    // for implementation-defined errors. A code taken from MCP or LSP with the same meaning
+    // keeps its number, as with -32800.
     /// Authentication is required before this operation can be performed.
     #[cfg_attr(feature = "schemars", schemars(transform = error_code_transform))]
     #[strum(to_string = "Authentication required")]
@@ -308,6 +320,16 @@ pub enum ErrorCode {
     #[cfg_attr(feature = "schemars", schemars(transform = error_code_transform))]
     #[strum(to_string = "Quota exceeded")]
     QuotaExceeded, // -32003
+    /// The receiver cannot handle the request now because it, or a service it depends on,
+    /// is at capacity. A later attempt can succeed.
+    ///
+    /// **UNSTABLE**
+    ///
+    /// This capability is not part of the spec yet, and may be removed or changed at any point.
+    #[cfg(feature = "unstable_mcp_over_acp")]
+    #[cfg_attr(feature = "schemars", schemars(transform = error_code_transform))]
+    #[strum(to_string = "Overloaded")]
+    Overloaded, // -32004
     /// Other undefined error code.
     #[cfg_attr(feature = "schemars", schemars(untagged))]
     #[strum(to_string = "Unknown error")]
@@ -327,6 +349,8 @@ impl From<i32> for ErrorCode {
             -32002 => ErrorCode::ResourceNotFound,
             #[cfg(feature = "unstable_quota")]
             -32003 => ErrorCode::QuotaExceeded,
+            #[cfg(feature = "unstable_mcp_over_acp")]
+            -32004 => ErrorCode::Overloaded,
             _ => ErrorCode::Other(value),
         }
     }
@@ -345,6 +369,8 @@ impl From<ErrorCode> for i32 {
             ErrorCode::ResourceNotFound => -32002,
             #[cfg(feature = "unstable_quota")]
             ErrorCode::QuotaExceeded => -32003,
+            #[cfg(feature = "unstable_mcp_over_acp")]
+            ErrorCode::Overloaded => -32004,
             ErrorCode::Other(value) => value,
         }
     }
@@ -374,6 +400,8 @@ fn error_code_transform(schema: &mut Schema) {
         "ResourceNotFound" => ErrorCode::ResourceNotFound,
         #[cfg(feature = "unstable_quota")]
         "QuotaExceeded" => ErrorCode::QuotaExceeded,
+        #[cfg(feature = "unstable_mcp_over_acp")]
+        "Overloaded" => ErrorCode::Overloaded,
         _ => panic!("Unexpected error code name {name}"),
     };
     let mut description = schema

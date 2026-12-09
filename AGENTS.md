@@ -25,6 +25,15 @@ All paths in the protocol should be absolute
 - Run `npm run check`
 - Update the example agents and clients in tests and examples in both libraries
 
+## Adding error codes
+
+- Reuse a code the Errors page defines when its meaning fits. A code is read together with the method that failed, so it does not need to name the feature. An unknown `serverId` on `mcp/message` is `-32002` (Resource not found), not a new code.
+- Add a code only when the sender of the failed request would handle it differently from every existing code, for example by retrying later. Details that are specific to one method go in `data`.
+- Give a new code a meaning that any method can use, and name it for that meaning. Don't name it after the first feature that needs it.
+- Take the next free number in `-32000` to `-32099`. If MCP or LSP defines a code with the same meaning, use its number instead, as with `-32022` and `-32800`.
+- Add the variant to `ErrorCode` in `agent-client-protocol-schema/src/{v1,v2}/error.rs`, with its arm in both `From` impls and in `error_code_transform`, and a constructor on `Error`. If the code has `data`, add a typed struct for it. In `v2`, also list the struct in the `ErrorData` enum.
+- List a stable code in the table on the Errors page. List an unstable code under "Unstable features" on the draft page.
+
 ## Schema rules
 
 - For any nullable field, explicitly define whether it is required or optional and whether `null` is equivalent to an omitted key before running schema generation.
