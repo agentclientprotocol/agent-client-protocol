@@ -281,6 +281,30 @@ mod schema_annotation_tests {
     const SKIP_INVALID_ITEMS_EXTENSION: &str = "x-deserialize-skip-invalid-items";
     const DEFAULT_ON_NULL_EXTENSION: &str = "x-deserialize-default-on-null";
 
+    #[cfg(feature = "unstable")]
+    #[test]
+    fn generated_proxy_successor_params_are_optional_structured_json() {
+        let schema = schema_value_for_publication(&root_schema_value());
+        for (name, wrapped) in [
+            ("ProxySuccessorRequest", "request"),
+            ("ProxySuccessorNotification", "notification"),
+        ] {
+            let def = def_schema(&schema, name);
+            assert_eq!(def["required"], serde_json::json!(["method"]), "{name}");
+            let params = &def["properties"]["params"];
+            assert_eq!(
+                params["type"],
+                serde_json::json!(["object", "array", "null"]),
+                "{name}"
+            );
+            let description = params["description"]
+                .as_str()
+                .unwrap_or_else(|| panic!("{name}.params has no description"));
+            assert!(description.starts_with(&format!("Params of the wrapped {wrapped},")));
+            assert!(description.contains("Omitted and `null` are equivalent"));
+        }
+    }
+
     #[test]
     fn generated_plan_schema_keeps_version_specific_negotiation() {
         let schema = root_schema_value();

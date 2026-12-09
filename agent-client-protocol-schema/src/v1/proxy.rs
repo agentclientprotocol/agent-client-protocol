@@ -12,6 +12,9 @@ use serde_with::{DefaultOnError, serde_as, skip_serializing_none};
 
 use super::{InitializeRequest, InitializeResponse, Meta};
 use crate::IntoOption;
+use crate::serde_util::deserialize_proxy_successor_params;
+#[cfg(feature = "schemars")]
+use crate::serde_util::proxy_successor_params_schema;
 
 // Initialize proxy
 
@@ -122,8 +125,11 @@ pub struct ProxySuccessorRequest {
     /// Optional. Omitted and `null` are equivalent and mean the wrapped request has no params.
     /// When present, it MUST be a JSON object or array, as JSON-RPC requires.
     /// The wrapped request's own `_meta` stays inside these params.
-    #[cfg_attr(feature = "schemars", schemars(with = "Option<serde_json::Value>"))]
-    #[serde(default)]
+    #[cfg_attr(
+        feature = "schemars",
+        schemars(schema_with = "proxy_successor_params_schema")
+    )]
+    #[serde(default, deserialize_with = "deserialize_proxy_successor_params")]
     pub params: Option<Arc<RawValue>>,
     /// Metadata for the `proxy/successor` envelope itself, separate from the wrapped
     /// message's `_meta`. It is hop-local: the conductor does not copy it into the message
@@ -197,8 +203,11 @@ pub struct ProxySuccessorNotification {
     /// Optional. Omitted and `null` are equivalent and mean the wrapped notification has no params.
     /// When present, it MUST be a JSON object or array, as JSON-RPC requires.
     /// The wrapped notification's own `_meta` stays inside these params.
-    #[cfg_attr(feature = "schemars", schemars(with = "Option<serde_json::Value>"))]
-    #[serde(default)]
+    #[cfg_attr(
+        feature = "schemars",
+        schemars(schema_with = "proxy_successor_params_schema")
+    )]
+    #[serde(default, deserialize_with = "deserialize_proxy_successor_params")]
     pub params: Option<Arc<RawValue>>,
     /// Metadata for the `proxy/successor` envelope itself, separate from the wrapped
     /// message's `_meta`. It is hop-local: the conductor does not copy it into the message
@@ -413,6 +422,46 @@ mod tests {
         );
         let parsed: InitializeProxyRequest = serde_json::from_value(value).unwrap();
         assert_eq!(parsed.initialize.protocol_version, ProtocolVersion::V1);
+    }
+
+    #[test]
+    fn test_proxy_successor_params_accept_structured_json() {
+        for (json, expected) in [
+            (r#"{"method":"example"}"#, None),
+            (r#"{"method":"example","params":null}"#, None),
+            (
+                r#"{"method":"example","params": {"nested": [1E2, true]}}"#,
+                Some(r#"{"nested": [1E2, true]}"#),
+            ),
+            (
+                r#"{"method":"example","params": [1E2, {"nested": null}]}"#,
+                Some(r#"[1E2, {"nested": null}]"#),
+            ),
+        ] {
+            let request: ProxySuccessorRequest = serde_json::from_str(json).unwrap();
+            let notification: ProxySuccessorNotification = serde_json::from_str(json).unwrap();
+            assert_eq!(request.params.as_deref().map(RawValue::get), expected);
+            assert_eq!(notification.params.as_deref().map(RawValue::get), expected);
+
+            let value: serde_json::Value = serde_json::from_str(json).unwrap();
+            let request: ProxySuccessorRequest = serde_json::from_value(value.clone()).unwrap();
+            let notification: ProxySuccessorNotification =
+                serde_json::from_value(value.clone()).unwrap();
+            let expected = value.get("params").filter(|value| !value.is_null());
+            for params in [request.params, notification.params] {
+                let actual = params.map(|raw| serde_json::from_str(raw.get()).unwrap());
+                assert_eq!(actual.as_ref(), expected);
+            }
+        }
+    }
+
+    #[test]
+    fn test_proxy_successor_params_reject_scalars() {
+        for params in ["42", r#""bad""#, "true"] {
+            let json = format!(r#"{{"method":"example","params":{params}}}"#);
+            assert!(serde_json::from_str::<ProxySuccessorRequest>(&json).is_err());
+            assert!(serde_json::from_str::<ProxySuccessorNotification>(&json).is_err());
+        }
     }
 
     #[test]

@@ -25,6 +25,30 @@ use std::{
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_with::{DeserializeAs, de::DeserializeAsWrap};
 
+#[cfg(feature = "unstable_proxy_chains")]
+pub(crate) fn deserialize_proxy_successor_params<'de, D>(
+    deserializer: D,
+) -> Result<Option<Arc<serde_json::value::RawValue>>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let params = Option::<Arc<serde_json::value::RawValue>>::deserialize(deserializer)?;
+    // RawValue has already validated the JSON. Only check the top-level kind.
+    if let Some(raw) = &params
+        && !raw.get().trim_start().starts_with(['{', '['])
+    {
+        return Err(serde::de::Error::custom(
+            "params must be a JSON object, array, or null",
+        ));
+    }
+    Ok(params)
+}
+
+#[cfg(all(feature = "schemars", feature = "unstable_proxy_chains"))]
+pub(crate) fn proxy_successor_params_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+    schemars::json_schema!({"type": ["object", "array", "null"]})
+}
+
 // ---- Default-on-null payloads ----
 
 /// Declares a defaultable payload whose `Deserialize` accepts null.

@@ -6,7 +6,12 @@ import addFormats from "ajv-formats";
 export const schemaFiles = ["schema.json", "schema.unstable.json"];
 
 export function createAjv(version) {
-  const ajv = new Ajv2020({ strict: true, validateFormats: true });
+  const ajv = new Ajv2020({
+    strict: true,
+    // Published proxy/successor params use a JSON Schema type array.
+    allowUnionTypes: true,
+    validateFormats: true,
+  });
   // Annotations for documentation, SDK generators and lenient readers. List them
   // by name so that a typo or a new extension requires a deliberate change here.
   ajv.addVocabulary([
