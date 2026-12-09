@@ -2478,7 +2478,7 @@ crate::serde_util::default_on_null! {
     /// the session setup response.
     ///
     /// Agents only return `type: "boolean"` options when the Client advertises
-    /// `sessionCapabilities.configOptions.boolean`.
+    /// `clientCapabilities.session.configOptions.boolean`.
     #[serde_as]
     #[skip_serializing_none]
     #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -2565,7 +2565,7 @@ impl SessionOptionsResponse {
 /// option, or a value that is not allowed is ignored instead of rejected.
 ///
 /// Clients only send `type: "boolean"` entries when they advertise
-/// `sessionCapabilities.configOptions.boolean`.
+/// `clientCapabilities.session.configOptions.boolean`.
 #[cfg(feature = "unstable_session_options")]
 #[serde_as]
 #[skip_serializing_none]

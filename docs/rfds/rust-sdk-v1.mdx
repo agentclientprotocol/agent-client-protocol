@@ -144,7 +144,7 @@ The following table summarizes the key API concepts and which goals they address
 | [Connection context (`cx`)](#sending-messages)                                      | Handlers can't send messages              |
 | [`on_receive_*` handlers](#handling-messages) with closure types                    | Fixed set of handlers                     |
 | [`serve` / `run_until`](#running-connections-serve-and-run_until)                   | Executor independence, starvation freedom |
-| [Session builders + dynamic handlers](#session-builders-and-mcp-servers)            | Handlers must be same across sessions     |
+| [Session builders + dynamic handlers](#session-builders)                            | Handlers must be same across sessions     |
 | [Ordering guarantees + `spawn`](#controlling-ordering)                              | No ordering guarantees                    |
 
 We have validated the design by implementing a number of use cases:
