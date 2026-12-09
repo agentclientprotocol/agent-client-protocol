@@ -4820,6 +4820,13 @@
           "const": -32003
         },
         {
+          "title": "Overloaded",
+          "description": "**Overloaded**: The receiver cannot handle the request now because it, or a service it depends on,\nis at capacity. A later attempt can succeed.\n\n**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.",
+          "type": "integer",
+          "format": "int32",
+          "const": -32004
+        },
+        {
           "title": "Other",
           "description": "Other undefined error code.",
           "type": "integer",

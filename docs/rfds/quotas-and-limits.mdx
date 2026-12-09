@@ -399,11 +399,8 @@ not enabled or a policy that forbids it.
 `Quota exceeded` is a new ACP error code for a request or a prompt that fails because a quota limit was reached. Its
 number is `-32003`.
 
-The number comes from `-32000` to `-32019`, where ACP's `-32000` and `-32002` already are. That is the first part of the
-block that JSON-RPC reserves for implementation-defined errors, `-32000` to `-32099`. [MCP's error code
-policy](https://modelcontextprotocol.io/specification/2026-07-28/basic#error-codes) allocates no new codes in that part,
-so MCP will not give `-32003` another meaning. MCP defines its own codes in `-32020` to `-32099`. ACP uses a number from
-there only for the same error, as with `-32022` (Unsupported protocol version).
+The number comes from `-32000` to `-32099`, the range that JSON-RPC reserves for implementation-defined errors. ACP's
+`-32000` and `-32002` are already there.
 
 For a prompt, the Agent reports the error where ACP [reports any prompt
 failure](/protocol/v2/prompt-lifecycle#failures):
