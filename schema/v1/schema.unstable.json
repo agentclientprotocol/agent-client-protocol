@@ -3257,6 +3257,16 @@
         {
           "title": "agent",
           "description": "Agent handles authentication itself through `authenticate`.\n\nThis is the default when no `type` is specified.",
+          "not": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "terminal"
+              }
+            },
+            "required": ["type"]
+          },
           "allOf": [
             {
               "$ref": "#/$defs/AuthMethodAgent"
@@ -8043,6 +8053,18 @@
         {
           "title": "stdio",
           "description": "Stdio transport configuration\n\nAll Agents MUST support this transport.",
+          "not": {
+            "type": "object",
+            "required": ["type"],
+            "not": {
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "stdio"
+                }
+              }
+            }
+          },
           "allOf": [
             {
               "$ref": "#/$defs/McpServerStdio"

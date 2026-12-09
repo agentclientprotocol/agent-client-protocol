@@ -1020,6 +1020,46 @@ mod schema_annotation_tests {
 
     #[cfg(not(feature = "unstable_protocol_v2"))]
     #[test]
+    fn generated_v1_auth_method_agent_fallback_excludes_terminal() {
+        let schema = root_schema_value();
+        let fallback = def_schema(&schema, "AuthMethod")["anyOf"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|variant| variant["title"] == "agent")
+            .unwrap();
+        assert_eq!(
+            fallback["not"],
+            serde_json::json!({
+                "type": "object",
+                "properties": {"type": {"type": "string", "const": "terminal"}},
+                "required": ["type"]
+            })
+        );
+    }
+
+    #[cfg(not(feature = "unstable_protocol_v2"))]
+    #[test]
+    fn generated_v1_mcp_server_stdio_fallback_excludes_other_types() {
+        let schema = root_schema_value();
+        let fallback = def_schema(&schema, "McpServer")["anyOf"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|variant| variant["title"] == "stdio")
+            .unwrap();
+        assert_eq!(
+            fallback["not"],
+            serde_json::json!({
+                "type": "object",
+                "required": ["type"],
+                "not": {"properties": {"type": {"type": "string", "const": "stdio"}}}
+            })
+        );
+    }
+
+    #[cfg(not(feature = "unstable_protocol_v2"))]
+    #[test]
     fn generated_v1_config_value_id_fallback_excludes_boolean() {
         let schema = root_schema_value();
         for name in [

@@ -996,6 +996,11 @@ pub enum AuthMethod {
     ///
     /// This is the default when no `type` is specified.
     #[serde(untagged, deserialize_with = "deserialize_agent_auth_method_fallback")]
+    #[cfg_attr(feature = "schemars", schemars(extend("not" = {
+        "type": "object",
+        "properties": {"type": {"type": "string", "const": "terminal"}},
+        "required": ["type"]
+    })))]
     Agent(AuthMethodAgent),
 }
 
@@ -4212,6 +4217,11 @@ pub enum McpServer {
     ///
     /// All Agents MUST support this transport.
     #[serde(untagged, deserialize_with = "deserialize_stdio_server")]
+    #[cfg_attr(feature = "schemars", schemars(extend("not" = {
+        "type": "object",
+        "required": ["type"],
+        "not": {"properties": {"type": {"type": "string", "const": "stdio"}}}
+    })))]
     Stdio(McpServerStdio),
 }
 
