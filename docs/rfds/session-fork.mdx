@@ -68,7 +68,7 @@ The request also expects the same options as `session/load`, such as `cwd` and `
 Similarly, the agent would respond with the `sessionId` of the new session, plus optional data such as config options, the same as `session/new`.
 As with `session/new`, the forked session is active once the agent responds, set up with the request's options, such as `cwd` and `mcpServers`. The client can prompt it right away, without calling `session/load` or `session/resume` first.
 
-The response carries none of the copied history. A client that shows that history replays the new session, with `session/load` in v1 or `session/resume` with `replayFrom` in v2. The replay also announces the new session's cursors.
+The response carries none of the copied history. A client that shows that history replays the new session, with `session/load` in v1 or `session/resume` with `replayFrom` in v2. The replay also announces the new session's cursors. In v1, `session/resume` does not replay history, so an agent that advertises `sessionCapabilities.fork` **SHOULD** also advertise `loadSession`.
 
 Agents may reply with an error if forking of that specific session or with the given options is not supported,
 for example if the agent does not support forking with a different working directory than the initial session.
@@ -236,3 +236,4 @@ The questions above cover the alternatives for the fork point.
 - 2026-11-16: `cursorId` on `session/fork` and the `fork` cursor capability are in the v1 and v2 schemas, behind `unstable_session_fork` and `unstable_session_cursors`.
 - 2026-12-08: Recommended that clients send a `cursorId` and that agents announce a cursor for the end of the session, when work ends and at the end of a replay. Defined what an agent does with a fork that has no `cursorId`. The rules are the same in v1 and v2. Added a survey of what has shipped and a stabilization plan. The draft protocol pages and the `cursorId` schema description state the rules.
 - 2026-12-09: Stated that the `session/fork` response carries none of the copied history, and how a client replays it. Updated the survey: claude-agent-acp and codex-acp announce a cursor for the end of the session. The draft protocol pages describe `session/fork` on its own Session Fork page.
+- 2026-12-10: Recommended that a v1 agent that advertises `sessionCapabilities.fork` also advertises `loadSession`, so a client can replay a fork's history.
