@@ -54,7 +54,7 @@ Agents are programs that use generative AI to autonomously modify code. They typ
   name="initialize"
   post={[<a href="/protocol/v1/schema#initialize">Schema</a>]}
 >
-  [Negotiate versions and exchange capabilities.](/protocol/v1/initialization).
+  [Negotiate versions and exchange capabilities](/protocol/v1/initialization).
 </ResponseField>
 
 <ResponseField
@@ -90,6 +90,39 @@ Agents are programs that use generative AI to autonomously modify code. They typ
 </ResponseField>
 
 <ResponseField
+  name="session/list"
+  post={[<a href="/protocol/v1/schema#session%2Flist">Schema</a>]}
+>
+  [List known sessions](/protocol/v1/session-list) (requires
+  `agentCapabilities.sessionCapabilities.list` capability).
+</ResponseField>
+
+<ResponseField
+  name="session/resume"
+  post={[<a href="/protocol/v1/schema#session%2Fresume">Schema</a>]}
+>
+  [Resume an existing session without replaying
+  history](/protocol/v1/session-setup#resuming-sessions) (requires
+  `agentCapabilities.sessionCapabilities.resume` capability).
+</ResponseField>
+
+<ResponseField
+  name="session/close"
+  post={[<a href="/protocol/v1/schema#session%2Fclose">Schema</a>]}
+>
+  [Close an active session](/protocol/v1/session-setup#closing-active-sessions)
+  (requires `agentCapabilities.sessionCapabilities.close` capability).
+</ResponseField>
+
+<ResponseField
+  name="session/delete"
+  post={[<a href="/protocol/v1/schema#session%2Fdelete">Schema</a>]}
+>
+  [Delete a session](/protocol/v1/session-delete) (requires
+  `agentCapabilities.sessionCapabilities.delete` capability).
+</ResponseField>
+
+<ResponseField
   name="logout"
   post={[<a href="/protocol/v1/schema#logout">Schema</a>]}
 >
@@ -112,6 +145,14 @@ Agents are programs that use generative AI to autonomously modify code. They typ
 >
   [Switch between agent operating
   modes](/protocol/v1/session-modes#setting-the-current-mode).
+</ResponseField>
+
+<ResponseField
+  name="session/set_config_option"
+  post={[<a href="/protocol/v1/schema#session%2Fset_config_option">Schema</a>]}
+>
+  [Change a session configuration
+  option](/protocol/v1/session-config-options#from-the-client).
 </ResponseField>
 
 <ResponseField
@@ -238,6 +279,9 @@ Clients provide the interface between users and agents. They are typically code 
 - [Plans](/protocol/v1/agent-plan)
 - [Available commands updates](/protocol/v1/slash-commands#advertising-commands)
 - [Mode changes](/protocol/v1/session-modes#from-the-agent)
+- [Config option updates](/protocol/v1/session-config-options#from-the-agent)
+- [Session info updates](/protocol/v1/session-list#updating-session-metadata)
+- [Session usage updates](/protocol/v1/prompt-turn#session-usage-updates)
 - [User-facing notices](/protocol/v1/prompt-turn#session-notices)
 - [Context compactions](/protocol/v1/prompt-turn#session-compaction)
 - [Subagent sessions](/protocol/v1/subagents)
