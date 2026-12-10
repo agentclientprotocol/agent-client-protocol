@@ -5205,7 +5205,7 @@
       "x-method": "session/delete"
     },
     "ForkSessionResponse": {
-      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nResponse from forking an existing session.",
+      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nResponse from forking an existing session.\n\nThe new session is active once the Agent responds. The response carries none\nof the copied history. A Client that shows it calls `session/resume` with `replayFrom` for the new session.",
       "type": "object",
       "properties": {
         "sessionId": {
@@ -9258,7 +9258,7 @@
                 },
                 {
                   "title": "ForkSessionRequest",
-                  "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nForks an existing session to create a new independent session.\n\nThis method is only available if the Agent advertises the `session.fork` capability.\n\nThe Agent creates a new session with the same conversation context as the\noriginal. The fork can be used for operations like generating summaries without\naffecting the original session's history.\n\nAs with `session/new`, the forked session is active once the Agent responds,\nset up with the request's `cwd`, `additionalDirectories`, and `mcpServers`.\nThe Client can prompt it without calling `session/resume` first.",
+                  "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nForks an existing session to create a new independent session.\n\nThis method is only available if the Agent advertises the `session.fork` capability.\n\nThe new session's history is the source session's history before the fork\npoint. The source session does not change.\n\nAs with `session/new`, the forked session is active once the Agent responds,\nset up with the request's `cwd`, `additionalDirectories`, and `mcpServers`.\nThe Client can prompt it without calling `session/resume` first. The response\ncarries none of the copied history. A Client that shows it calls\n`session/resume` with `replayFrom` for the new session.",
                   "allOf": [
                     {
                       "$ref": "#/$defs/ForkSessionRequest"
@@ -10387,7 +10387,7 @@
       "x-method": "session/delete"
     },
     "ForkSessionRequest": {
-      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nRequest parameters for forking an existing session.\n\nCreates a new session based on the context of an existing one. The fork can be used\nfor operations like generating summaries without affecting the original session's history.\n\nOnly available if the Agent supports the `session.fork` capability.",
+      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nRequest parameters for forking an existing session.\n\nCreates a new session from the history of an existing one. The source session\ndoes not change.\n\nOnly available if the Agent supports the `session.fork` capability.",
       "type": "object",
       "properties": {
         "sessionId": {

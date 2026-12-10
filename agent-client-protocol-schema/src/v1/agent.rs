@@ -1653,8 +1653,8 @@ impl LoadSessionResponse {
 ///
 /// Request parameters for forking an existing session.
 ///
-/// Creates a new session based on the context of an existing one, allowing
-/// operations like generating summaries without affecting the original session's history.
+/// Creates a new session from the history of an existing one. The source session
+/// does not change.
 ///
 /// Only available if the Agent supports the `sessionCapabilities.fork` capability.
 #[cfg(feature = "unstable_session_fork")]
@@ -1839,6 +1839,9 @@ impl ForkSessionRequest {
 /// This capability is not part of the spec yet, and may be removed or changed at any point.
 ///
 /// Response from forking an existing session.
+///
+/// The new session is active once the Agent responds. The response carries none
+/// of the copied history. A Client that shows it calls `session/load` for the new session.
 #[cfg(feature = "unstable_session_fork")]
 #[serde_as]
 #[skip_serializing_none]
@@ -7038,15 +7041,16 @@ pub enum ClientRequest {
     ///
     /// Forks an existing session to create a new independent session.
     ///
-    /// This method is only available if the agent advertises the `sessionCapabilities.fork` capability.
+    /// This method is only available if the Agent advertises the `sessionCapabilities.fork` capability.
     ///
-    /// The agent should create a new session with the same conversation context as the
-    /// original, allowing operations like generating summaries without affecting the
-    /// original session's history.
+    /// The new session's history is the source session's history before the fork
+    /// point. The source session does not change.
     ///
-    /// As with `session/new`, the forked session is active once the agent responds,
+    /// As with `session/new`, the forked session is active once the Agent responds,
     /// set up with the request's `cwd`, `additionalDirectories`, and `mcpServers`.
-    /// The client can prompt it without calling `session/load` or `session/resume` first.
+    /// The Client can prompt it without calling `session/load` or `session/resume` first.
+    /// The response carries none of the copied history. A Client that shows it calls
+    /// `session/load` for the new session.
     ForkSessionRequest(ForkSessionRequest),
     #[cfg(feature = "unstable_session_archive")]
     /// **UNSTABLE**
