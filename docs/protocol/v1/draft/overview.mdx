@@ -126,16 +126,6 @@ Agents are programs that use generative AI to autonomously modify code. They typ
 </ResponseField>
 
 <ResponseField
-  name="session/set_config_option"
-  post={[
-    <a href="/protocol/v1/draft/schema#session%2Fset_config_option">Schema</a>,
-  ]}
->
-  [Change a session configuration
-  option](/protocol/v1/draft/session-config-options#from-the-client).
-</ResponseField>
-
-<ResponseField
   name="logout"
   post={[<a href="/protocol/v1/draft/schema#logout">Schema</a>]}
 >
@@ -159,6 +149,16 @@ Agents are programs that use generative AI to autonomously modify code. They typ
 >
   [Switch between agent operating
   modes](/protocol/v1/draft/session-modes#setting-the-current-mode).
+</ResponseField>
+
+<ResponseField
+  name="session/set_config_option"
+  post={[
+    <a href="/protocol/v1/draft/schema#session%2Fset_config_option">Schema</a>,
+  ]}
+>
+  [Change a session configuration
+  option](/protocol/v1/draft/session-config-options#from-the-client).
 </ResponseField>
 
 <ResponseField
