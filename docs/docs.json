@@ -218,7 +218,8 @@
               "rfds/agent-skills",
               "rfds/session-cursors",
               "rfds/quotas-and-limits",
-              "rfds/session-rewind"
+              "rfds/session-rewind",
+              "rfds/turn-limits"
             ]
           },
           {
