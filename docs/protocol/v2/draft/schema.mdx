@@ -8777,6 +8777,15 @@ Optional. Omitted and `null` are equivalent and mean the Agent does not know.
 Clients MUST treat values they do not recognize as `unavailable`.
 
 </ResponseField>
+<ResponseField name="url" type={"string | null"} >
+  Absolute URL of a page where the user can see the pool's usage or manage its limits,
+for example the provider's usage settings.
+
+Optional. Omitted and `null` are equivalent and mean no page is reported.
+
+    - Format: `uri`
+
+</ResponseField>
 
 ## <span class="font-mono">QuotaPoolId</span>
 

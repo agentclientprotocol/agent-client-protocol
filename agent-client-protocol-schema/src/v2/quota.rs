@@ -250,6 +250,14 @@ pub struct QuotaPool {
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
     pub description: Option<String>,
+    /// Absolute URL of a page where the user can see the pool's usage or manage its limits,
+    /// for example the provider's usage settings.
+    ///
+    /// Optional. Omitted and `null` are equivalent and mean no page is reported.
+    #[serde_as(deserialize_as = "DefaultOnError")]
+    #[cfg_attr(feature = "schemars", schemars(url, extend("x-deserialize-default-on-error" = true)))]
+    #[serde(default)]
+    pub url: Option<String>,
     /// Whether the pool can be used now.
     ///
     /// Optional. Omitted and `null` are equivalent and mean the Agent does not know.
@@ -284,6 +292,7 @@ impl QuotaPool {
             pool_id: pool_id.into(),
             label: None,
             description: None,
+            url: None,
             state: None,
             meters,
             meta: None,
@@ -302,6 +311,14 @@ impl QuotaPool {
     #[must_use]
     pub fn description(mut self, description: impl IntoOption<String>) -> Self {
         self.description = description.into_option();
+        self
+    }
+
+    /// Absolute URL of a page where the user can see the pool's usage or manage its limits,
+    /// for example the provider's usage settings.
+    #[must_use]
+    pub fn url(mut self, url: impl IntoOption<String>) -> Self {
+        self.url = url.into_option();
         self
     }
 
@@ -638,6 +655,7 @@ mod tests {
                 ],
             )
             .label("Plan usage")
+            .url("https://provider.example/settings/usage")
             .state(QuotaPoolState::Exhausted),
             QuotaPool::new(
                 "extra_usage",
@@ -658,6 +676,7 @@ mod tests {
                     {
                         "poolId": "plan",
                         "label": "Plan usage",
+                        "url": "https://provider.example/settings/usage",
                         "state": "exhausted",
                         "meters": [
                             {
@@ -739,6 +758,7 @@ mod tests {
                 "poolId": "credits",
                 "label": null,
                 "description": null,
+                "url": null,
                 "state": null,
                 "meters": [],
                 "_meta": null
@@ -759,6 +779,7 @@ mod tests {
                 {
                     "poolId": "plan",
                     "label": 7,
+                    "url": 7,
                     "state": 1,
                     "meters": [
                         {"usedPercent": 10},
