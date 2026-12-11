@@ -269,6 +269,17 @@ The Client opts in to other content types with the following fields. They have t
   Learn more about Skills
 </Card>
 
+<ParamField path="session.rewind" type="SessionRewindCapabilities Object">
+  The Client handles `session_rewound` session updates. Omitted or `null` means
+  unsupported, and `{}` means supported. Agents **MUST NOT** send
+  `session_rewound` without this capability, and **MUST NOT** advertise
+  `capabilities.rewind` on a cursor without it.
+</ParamField>
+
+<Card icon="rotate-left" horizontal href="/rfds/session-rewind">
+  Learn more about Session Rewind
+</Card>
+
 ### Agent capabilities
 
 The Agent **SHOULD** specify whether it supports the following capabilities:

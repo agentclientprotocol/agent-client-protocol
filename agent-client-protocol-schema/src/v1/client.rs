@@ -165,6 +165,17 @@ pub enum SessionUpdate {
     /// the `session.cursors` Client capability.
     #[cfg(feature = "unstable_session_cursors")]
     CursorUpdate(CursorUpdate),
+    /// **UNSTABLE**
+    ///
+    /// This capability is not part of the spec yet, and may be removed or changed at any point.
+    ///
+    /// The Agent rewound the session to a session cursor. The Client removes
+    /// every entity after the cursor's position.
+    ///
+    /// Agents MUST only send this update when the Client advertised
+    /// the `session.rewind` Client capability.
+    #[cfg(feature = "unstable_session_rewind")]
+    SessionRewound(SessionRewound),
     /// Announces a child session created and owned by this session, or updates
     /// that ownership association's metadata.
     ///
@@ -1048,6 +1059,15 @@ pub struct CursorCapabilities {
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
     pub fork: Option<CursorForkCapabilities>,
+    /// Permits the Client to rewind the session to this cursor with `session/rewind`.
+    ///
+    /// Omitted and `null` are equivalent and mean unsupported. An object (including `{}`)
+    /// means supported.
+    #[cfg(feature = "unstable_session_rewind")]
+    #[serde_as(deserialize_as = "DefaultOnError")]
+    #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
+    #[serde(default)]
+    pub rewind: Option<CursorRewindCapabilities>,
     /// The _meta property is reserved by ACP to allow clients and agents to attach additional
     /// metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
     /// Implementations MUST NOT assign meaning to keys they do not recognize.
@@ -1073,6 +1093,14 @@ impl CursorCapabilities {
     #[must_use]
     pub fn fork(mut self, fork: impl IntoOption<CursorForkCapabilities>) -> Self {
         self.fork = fork.into_option();
+        self
+    }
+
+    /// Permits or stops permitting `session/rewind` at this cursor.
+    #[cfg(feature = "unstable_session_rewind")]
+    #[must_use]
+    pub fn rewind(mut self, rewind: impl IntoOption<CursorRewindCapabilities>) -> Self {
+        self.rewind = rewind.into_option();
         self
     }
 
@@ -1123,6 +1151,54 @@ pub struct CursorForkCapabilities {
 ))]
 impl CursorForkCapabilities {
     /// Builds an empty capability object advertising fork support.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// The _meta property is reserved by ACP to allow clients and agents to attach additional
+    /// metadata to their interactions. Implementations MUST NOT assign meaning to keys they
+    /// do not recognize.
+    ///
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/extensibility)
+    #[must_use]
+    pub fn meta(mut self, meta: impl IntoOption<Meta>) -> Self {
+        self.meta = meta.into_option();
+        self
+    }
+}
+
+/// **UNSTABLE**
+///
+/// This capability is not part of the spec yet, and may be removed or changed at any point.
+///
+/// Capability to rewind the session to a cursor with `session/rewind`.
+///
+/// Supplying `{}` advertises support. An omitted or `null` `rewind` does not.
+/// Agents MUST only advertise it to a Client that advertised the
+/// `session.rewind` Client capability.
+#[cfg(feature = "unstable_session_rewind")]
+#[serde_as]
+#[skip_serializing_none]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+#[derive(Default, Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct CursorRewindCapabilities {
+    /// The _meta property is reserved by ACP to allow clients and agents to attach additional
+    /// metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
+    /// Implementations MUST NOT assign meaning to keys they do not recognize.
+    ///
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/extensibility)
+    #[serde_as(deserialize_as = "DefaultOnError")]
+    #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
+    #[serde(default)]
+    #[serde(rename = "_meta")]
+    pub meta: Option<Meta>,
+}
+
+#[cfg(feature = "unstable_session_rewind")]
+impl CursorRewindCapabilities {
+    /// Builds an empty capability object advertising rewind support.
     #[must_use]
     pub fn new() -> Self {
         Self::default()
@@ -1455,6 +1531,78 @@ fn other_cursor_anchor_schema(schema: &mut Schema) {
         })
         .collect::<Vec<_>>();
     schema.insert("not".into(), serde_json::json!({ "anyOf": known }));
+}
+
+// Session rewind
+
+/// **UNSTABLE**
+///
+/// This capability is not part of the spec yet, and may be removed or changed at any point.
+///
+/// Reports that the Agent rewound the session to a session cursor.
+///
+/// The Agent MUST send this update for every rewind, on each connection where
+/// the session is active and the Client advertised the `session.rewind` Client
+/// capability. That covers a rewind the Client requested with `session/rewind`
+/// and one the Agent started on its own. For a `session/rewind` request, the
+/// Agent MUST send it before the response.
+///
+/// A Client that receives it removes every entity after the cursor's position
+/// from its copy of the session.
+/// The Client also removes its own copy of every prompt after that position
+/// that the Agent did not report.
+/// The rewind invalidates the cursor that the update names and every cursor
+/// anchored to a removed entity. The Agent sends no `cursor_update` for them.
+/// After this update, the Agent MUST NOT send an update for a removed entity.
+///
+/// See the [Session Rewind RFD](https://agentclientprotocol.com/rfds/session-rewind).
+#[cfg(feature = "unstable_session_rewind")]
+#[serde_as]
+#[skip_serializing_none]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+#[non_exhaustive]
+pub struct SessionRewound {
+    /// The cursor that names the rewind point. The Agent removed the session's
+    /// history after this cursor's position.
+    ///
+    /// The cursor does not need to advertise `capabilities.rewind` when the Agent
+    /// started the rewind on its own.
+    pub cursor_id: CursorId,
+    /// The _meta property is reserved by ACP to allow clients and agents to attach additional
+    /// metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
+    /// Implementations MUST NOT assign meaning to keys they do not recognize.
+    ///
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/extensibility)
+    #[serde_as(deserialize_as = "DefaultOnError")]
+    #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
+    #[serde(default)]
+    #[serde(rename = "_meta")]
+    pub meta: Option<Meta>,
+}
+
+#[cfg(feature = "unstable_session_rewind")]
+impl SessionRewound {
+    /// Builds a rewind report that names the cursor the session was rewound to.
+    #[must_use]
+    pub fn new(cursor_id: impl Into<CursorId>) -> Self {
+        Self {
+            cursor_id: cursor_id.into(),
+            meta: None,
+        }
+    }
+
+    /// The _meta property is reserved by ACP to allow clients and agents to attach additional
+    /// metadata to their interactions. Implementations MUST NOT assign meaning to keys they
+    /// do not recognize.
+    ///
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/extensibility)
+    #[must_use]
+    pub fn meta(mut self, meta: impl IntoOption<Meta>) -> Self {
+        self.meta = meta.into_option();
+        self
+    }
 }
 
 /// Notification that the enclosing parent session created and owns a child session.
@@ -4183,6 +4331,19 @@ pub struct ClientSessionCapabilities {
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
     pub cursors: Option<SessionCursorsCapabilities>,
+    /// **UNSTABLE**
+    ///
+    /// This capability is not part of the spec yet, and may be removed or changed at any point.
+    ///
+    /// Support for `session_rewound` session updates.
+    ///
+    /// Optional. Omitted and `null` are equivalent and mean the Client does not advertise support.
+    /// Supplying `{}` means the Client handles `session_rewound`.
+    #[cfg(feature = "unstable_session_rewind")]
+    #[serde_as(deserialize_as = "DefaultOnError")]
+    #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
+    #[serde(default)]
+    pub rewind: Option<SessionRewindCapabilities>,
     /// The _meta property is reserved by ACP to allow clients and agents to attach additional
     /// metadata to their interactions. Implementations MUST NOT make assumptions about values at
     /// these keys.
@@ -4256,6 +4417,18 @@ impl ClientSessionCapabilities {
         self
     }
 
+    /// **UNSTABLE**
+    ///
+    /// This capability is not part of the spec yet, and may be removed or changed at any point.
+    ///
+    /// Advertises support for `session_rewound` session updates.
+    #[cfg(feature = "unstable_session_rewind")]
+    #[must_use]
+    pub fn rewind(mut self, rewind: impl IntoOption<SessionRewindCapabilities>) -> Self {
+        self.rewind = rewind.into_option();
+        self
+    }
+
     /// The _meta property is reserved by ACP to allow clients and agents to attach additional
     /// metadata to their interactions. Implementations MUST NOT make assumptions about values at
     /// these keys.
@@ -4315,6 +4488,37 @@ pub struct SessionCursorsCapabilities {}
 #[cfg(feature = "unstable_session_cursors")]
 impl SessionCursorsCapabilities {
     /// Advertises support for `cursor_update` session updates.
+    #[must_use]
+    pub fn new() -> Self {
+        Self {}
+    }
+}
+
+/// **UNSTABLE**
+///
+/// This capability is not part of the spec yet, and may be removed or changed at any point.
+///
+/// Client support for `session_rewound` session updates.
+///
+/// Supplying `{}` means the Client removes the rewound history when it receives
+/// `session_rewound`. Agents MUST only send that update to a Client that
+/// advertised this capability. They MUST also only advertise
+/// `capabilities.rewind` on a cursor to such a Client. An Agent SHOULD NOT
+/// rewind a session on its own when the Client did not advertise it.
+///
+/// A Client that advertises it also advertises `session.cursors`.
+///
+/// See the [Session Rewind RFD](https://agentclientprotocol.com/rfds/session-rewind).
+#[cfg(feature = "unstable_session_rewind")]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+#[derive(Default, Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+#[non_exhaustive]
+pub struct SessionRewindCapabilities {}
+
+#[cfg(feature = "unstable_session_rewind")]
+impl SessionRewindCapabilities {
+    /// Advertises support for `session_rewound` session updates.
     #[must_use]
     pub fn new() -> Self {
         Self {}
@@ -6978,6 +7182,23 @@ mod tests {
                 );
             }
         }
+
+        #[cfg(feature = "unstable_session_rewind")]
+        {
+            let capabilities = CursorCapabilities::new().rewind(CursorRewindCapabilities::new());
+            let wire = json!({ "rewind": {} });
+            assert_eq!(serde_json::to_value(&capabilities).unwrap(), wire);
+            assert_eq!(
+                serde_json::from_value::<CursorCapabilities>(wire).unwrap(),
+                capabilities
+            );
+            assert_eq!(
+                serde_json::from_value::<CursorCapabilities>(json!({ "rewind": true }))
+                    .unwrap()
+                    .rewind,
+                None
+            );
+        }
     }
 
     #[cfg(feature = "unstable_session_cursors")]
@@ -7007,6 +7228,50 @@ mod tests {
                 serde_json::from_value::<ClientSessionCapabilities>(wire)
                     .unwrap()
                     .cursors,
+                None
+            );
+        }
+    }
+
+    #[cfg(feature = "unstable_session_rewind")]
+    #[test]
+    fn session_rewound_requires_a_cursor_id() {
+        use serde_json::json;
+
+        let update = SessionUpdate::SessionRewound(SessionRewound::new("cur_1"));
+        let wire = json!({ "sessionUpdate": "session_rewound", "cursorId": "cur_1" });
+        assert_eq!(serde_json::to_value(&update).unwrap(), wire);
+        assert_eq!(
+            serde_json::from_value::<SessionUpdate>(wire).unwrap(),
+            update
+        );
+
+        // Without a cursor the Client cannot tell what to remove, so the update fails.
+        for wire in [
+            json!({ "sessionUpdate": "session_rewound" }),
+            json!({ "sessionUpdate": "session_rewound", "cursorId": null }),
+        ] {
+            assert!(serde_json::from_value::<SessionUpdate>(wire).is_err());
+        }
+    }
+
+    #[cfg(feature = "unstable_session_rewind")]
+    #[test]
+    fn client_session_rewind_capability_is_optional_and_lenient() {
+        use serde_json::json;
+
+        let session = ClientSessionCapabilities::new().rewind(SessionRewindCapabilities::new());
+        let wire = json!({ "rewind": {} });
+        assert_eq!(serde_json::to_value(&session).unwrap(), wire);
+        assert_eq!(
+            serde_json::from_value::<ClientSessionCapabilities>(wire).unwrap(),
+            session
+        );
+        for rewind in [json!(null), json!(true)] {
+            assert_eq!(
+                serde_json::from_value::<ClientSessionCapabilities>(json!({ "rewind": rewind }))
+                    .unwrap()
+                    .rewind,
                 None
             );
         }

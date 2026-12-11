@@ -1698,8 +1698,8 @@ mod schema_annotation_tests {
     /// owner to a list of rules. The `session` rules write to the session of
     /// the message. The `agent` rules write to what the Client holds about the
     /// Agent as a whole. An empty map means no change. Each rule has an
-    /// `action` (`upsert`, `append`, `replace`, or `remove`) and names what it
-    /// writes:
+    /// `action` (`upsert`, `append`, `replace`, `remove`, or `rewind`) and names
+    /// what it writes:
     ///
     /// - `target` is the part of the session, or of the Agent's state.
     /// - `id` is the field holding the ID of the target. A target there is only
@@ -1710,6 +1710,11 @@ mod schema_annotation_tests {
     ///   writes the whole update, params, or result.
     ///
     /// A field is a dotted path into the schema that has the hint.
+    ///
+    /// A `rewind` rule names a cursor as its target. It removes that cursor and
+    /// everything the session holds after the cursor's position. That is every
+    /// entity a cursor can be anchored to, what the Client holds only through
+    /// such an entity, and the cursors anchored to one.
     ///
     /// No `session` rule names the session, because it is always in
     /// `sessionId`. A rule on a `session/update` variant writes to the session
@@ -1898,7 +1903,7 @@ mod schema_annotation_tests {
                     let (Some(name), Some(action)) = (get("target"), get("action")) else {
                         panic!("a rule needs an action and a target: {rule}");
                     };
-                    if action == "remove" || get("field").is_some() {
+                    if matches!(action, "remove" | "rewind") || get("field").is_some() {
                         continue;
                     }
                     let target = Target {
@@ -1961,9 +1966,11 @@ mod schema_annotation_tests {
                     "upsert" | "replace" => true,
                     "append" => field.is_some() && value.is_some(),
                     "remove" => field.is_none() && value.is_none(),
+                    // Only a cursor names a position to rewind to.
+                    "rewind" => written == "cursor" && field.is_none() && value.is_none(),
                     _ => panic!("{name}: unknown {STATE} action {action}"),
                 };
-                assert!(complete, "{name}: {action} has the wrong keys");
+                assert!(complete, "{name}: {action} has the wrong keys or target");
 
                 let target = targets
                     .get(written)
@@ -1977,7 +1984,7 @@ mod schema_annotation_tests {
                         appends_to(field, value.unwrap()),
                         "{name}: the value cannot be appended to the field"
                     ),
-                    None if action != "remove" => assert_eq!(
+                    None if !matches!(action, "remove" | "rewind") => assert_eq!(
                         action, target.action,
                         "{name}: {written} is written whole with another action elsewhere"
                     ),
@@ -3331,6 +3338,7 @@ or Client **MAY** ignore a `$/` notification it cannot act on."
                 "session/list" => self.agent.get("ListSessionsRequest").unwrap(),
                 "session/delete" => self.agent.get("DeleteSessionRequest").unwrap(),
                 "session/fork" => self.agent.get("ForkSessionRequest").unwrap(),
+                "session/rewind" => self.agent.get("RewindSessionRequest").unwrap(),
                 "session/archive" => self.agent.get("ArchiveSessionRequest").unwrap(),
                 "session/unarchive" => self.agent.get("UnarchiveSessionRequest").unwrap(),
                 "session/status" => self.agent.get("SessionStatusRequest").unwrap(),

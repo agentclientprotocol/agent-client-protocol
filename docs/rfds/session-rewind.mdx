@@ -319,3 +319,4 @@ No. The removed history is gone as far as the protocol is concerned, even where 
 
 - 2026-12-11: Initial draft
 - 2026-12-11: v2 Clients advertise the `rewind` capability too. The initial draft left this open.
+- 2026-12-11: Step 1 of the plan landed. The v1 and v2 unstable schemas have `session/rewind`, the `session_rewound` update, the `rewind` cursor capability, and the `session.rewind` Client capability, behind the `unstable_session_rewind` feature. In v2, `session_rewound` has an `x-state` hint with a new `rewind` action.
