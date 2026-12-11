@@ -2471,6 +2471,15 @@
                   ]
                 },
                 {
+                  "title": "RewindSessionResponse",
+                  "description": "Successful result returned for a `session/rewind` request.",
+                  "allOf": [
+                    {
+                      "$ref": "#/$defs/RewindSessionResponse"
+                    }
+                  ]
+                },
+                {
                   "title": "ArchiveSessionResponse",
                   "description": "Successful result returned for a `session/archive` request.",
                   "allOf": [
@@ -4404,6 +4413,20 @@
       "x-side": "agent",
       "x-method": "session/fork"
     },
+    "RewindSessionResponse": {
+      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nResponse from rewinding a session.",
+      "type": "object",
+      "properties": {
+        "_meta": {
+          "description": "The _meta property is reserved by ACP to allow clients and agents to attach additional\nmetadata to their interactions. Implementations MUST NOT make assumptions about values at\nthese keys.\n\nSee protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/draft/extensibility)",
+          "type": ["object", "null"],
+          "x-deserialize-default-on-error": true,
+          "additionalProperties": true
+        }
+      },
+      "x-side": "agent",
+      "x-method": "session/rewind"
+    },
     "ArchiveSessionResponse": {
       "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nResponse from archiving a session.",
       "type": "object",
@@ -5229,6 +5252,22 @@
           "allOf": [
             {
               "$ref": "#/$defs/CursorUpdate"
+            }
+          ]
+        },
+        {
+          "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nThe Agent rewound the session to a session cursor. The Client removes\nevery entity after the cursor's position.\n\nAgents MUST only send this update when the Client advertised\nthe `session.rewind` Client capability.",
+          "type": "object",
+          "properties": {
+            "sessionUpdate": {
+              "type": "string",
+              "const": "session_rewound"
+            }
+          },
+          "required": ["sessionUpdate"],
+          "allOf": [
+            {
+              "$ref": "#/$defs/SessionRewound"
             }
           ]
         },
@@ -6071,6 +6110,18 @@
           ],
           "x-deserialize-default-on-error": true
         },
+        "rewind": {
+          "description": "Permits the Client to rewind the session to this cursor with `session/rewind`.\n\nOmitted and `null` are equivalent and mean unsupported. An object (including `{}`)\nmeans supported.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CursorRewindCapabilities"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "x-deserialize-default-on-error": true
+        },
         "_meta": {
           "description": "The _meta property is reserved by ACP to allow clients and agents to attach additional\nmetadata to their interactions. Omitted and `null` are equivalent and mean no metadata.\nImplementations MUST NOT assign meaning to keys they do not recognize.\n\nSee protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/draft/extensibility)",
           "type": ["object", "null"],
@@ -6081,6 +6132,18 @@
     },
     "CursorForkCapabilities": {
       "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nCapability to fork the session at a cursor with `session/fork`.\n\nSupplying `{}` advertises support. An omitted or `null` `fork` does not.",
+      "type": "object",
+      "properties": {
+        "_meta": {
+          "description": "The _meta property is reserved by ACP to allow clients and agents to attach additional\nmetadata to their interactions. Omitted and `null` are equivalent and mean no metadata.\nImplementations MUST NOT assign meaning to keys they do not recognize.\n\nSee protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/draft/extensibility)",
+          "type": ["object", "null"],
+          "x-deserialize-default-on-error": true,
+          "additionalProperties": true
+        }
+      }
+    },
+    "CursorRewindCapabilities": {
+      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nCapability to rewind the session to a cursor with `session/rewind`.\n\nSupplying `{}` advertises support. An omitted or `null` `rewind` does not.\nAgents MUST only advertise it to a Client that advertised the\n`session.rewind` Client capability.",
       "type": "object",
       "properties": {
         "_meta": {
@@ -6413,6 +6476,27 @@
         },
         "_meta": {
           "description": "Extensible metadata patch for this cursor.",
+          "type": ["object", "null"],
+          "x-deserialize-default-on-error": true,
+          "additionalProperties": true
+        }
+      },
+      "required": ["cursorId"]
+    },
+    "SessionRewound": {
+      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nReports that the Agent rewound the session to a session cursor.\n\nThe Agent MUST send this update for every rewind, on each connection where\nthe session is active and the Client advertised the `session.rewind` Client\ncapability. That covers a rewind the Client requested with `session/rewind`\nand one the Agent started on its own. For a `session/rewind` request, the\nAgent MUST send it before the response.\n\nA Client that receives it removes every entity after the cursor's position\nfrom its copy of the session.\nThe Client also removes its own copy of every prompt after that position\nthat the Agent did not report.\nThe rewind invalidates the cursor that the update names and every cursor\nanchored to a removed entity. The Agent sends no `cursor_update` for them.\nAfter this update, the Agent MUST NOT send an update for a removed entity.\n\nSee the [Session Rewind RFD](https://agentclientprotocol.com/rfds/session-rewind).",
+      "type": "object",
+      "properties": {
+        "cursorId": {
+          "description": "The cursor that names the rewind point. The Agent removed the session's\nhistory after this cursor's position.\n\nThe cursor does not need to advertise `capabilities.rewind` when the Agent\nstarted the rewind on its own.",
+          "allOf": [
+            {
+              "$ref": "#/$defs/CursorId"
+            }
+          ]
+        },
+        "_meta": {
+          "description": "The _meta property is reserved by ACP to allow clients and agents to attach additional\nmetadata to their interactions. Omitted and `null` are equivalent and mean no metadata.\nImplementations MUST NOT assign meaning to keys they do not recognize.\n\nSee protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/draft/extensibility)",
           "type": ["object", "null"],
           "x-deserialize-default-on-error": true,
           "additionalProperties": true
@@ -7220,6 +7304,15 @@
                   ]
                 },
                 {
+                  "title": "RewindSessionRequest",
+                  "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nRewinds a session to a session cursor.\n\nThe Agent removes the session's history after the cursor's position. The\nsession keeps its ID, and the next prompt continues from the history that\nremains.\n\nThis method has no Agent capability. The Client MUST only send it with a\ncursor that currently advertises `capabilities.rewind`.",
+                  "allOf": [
+                    {
+                      "$ref": "#/$defs/RewindSessionRequest"
+                    }
+                  ]
+                },
+                {
                   "title": "ArchiveSessionRequest",
                   "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nArchives a session, hiding it from default `session/list` results.\n\nThis method is only available if the agent advertises the `sessionCapabilities.archive` capability.",
                   "allOf": [
@@ -7562,6 +7655,18 @@
           ],
           "x-deserialize-default-on-error": true
         },
+        "rewind": {
+          "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nSupport for `session_rewound` session updates.\n\nOptional. Omitted and `null` are equivalent and mean the Client does not advertise support.\nSupplying `{}` means the Client handles `session_rewound`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SessionRewindCapabilities"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "x-deserialize-default-on-error": true
+        },
         "_meta": {
           "description": "The _meta property is reserved by ACP to allow clients and agents to attach additional\nmetadata to their interactions. Implementations MUST NOT make assumptions about values at\nthese keys.\n\nSee protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/draft/extensibility)",
           "type": ["object", "null"],
@@ -7700,6 +7805,10 @@
     },
     "SessionCursorsCapabilities": {
       "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nClient support for `cursor_update` session updates.\n\nSee the [Session Cursors RFD](https://agentclientprotocol.com/rfds/session-cursors).",
+      "type": "object"
+    },
+    "SessionRewindCapabilities": {
+      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nClient support for `session_rewound` session updates.\n\nSupplying `{}` means the Client removes the rewound history when it receives\n`session_rewound`. Agents MUST only send that update to a Client that\nadvertised this capability. They MUST also only advertise\n`capabilities.rewind` on a cursor to such a Client. An Agent SHOULD NOT\nrewind a session on its own when the Client did not advertise it.\n\nA Client that advertises it also advertises `session.cursors`.\n\nSee the [Session Rewind RFD](https://agentclientprotocol.com/rfds/session-rewind).",
       "type": "object"
     },
     "SubagentCapabilities": {
@@ -8530,6 +8639,37 @@
       "required": ["sessionId", "cwd"],
       "x-side": "agent",
       "x-method": "session/fork"
+    },
+    "RewindSessionRequest": {
+      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nRequest parameters for rewinding a session to a session cursor.\n\nThe Agent removes the session's history after the cursor's position. The\nsession keeps its ID and the history before that position. A rewind starts\nno work and does not restore files.\n\nIf a `session/prompt` request is pending on the session, the Agent MUST cancel\nthat prompt turn as if `session/cancel` had been called, and then rewind. The\nAgent MUST stop background work that the removed history started.\n\nThe Agent MUST send a `session_rewound` update before it responds.\n\nThis method has no Agent capability. An Agent that supports it advertises\n`capabilities.rewind` on its cursors.\n\nSee the [Session Rewind RFD](https://agentclientprotocol.com/rfds/session-rewind).",
+      "type": "object",
+      "properties": {
+        "sessionId": {
+          "description": "The ID of the session to rewind.",
+          "allOf": [
+            {
+              "$ref": "#/$defs/SessionId"
+            }
+          ]
+        },
+        "cursorId": {
+          "description": "The session cursor to rewind to.\n\nClients MUST only send the ID of a cursor that the Agent announced on this\nsession and that currently advertises `capabilities.rewind`. The Agent\nrejects any other ID with `-32602`.",
+          "allOf": [
+            {
+              "$ref": "#/$defs/CursorId"
+            }
+          ]
+        },
+        "_meta": {
+          "description": "The _meta property is reserved by ACP to allow clients and agents to attach additional\nmetadata to their interactions. Implementations MUST NOT make assumptions about values at\nthese keys.\n\nSee protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/draft/extensibility)",
+          "type": ["object", "null"],
+          "x-deserialize-default-on-error": true,
+          "additionalProperties": true
+        }
+      },
+      "required": ["sessionId", "cursorId"],
+      "x-side": "agent",
+      "x-method": "session/rewind"
     },
     "ArchiveSessionRequest": {
       "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nRequest parameters for archiving a session.\n\nOnly available if the Agent supports the `sessionCapabilities.archive` capability.\n\nArchiving hides the session from default `session/list` results. It keeps the session ID\nand saved history. If the session is active, the Agent MUST cancel any ongoing work and\nfree the session's resources as if `session/close` had been called, then archive it.\nArchiving an archived session succeeds. A session that does not exist gets `-32002`.",

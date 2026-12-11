@@ -316,6 +316,21 @@ The Client opts in to other content types with the following fields. They have t
   Learn more about Session Cursors
 </Card>
 
+#### Session rewind (unstable)
+
+<ParamField path="session.rewind" type="SessionRewindCapabilities Object">
+  The Client handles `session_rewound` session updates. This field is optional
+  and nullable. Omitting `session` or `rewind`, or setting either to `null`,
+  means unsupported. Supplying `{}` means supported. Agents **MUST NOT** send
+  `session_rewound` without this capability, and **MUST NOT** advertise
+  `capabilities.rewind` on a cursor without it. A Client that advertises it also
+  advertises `session.cursors`.
+</ParamField>
+
+<Card icon="rotate-left" horizontal href="/rfds/session-rewind">
+  Learn more about Session Rewind
+</Card>
+
 ### Agent capabilities
 
 The Agent **SHOULD** specify whether it supports the following capabilities:

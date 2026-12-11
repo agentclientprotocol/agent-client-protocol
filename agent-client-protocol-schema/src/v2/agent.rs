@@ -19,8 +19,8 @@ use super::{
 use crate::{IntoOption, ProtocolVersion};
 
 #[cfg(all(
-    feature = "unstable_session_fork",
-    feature = "unstable_session_cursors"
+    feature = "unstable_session_cursors",
+    any(feature = "unstable_session_fork", feature = "unstable_session_rewind")
 ))]
 use super::CursorId;
 #[cfg(feature = "unstable_session_status")]
@@ -1765,6 +1765,129 @@ impl ForkSessionResponse {
     pub fn available_commands(mut self, available_commands: Vec<AvailableCommand>) -> Self {
         self.available_commands = available_commands;
         self
+    }
+
+    /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+    /// metadata to their interactions. Implementations MUST NOT assign meaning to keys they
+    /// do not recognize.
+    ///
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
+    #[must_use]
+    pub fn meta(mut self, meta: impl IntoOption<Meta>) -> Self {
+        self.meta = meta.into_option();
+        self
+    }
+}
+
+// Rewind session
+
+/// **UNSTABLE**
+///
+/// This capability is not part of the spec yet, and may be removed or changed at any point.
+///
+/// Request parameters for rewinding a session to a session cursor.
+///
+/// The Agent removes the session's history after the cursor's position. The
+/// session keeps its ID and the history before that position. A rewind starts
+/// no work and does not restore files.
+///
+/// If foreground work is running on the session, the Agent MUST cancel it as if
+/// `session/cancel` had been called, and then rewind. The Agent MUST stop
+/// background work that the removed history started.
+///
+/// The Agent MUST send a `session_rewound` update before it responds.
+///
+/// This method has no Agent capability. An Agent that supports it advertises
+/// `capabilities.rewind` on its cursors.
+///
+/// See the [Session Rewind RFD](https://agentclientprotocol.com/rfds/session-rewind).
+#[cfg(feature = "unstable_session_rewind")]
+#[serde_as]
+#[skip_serializing_none]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(feature = "schemars", schemars(extend("x-side" = "agent", "x-method" = SESSION_REWIND_METHOD_NAME)))]
+#[serde(rename_all = "camelCase")]
+#[non_exhaustive]
+pub struct RewindSessionRequest {
+    /// The ID of the session to rewind.
+    pub session_id: SessionId,
+    /// The session cursor to rewind to.
+    ///
+    /// Clients MUST only send the ID of a cursor that the Agent announced on this
+    /// session and that currently advertises `capabilities.rewind`. The Agent
+    /// rejects any other ID with `-32602`.
+    pub cursor_id: CursorId,
+    /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+    /// metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
+    /// Implementations MUST NOT assign meaning to keys they do not recognize.
+    ///
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
+    #[serde_as(deserialize_as = "DefaultOnError")]
+    #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
+    #[serde(default)]
+    #[serde(rename = "_meta")]
+    pub meta: Option<Meta>,
+}
+
+#[cfg(feature = "unstable_session_rewind")]
+impl RewindSessionRequest {
+    /// Builds [`RewindSessionRequest`] with the required request fields set. Optional fields start unset or empty.
+    #[must_use]
+    pub fn new(session_id: impl Into<SessionId>, cursor_id: impl Into<CursorId>) -> Self {
+        Self {
+            session_id: session_id.into(),
+            cursor_id: cursor_id.into(),
+            meta: None,
+        }
+    }
+
+    /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+    /// metadata to their interactions. Implementations MUST NOT assign meaning to keys they
+    /// do not recognize.
+    ///
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
+    #[must_use]
+    pub fn meta(mut self, meta: impl IntoOption<Meta>) -> Self {
+        self.meta = meta.into_option();
+        self
+    }
+}
+
+#[cfg(feature = "unstable_session_rewind")]
+crate::serde_util::default_on_null! {
+    /// **UNSTABLE**
+    ///
+    /// This capability is not part of the spec yet, and may be removed or changed at any point.
+    ///
+    /// Response from rewinding a session.
+    #[serde_as]
+    #[skip_serializing_none]
+    #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+    #[derive(Default, Debug, Clone, Serialize, PartialEq, Eq)]
+    #[cfg_attr(feature = "schemars", schemars(extend("x-side" = "agent", "x-method" = SESSION_REWIND_METHOD_NAME)))]
+    #[serde(rename_all = "camelCase")]
+    #[non_exhaustive]
+    pub struct RewindSessionResponse {
+        /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+        /// metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
+        /// Implementations MUST NOT assign meaning to keys they do not recognize.
+        ///
+        /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
+        #[serde_as(deserialize_as = "DefaultOnError")]
+        #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
+        #[serde(default)]
+        #[serde(rename = "_meta")]
+        pub meta: Option<Meta>,
+    }
+}
+
+#[cfg(feature = "unstable_session_rewind")]
+impl RewindSessionResponse {
+    /// Builds [`RewindSessionResponse`] with the required response fields set. Optional fields start unset or empty.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
     }
 
     /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
@@ -7774,6 +7897,9 @@ pub struct AgentMethodNames {
     /// Method for forking an existing session.
     #[cfg(feature = "unstable_session_fork")]
     pub session_fork: &'static str,
+    /// Method for rewinding a session to a session cursor.
+    #[cfg(feature = "unstable_session_rewind")]
+    pub session_rewind: &'static str,
     /// Method for archiving a session.
     #[cfg(feature = "unstable_session_archive")]
     pub session_archive: &'static str,
@@ -7825,6 +7951,8 @@ pub const AGENT_METHOD_NAMES: AgentMethodNames = AgentMethodNames {
     session_delete: SESSION_DELETE_METHOD_NAME,
     #[cfg(feature = "unstable_session_fork")]
     session_fork: SESSION_FORK_METHOD_NAME,
+    #[cfg(feature = "unstable_session_rewind")]
+    session_rewind: SESSION_REWIND_METHOD_NAME,
     #[cfg(feature = "unstable_session_archive")]
     session_archive: SESSION_ARCHIVE_METHOD_NAME,
     #[cfg(feature = "unstable_session_archive")]
@@ -7872,6 +8000,9 @@ pub(crate) const SESSION_DELETE_METHOD_NAME: &str = "session/delete";
 /// Method name for forking an existing session.
 #[cfg(feature = "unstable_session_fork")]
 pub(crate) const SESSION_FORK_METHOD_NAME: &str = "session/fork";
+/// Method name for rewinding a session to a session cursor.
+#[cfg(feature = "unstable_session_rewind")]
+pub(crate) const SESSION_REWIND_METHOD_NAME: &str = "session/rewind";
 /// Method name for archiving a session.
 #[cfg(feature = "unstable_session_archive")]
 pub(crate) const SESSION_ARCHIVE_METHOD_NAME: &str = "session/archive";
@@ -8031,6 +8162,20 @@ pub enum ClientRequest {
     /// carries none of the copied history. A Client that shows it calls
     /// `session/resume` with `replayFrom` for the new session.
     ForkSessionRequest(Box<ForkSessionRequest>),
+    /// **UNSTABLE**
+    ///
+    /// This capability is not part of the spec yet, and may be removed or changed at any point.
+    ///
+    /// Rewinds a session to a session cursor.
+    ///
+    /// The Agent removes the session's history after the cursor's position. The
+    /// session keeps its ID, and the next prompt continues from the history that
+    /// remains.
+    ///
+    /// This method has no Agent capability. The Client MUST only send it with a
+    /// cursor that currently advertises `capabilities.rewind`.
+    #[cfg(feature = "unstable_session_rewind")]
+    RewindSessionRequest(Box<RewindSessionRequest>),
     #[cfg(feature = "unstable_session_archive")]
     /// **UNSTABLE**
     ///
@@ -8148,6 +8293,8 @@ impl_request_dispatch! {
         DeleteSessionRequest => DeleteSessionResponse: AGENT_METHOD_NAMES.session_delete,
         #[cfg(feature = "unstable_session_fork")]
         ForkSessionRequest => ForkSessionResponse: AGENT_METHOD_NAMES.session_fork,
+        #[cfg(feature = "unstable_session_rewind")]
+        RewindSessionRequest => RewindSessionResponse: AGENT_METHOD_NAMES.session_rewind,
         #[cfg(feature = "unstable_session_archive")]
         ArchiveSessionRequest => ArchiveSessionResponse: AGENT_METHOD_NAMES.session_archive,
         #[cfg(feature = "unstable_session_archive")]
@@ -8208,6 +8355,9 @@ pub enum AgentResponse {
     /// Successful result returned for a `session/fork` request.
     #[cfg(feature = "unstable_session_fork")]
     ForkSessionResponse(Box<ForkSessionResponse>),
+    /// Successful result returned for a `session/rewind` request.
+    #[cfg(feature = "unstable_session_rewind")]
+    RewindSessionResponse(#[serde(default)] Box<RewindSessionResponse>),
     /// Successful result returned for a `session/archive` request.
     #[cfg(feature = "unstable_session_archive")]
     ArchiveSessionResponse(#[serde(default)] Box<ArchiveSessionResponse>),
@@ -11078,5 +11228,26 @@ mod test_serialization {
             }))
             .is_err()
         );
+    }
+
+    #[cfg(feature = "unstable_session_rewind")]
+    #[test]
+    fn rewind_session_request_requires_a_cursor_id() {
+        let request = RewindSessionRequest::new("sess_abc123", "cur_1");
+        let wire = json!({ "sessionId": "sess_abc123", "cursorId": "cur_1" });
+        assert_eq!(serde_json::to_value(&request).unwrap(), wire);
+        assert_eq!(
+            serde_json::from_value::<RewindSessionRequest>(wire).unwrap(),
+            request
+        );
+
+        // A rewind without a cursor would remove nothing, so `cursorId` is required.
+        for wire in [
+            json!({ "sessionId": "sess_abc123" }),
+            json!({ "sessionId": "sess_abc123", "cursorId": null }),
+            json!({ "sessionId": "sess_abc123", "cursorId": 7 }),
+        ] {
+            assert!(serde_json::from_value::<RewindSessionRequest>(wire).is_err());
+        }
     }
 }

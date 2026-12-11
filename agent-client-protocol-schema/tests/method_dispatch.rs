@@ -201,6 +201,7 @@ macro_rules! shared_tests {
                 (cfg!(feature = "unstable_llm_providers"), "providers/disable"),
                 (cfg!(feature = "unstable_quota"), "quota/status"),
                 (cfg!(feature = "unstable_session_fork"), "session/fork"),
+                (cfg!(feature = "unstable_session_rewind"), "session/rewind"),
                 (cfg!(feature = "unstable_session_archive"), "session/archive"),
                 (cfg!(feature = "unstable_session_archive"), "session/unarchive"),
                 (cfg!(feature = "unstable_session_status"), "session/status"),

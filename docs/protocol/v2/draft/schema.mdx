@@ -1560,6 +1560,90 @@ Later `config_option_update` notifications replace this list.
 
 </ResponseField>
 
+<a id="session-rewind"></a>
+### <span class="font-mono">session/rewind</span>
+
+**UNSTABLE**
+
+This capability is not part of the spec yet, and may be removed or changed at any point.
+
+Rewinds a session to a session cursor.
+
+The Agent removes the session's history after the cursor's position. The
+session keeps its ID, and the next prompt continues from the history that
+remains.
+
+This method has no Agent capability. The Client MUST only send it with a
+cursor that currently advertises `capabilities.rewind`.
+
+#### <span class="font-mono">RewindSessionRequest</span>
+
+**UNSTABLE**
+
+This capability is not part of the spec yet, and may be removed or changed at any point.
+
+Request parameters for rewinding a session to a session cursor.
+
+The Agent removes the session's history after the cursor's position. The
+session keeps its ID and the history before that position. A rewind starts
+no work and does not restore files.
+
+If foreground work is running on the session, the Agent MUST cancel it as if
+`session/cancel` had been called, and then rewind. The Agent MUST stop
+background work that the removed history started.
+
+The Agent MUST send a `session_rewound` update before it responds.
+
+This method has no Agent capability. An Agent that supports it advertises
+`capabilities.rewind` on its cursors.
+
+See the [Session Rewind RFD](https://agentclientprotocol.com/rfds/session-rewind).
+
+**Type:** Object
+
+**Properties:**
+
+<ResponseField name="_meta" type={"object | null"} >
+  The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
+Implementations MUST NOT assign meaning to keys they do not recognize.
+
+See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/draft/extensibility)
+
+</ResponseField>
+<ResponseField name="cursorId" type={<a href="#cursorid">CursorId</a>} required>
+  The session cursor to rewind to.
+
+Clients MUST only send the ID of a cursor that the Agent announced on this
+session and that currently advertises `capabilities.rewind`. The Agent
+rejects any other ID with `-32602`.
+
+</ResponseField>
+<ResponseField name="sessionId" type={<a href="#sessionid">SessionId</a>} required>
+  The ID of the session to rewind.
+</ResponseField>
+
+#### <span class="font-mono">RewindSessionResponse</span>
+
+**UNSTABLE**
+
+This capability is not part of the spec yet, and may be removed or changed at any point.
+
+Response from rewinding a session.
+
+**Type:** Object
+
+**Properties:**
+
+<ResponseField name="_meta" type={"object | null"} >
+  The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
+Implementations MUST NOT assign meaning to keys they do not recognize.
+
+See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/draft/extensibility)
+
+</ResponseField>
+
 <a id="session-set_config_option"></a>
 ### <span class="font-mono">session/set_config_option</span>
 
@@ -4081,6 +4165,13 @@ Supplying `{}` means the Client can offer prompt suggestions made of
 `text` and `resource_link` content blocks.
 
 </ResponseField>
+<ResponseField name="rewind" type={<><span><a href="#sessionrewindcapabilities">SessionRewindCapabilities</a></span><span> | null</span></>} >
+  Support for `session_rewound` session updates.
+
+Optional. Omitted and `null` are equivalent and mean the Client does not advertise support.
+Supplying `{}` means the Client handles `session_rewound`.
+
+</ResponseField>
 
 ## <span class="font-mono">Command</span>
 
@@ -4951,6 +5042,13 @@ Omitted and `null` are equivalent and mean unsupported. An object (including `{}
 means supported.
 
 </ResponseField>
+<ResponseField name="rewind" type={<><span><a href="#cursorrewindcapabilities">CursorRewindCapabilities</a></span><span> | null</span></>} >
+  Permits the Client to rewind the session to this cursor with `session/rewind`.
+
+Omitted and `null` are equivalent and mean unsupported. An object (including `{}`)
+means supported.
+
+</ResponseField>
 
 ## <span class="font-mono">CursorCompactionAnchor</span>
 
@@ -5042,6 +5140,31 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/d
 </ResponseField>
 <ResponseField name="position" type={<a href="#cursoranchorposition">CursorAnchorPosition</a>} required>
   On which side of the message the cursor is.
+</ResponseField>
+
+## <span class="font-mono">CursorRewindCapabilities</span>
+
+**UNSTABLE**
+
+This capability is not part of the spec yet, and may be removed or changed at any point.
+
+Capability to rewind the session to a cursor with `session/rewind`.
+
+Supplying `{}` advertises support. An omitted or `null` `rewind` does not.
+Agents MUST only advertise it to a Client that advertised the
+`session.rewind` Client capability.
+
+**Type:** Object
+
+**Properties:**
+
+<ResponseField name="_meta" type={"object | null"} >
+  The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
+Implementations MUST NOT assign meaning to keys they do not recognize.
+
+See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/draft/extensibility)
+
 </ResponseField>
 
 ## <span class="font-mono">CursorToolCallAnchor</span>
@@ -10101,6 +10224,78 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/d
   The referenced session.
 </ResponseField>
 
+## <span class="font-mono">SessionRewindCapabilities</span>
+
+**UNSTABLE**
+
+This capability is not part of the spec yet, and may be removed or changed at any point.
+
+Client support for `session_rewound` session updates.
+
+Supplying `{}` means the Client removes the rewound history when it receives
+`session_rewound`. Agents MUST only send that update to a Client that
+advertised this capability. They MUST also only advertise
+`capabilities.rewind` on a cursor to such a Client. An Agent SHOULD NOT
+rewind a session on its own when the Client did not advertise it.
+
+See the [Session Rewind RFD](https://agentclientprotocol.com/rfds/session-rewind).
+
+**Type:** Object
+
+**Properties:**
+
+<ResponseField name="_meta" type={"object | null"} >
+  The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
+Implementations MUST NOT assign meaning to keys they do not recognize.
+
+See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/draft/extensibility)
+
+</ResponseField>
+
+## <span class="font-mono">SessionRewound</span>
+
+**UNSTABLE**
+
+This capability is not part of the spec yet, and may be removed or changed at any point.
+
+Reports that the Agent rewound the session to a session cursor.
+
+The Agent MUST send this update for every rewind, on each connection where
+the session is active and the Client advertised the `session.rewind` Client
+capability. That covers a rewind the Client requested with `session/rewind`
+and one the Agent started on its own. For a `session/rewind` request, the
+Agent MUST send it before the response.
+
+A Client that receives it removes every entity after the cursor's position
+from its copy of the session.
+The rewind invalidates the cursor that the update names and every cursor
+anchored to a removed entity. The Agent sends no `cursor_update` for them.
+After this update, the Agent MUST NOT send an update for a removed entity.
+
+See the [Session Rewind RFD](https://agentclientprotocol.com/rfds/session-rewind).
+
+**Type:** Object
+
+**Properties:**
+
+<ResponseField name="_meta" type={"object | null"} >
+  The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
+Implementations MUST NOT assign meaning to keys they do not recognize.
+
+See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/draft/extensibility)
+
+</ResponseField>
+<ResponseField name="cursorId" type={<a href="#cursorid">CursorId</a>} required>
+  The cursor that names the rewind point. The Agent removed the session's
+history after this cursor's position.
+
+The cursor does not need to advertise `capabilities.rewind` when the Agent
+started the rewind on its own.
+
+</ResponseField>
+
 ## <span class="font-mono">SessionStatus</span>
 
 **UNSTABLE**
@@ -11335,6 +11530,42 @@ the whole previous value. A new cursor starts with none.
 </ResponseField>
 <ResponseField name="sessionUpdate" type={"string"} required>
   The discriminator value. Must be `"cursor_update"`.
+</ResponseField>
+
+</Expandable>
+</ResponseField>
+
+<ResponseField name="session_rewound" type="object">
+**UNSTABLE**
+
+This capability is not part of the spec yet, and may be removed or changed at any point.
+
+The Agent rewound the session to a session cursor. The Client removes
+every entity after the cursor's position.
+
+Agents MUST only send this update when the Client advertised
+the `session.rewind` Client capability.
+
+<Expandable title="Properties">
+
+<ResponseField name="_meta" type={"object | null"} >
+  The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
+Implementations MUST NOT assign meaning to keys they do not recognize.
+
+See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/draft/extensibility)
+
+</ResponseField>
+<ResponseField name="cursorId" type={<a href="#cursorid">CursorId</a>} required>
+  The cursor that names the rewind point. The Agent removed the session's
+history after this cursor's position.
+
+The cursor does not need to advertise `capabilities.rewind` when the Agent
+started the rewind on its own.
+
+</ResponseField>
+<ResponseField name="sessionUpdate" type={"string"} required>
+  The discriminator value. Must be `"session_rewound"`.
 </ResponseField>
 
 </Expandable>
