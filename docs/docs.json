@@ -211,7 +211,7 @@
               "rfds/mcp-over-acp",
               "rfds/custom-llm-endpoint",
               "rfds/streamable-http-websocket-transport",
-              "rfds/end-turn-token-usage",
+              "rfds/token-usage",
               "rfds/session-status",
               "rfds/session-archive",
               "rfds/prompt-suggestions",
@@ -583,6 +583,11 @@
     {
       "source": "/rfds/session-stop",
       "destination": "/rfds/session-close",
+      "permanent": true
+    },
+    {
+      "source": "/rfds/end-turn-token-usage",
+      "destination": "/rfds/token-usage",
       "permanent": true
     }
   ]
