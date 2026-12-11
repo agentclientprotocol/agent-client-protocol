@@ -59,6 +59,8 @@ This applies to `session/prompt`, `session/set_config_option`, `tool_call/cancel
 
 `session/set_title` is an exception. The session has to exist, but it doesn't have to be active on the connection. A session that does not exist gets `-32002`. See [Session Titles](/protocol/v2/session-titles#errors).
 
+`session/options` with a `sessionId` is another exception. The session has to exist, but it doesn't have to be active on the connection. If it does not exist, the Agent **MUST** respond with `-32002`. See [Querying options](/protocol/v2/session-config-options#querying-options).
+
 A [child session](/protocol/v2/subagents) that the Agent announced with `subagent_update` is not an unknown session, although the Client did not create or resume it. `session/cancel`, `tool_call/cancel`, and `terminal/cancel` can name a child as [Restricted methods](/protocol/v2/subagents#restricted-methods) describes. Agents **SHOULD** reject any other request that names a child with `-32602`.
 
 ### Requests before initialization
