@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+## [1.25.0](https://github.com/agentclientprotocol/agent-client-protocol/compare/v1.24.0...v1.25.0) - 2026-12-11
+
+### Added
+
+- *(unstable)* add session/rewind and the session_rewound update ([#3112](https://github.com/agentclientprotocol/agent-client-protocol/pull/3112))
+- *(unstable)* add url to quota pools ([#3108](https://github.com/agentclientprotocol/agent-client-protocol/pull/3108))
+
+### Other
+
+- *(unstable)* align session options docs before stabilization ([#3111](https://github.com/agentclientprotocol/agent-client-protocol/pull/3111))
+- *(v1)* name -32800 Request cancelled in cancellation docs ([#3105](https://github.com/agentclientprotocol/agent-client-protocol/pull/3105))
+- *(unstable)* describe session/fork on its own draft page ([#3100](https://github.com/agentclientprotocol/agent-client-protocol/pull/3100))
+
 ## [1.24.0](https://github.com/agentclientprotocol/agent-client-protocol/compare/v1.23.1...v1.24.0) - 2026-12-09
 
 ### Added
