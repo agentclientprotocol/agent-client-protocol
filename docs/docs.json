@@ -217,7 +217,8 @@
               "rfds/prompt-suggestions",
               "rfds/agent-skills",
               "rfds/session-cursors",
-              "rfds/quotas-and-limits"
+              "rfds/quotas-and-limits",
+              "rfds/session-rewind"
             ]
           },
           {
