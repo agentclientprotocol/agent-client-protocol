@@ -3708,6 +3708,12 @@
           "type": ["string", "null"],
           "x-deserialize-default-on-error": true
         },
+        "url": {
+          "description": "Absolute URL of a page where the user can see the pool's usage or manage its limits,\nfor example the provider's usage settings.\n\nOptional. Omitted and `null` are equivalent and mean no page is reported.",
+          "type": ["string", "null"],
+          "format": "uri",
+          "x-deserialize-default-on-error": true
+        },
         "state": {
           "description": "Whether the pool can be used now.\n\nOptional. Omitted and `null` are equivalent and mean the Agent does not know.\nClients MUST treat values they do not recognize as `unavailable`.",
           "anyOf": [
