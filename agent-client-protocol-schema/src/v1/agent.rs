@@ -2413,8 +2413,9 @@ pub struct SessionOptionsRequest {
     /// the Agent returns what `session/load` or `session/resume` with the same `cwd` and
     /// `additionalDirectories` would return, with the same `cwd` rules. A session the
     /// Agent does not know gets `-32002`.
-    /// Clients MUST only send this when the Agent supports `session/load` (`loadSession`)
-    /// or `session/resume` (`sessionCapabilities.resume`).
+    /// Clients MUST only send this when the Agent supports `session/load` (`loadSession`),
+    /// `session/resume` (`sessionCapabilities.resume`), or `session/fork`
+    /// (`sessionCapabilities.fork`).
     #[serde(default)]
     pub session_id: Option<SessionId>,
     /// The _meta property is reserved by ACP to allow clients and agents to attach additional

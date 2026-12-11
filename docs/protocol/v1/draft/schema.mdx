@@ -1277,8 +1277,9 @@ Optional. Omitted and `null` are equivalent and mean a new session. When present
 the Agent returns what `session/load` or `session/resume` with the same `cwd` and
 `additionalDirectories` would return, with the same `cwd` rules. A session the
 Agent does not know gets `-32002`.
-Clients MUST only send this when the Agent supports `session/load` (`loadSession`)
-or `session/resume` (`sessionCapabilities.resume`).
+Clients MUST only send this when the Agent supports `session/load` (`loadSession`),
+`session/resume` (`sessionCapabilities.resume`), or `session/fork`
+(`sessionCapabilities.fork`).
 
 </ResponseField>
 
