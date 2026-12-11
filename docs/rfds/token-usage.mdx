@@ -137,7 +137,7 @@ v2 does not add or require a capability. `token_usage` is an [informational addi
 
 ### The existing `usage` field
 
-This RFD removes the unstable `usage` field from the v1 `session/prompt` response and from the v2 idle `state_update`. Agents report the same tokens with `token_usage` instead. The FAQ explains [why the field is removed and not redefined](#why-remove-usage-from-the-end-of-a-turn-instead-of-redefining-it).
+This RFD removes the unstable `usage` field from the v1 `session/prompt` response and from the v2 idle `state_update`. An Agent that sent the usage of a turn or of its last model call in that field sends `token_usage` updates instead. An Agent that sent a running total for the session reports it in `cumulativeUsage`. The FAQ explains [why the field is removed and not redefined](#why-remove-usage-from-the-end-of-a-turn-instead-of-redefining-it).
 
 ### Cumulative usage
 
