@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.0.0-beta.7](https://github.com/agentclientprotocol/agent-client-protocol/compare/schema-v2.0.0-beta.6...schema-v2.0.0-beta.7) - 2026-12-11
+
+### Added
+
+- *(unstable)* add session/rewind and the session_rewound update ([#3112](https://github.com/agentclientprotocol/agent-client-protocol/pull/3112))
+- *(unstable)* add url to quota pools ([#3108](https://github.com/agentclientprotocol/agent-client-protocol/pull/3108))
+
+### Other
+
+- *(unstable)* describe session/fork on its own draft page ([#3100](https://github.com/agentclientprotocol/agent-client-protocol/pull/3100))
+
 ## [2.0.0-beta.6](https://github.com/agentclientprotocol/agent-client-protocol/compare/schema-v2.0.0-beta.5...schema-v2.0.0-beta.6) - 2026-12-09
 
 ### Added
