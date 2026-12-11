@@ -63,7 +63,7 @@ sequenceDiagram
     end
 
     Note over Client,Agent: 5. Terminal request is cancelled in this example
-    Client->>Agent: response to id=2 (error -32800 "Cancelled")
+    Client->>Agent: response to id=2 (error -32800 "Request cancelled")
 
     Note over Client,Agent: 6. Agent completes prompt cancellation
     Agent->>Client: response to id=1 (stopReason: "cancelled")
