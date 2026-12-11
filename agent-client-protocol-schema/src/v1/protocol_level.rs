@@ -99,7 +99,7 @@ pub enum ProtocolLevelNotification {
     /// 2. MAY send any pending notifications.
     /// 3. MUST send one of these responses for the original request:
     ///   - Valid response with appropriate data (partial results or cancellation marker)
-    ///   - Error response with code `-32800` (Cancelled)
+    ///   - Error response with code `-32800` (Request cancelled)
     ///
     /// See protocol docs: [Request Cancellation](https://agentclientprotocol.com/protocol/v1/cancellation)
     CancelRequestNotification(CancelRequestNotification),
