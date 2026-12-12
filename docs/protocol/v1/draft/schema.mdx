@@ -5754,7 +5754,8 @@ range LSP reserves (-32899 to -32800).
 </ResponseField>
 
 <ResponseField name="-32003" type="int32">
-**Quota exceeded**: A quota limit was reached. The error data is a `QuotaExceededErrorData`.
+**Quota exceeded**: A quota limit was reached. The error data is an object with optional `poolId`,
+`meterId` and `resetsAt`.
 
 **UNSTABLE**
 

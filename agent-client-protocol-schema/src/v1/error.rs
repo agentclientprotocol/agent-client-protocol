@@ -311,7 +311,8 @@ pub enum ErrorCode {
     #[cfg_attr(feature = "schemars", schemars(transform = error_code_transform))]
     #[strum(to_string = "Resource not found")]
     ResourceNotFound, // -32002
-    /// A quota limit was reached. The error data is a [`QuotaExceededErrorData`].
+    /// A quota limit was reached. The error data is an object with optional `poolId`,
+    /// `meterId` and `resetsAt`.
     ///
     /// **UNSTABLE**
     ///

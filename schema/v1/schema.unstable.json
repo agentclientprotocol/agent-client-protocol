@@ -4843,7 +4843,7 @@
         },
         {
           "title": "Quota exceeded",
-          "description": "**Quota exceeded**: A quota limit was reached. The error data is a [`QuotaExceededErrorData`].\n\n**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.",
+          "description": "**Quota exceeded**: A quota limit was reached. The error data is an object with optional `poolId`,\n`meterId` and `resetsAt`.\n\n**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.",
           "type": "integer",
           "format": "int32",
           "const": -32003
