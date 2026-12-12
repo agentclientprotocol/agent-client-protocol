@@ -586,6 +586,55 @@ oldest bytes. A later `output` snapshot replaces whatever they kept.
 
 Terminal output is Agent content. Clients **SHOULD** render it so that it cannot write the clipboard, send input or query responses, or open links without user action, and sanitizers **SHOULD** keep state across chunks.
 
+#### Terminal update before its tool-call reference
+
+An Agent can send the terminal state before the tool call that displays it.
+For example, this notification records the first output snapshot for
+`term_002` (the bytes for `ok\n`):
+
+```json
+{
+  "jsonrpc": "2.0",
+  "method": "session/update",
+  "params": {
+    "sessionId": "sess_abc123",
+    "update": {
+      "sessionUpdate": "terminal_update",
+      "terminalId": "term_002",
+      "command": "cargo test",
+      "output": { "data": "b2sK" }
+    }
+  }
+}
+```
+
+The Client retains that state even though no tool call references it yet.
+The next notification links the tool call `call_002` to the existing terminal:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "method": "session/update",
+  "params": {
+    "sessionId": "sess_abc123",
+    "update": {
+      "sessionUpdate": "tool_call_update",
+      "toolCallId": "call_002",
+      "title": "Run tests",
+      "kind": "execute",
+      "status": "in_progress",
+      "content": [{ "type": "terminal", "terminalId": "term_002" }]
+    }
+  }
+}
+```
+
+If the Agent sends these notifications in the opposite order, the reference
+initially has no terminal output to display. After both arrive, either order
+leaves one tool-call entry referencing the same terminal entry and the same
+output bytes. The reference does not create a second tool call or a second
+terminal.
+
 #### Cancelling terminals
 
 A terminal may keep running after its tool call returns control to the model, as [background work](/protocol/v2/prompt-lifecycle#background-work). The tool call that started it keeps referencing the terminal, so the Client can show its output in place. Terminals are display-only except for one opt-in control: `terminal_update` carries an optional `capabilities` field with the same shape and patch rules as on tool calls.
