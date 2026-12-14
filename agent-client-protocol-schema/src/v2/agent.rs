@@ -5632,7 +5632,6 @@ const KNOWN_STOP_REASONS: &[&str] = &[
 /// Keeps the idle update's own fields out of an unknown stop reason's payload.
 fn remove_idle_state_update_fields(fields: &mut IndexMap<String, serde_json::Value>) {
     fields.shift_remove("stopReason");
-    fields.shift_remove("usage");
     fields.shift_remove("_meta");
 }
 
@@ -5643,107 +5642,6 @@ fn other_stop_reason_schema(schema: &mut Schema) {
         "stopReason",
         KNOWN_STOP_REASONS,
     );
-}
-
-/// **UNSTABLE**
-///
-/// This capability is not part of the spec yet, and may be removed or changed at any point.
-///
-/// Token usage for the foreground work that just completed, not cumulative for the session.
-#[cfg(feature = "unstable_end_turn_token_usage")]
-#[serde_as]
-#[skip_serializing_none]
-#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-#[non_exhaustive]
-pub struct Usage {
-    /// Sum of all token types for the completed work.
-    pub total_tokens: u64,
-    /// Input tokens for the completed work.
-    pub input_tokens: u64,
-    /// Output tokens for the completed work.
-    pub output_tokens: u64,
-    /// Thought/reasoning tokens for the completed work.
-    ///
-    /// Omitted and `null` are equivalent and mean the count is not reported.
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
-    #[serde(default)]
-    pub thought_tokens: Option<u64>,
-    /// Cache read tokens for the completed work.
-    ///
-    /// Omitted and `null` are equivalent and mean the count is not reported.
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
-    #[serde(default)]
-    pub cached_read_tokens: Option<u64>,
-    /// Cache write tokens for the completed work.
-    ///
-    /// Omitted and `null` are equivalent and mean the count is not reported.
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
-    #[serde(default)]
-    pub cached_write_tokens: Option<u64>,
-    /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
-    /// metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
-    /// Implementations MUST NOT assign meaning to keys they do not recognize.
-    ///
-    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
-    #[serde(default)]
-    #[serde(rename = "_meta")]
-    pub meta: Option<Meta>,
-}
-
-#[cfg(feature = "unstable_end_turn_token_usage")]
-impl Usage {
-    /// Builds [`Usage`] with the required fields set. Optional fields start unset or empty.
-    #[must_use]
-    pub fn new(total_tokens: u64, input_tokens: u64, output_tokens: u64) -> Self {
-        Self {
-            total_tokens,
-            input_tokens,
-            output_tokens,
-            thought_tokens: None,
-            cached_read_tokens: None,
-            cached_write_tokens: None,
-            meta: None,
-        }
-    }
-
-    /// Thought/reasoning tokens for the completed work.
-    #[must_use]
-    pub fn thought_tokens(mut self, thought_tokens: impl IntoOption<u64>) -> Self {
-        self.thought_tokens = thought_tokens.into_option();
-        self
-    }
-
-    /// Cache read tokens for the completed work.
-    #[must_use]
-    pub fn cached_read_tokens(mut self, cached_read_tokens: impl IntoOption<u64>) -> Self {
-        self.cached_read_tokens = cached_read_tokens.into_option();
-        self
-    }
-
-    /// Cache write tokens for the completed work.
-    #[must_use]
-    pub fn cached_write_tokens(mut self, cached_write_tokens: impl IntoOption<u64>) -> Self {
-        self.cached_write_tokens = cached_write_tokens.into_option();
-        self
-    }
-
-    /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
-    /// metadata to their interactions. Implementations MUST NOT assign meaning to keys they
-    /// do not recognize.
-    ///
-    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
-    #[must_use]
-    pub fn meta(mut self, meta: impl IntoOption<Meta>) -> Self {
-        self.meta = meta.into_option();
-        self
-    }
 }
 
 // Providers

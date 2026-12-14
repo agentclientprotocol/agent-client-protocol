@@ -101,7 +101,7 @@ jobs:
           cargo test -p schema-generator --features unstable_protocol_v2
 
       # Some schema tests check behavior that only applies when an unstable
-      # feature such as `unstable_end_turn_token_usage` is off.
+      # feature such as `unstable_token_usage` is off.
       - name: Run schema tests without every unstable feature
         run: |
           cargo test -p agent-client-protocol-schema --features unstable_protocol_v2

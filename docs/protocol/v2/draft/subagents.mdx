@@ -502,3 +502,9 @@ When a session has child sessions, its cost includes the costs of its descendant
 - Context window usage belongs to each session and is not summed across sessions.
 
 For example, a parent reports USD 1.20, its child USD 0.30, and that child's own child USD 0.10. Each amount includes the ones below it, so the whole tree cost USD 1.20, not USD 1.60.
+
+### Token usage (unstable)
+
+The Agent reports a child's model calls with [`token_usage`](/protocol/v2/draft/prompt-lifecycle#token-usage-unstable) on the child's own `sessionId`, and does not repeat them on its parent. When the Agent does not announce a subagent as a child session, it **SHOULD** report that subagent's calls on the closest ancestor session that the Client can see.
+
+A session's [`cumulativeUsage`](/protocol/v2/draft/prompt-lifecycle#cumulative-token-usage-unstable) includes the tokens of its descendants, as its cost does. Clients **MUST NOT** add a child's `cumulativeUsage` to an ancestor's. A child can report a `cumulativeUsage` of its own, which covers the child and its descendants.

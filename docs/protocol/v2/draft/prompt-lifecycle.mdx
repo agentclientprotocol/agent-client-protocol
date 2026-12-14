@@ -41,6 +41,7 @@ Agents send `session/update` notifications to report streamed content, tool acti
 | `replay_complete`           | Marks the [end of a history replay](/protocol/v2/draft/session-setup#replay-complete) requested by `session/resume`.                                                     |
 | `prompt_suggestions_update` | **Draft only.** Replaces the session's current list of [prompt suggestions](#prompt-suggestions-unstable). Requires the Client's `session.promptSuggestions` capability. |
 | `cursor_update`             | **Draft only.** Announces a [session cursor](#session-cursors-unstable) or changes the methods that accept it.                                                           |
+| `token_usage`               | **Draft only.** The [token usage](#token-usage-unstable) of a completed model call.                                                                                      |
 
 This is the complete set of standard variants defined in the current draft [`SessionUpdate` schema](/protocol/v2/draft/schema#sessionupdate), which describes each payload in detail. Draft-only variants are unstable and may change or be removed. The walkthrough below illustrates common uses of these updates.
 
@@ -1063,6 +1064,159 @@ Top-level `_meta` on `usage_update` is a [metadata patch](/protocol/v2/draft/ext
 
 When a session has [child sessions](/protocol/v2/draft/subagents#usage-and-cost), its `cost` includes the costs of its descendants.
 
+#### Token usage (unstable)
+
+Reporting token usage is optional. An Agent that reports it sends a `token_usage` update when a model call completes, with the tokens that the call used. It reports the session's running total in [`cumulativeUsage`](#cumulative-token-usage-unstable). The [Token Usage RFD](/rfds/token-usage) explains the design.
+
+No Client capability is required. Clients that do not implement `token_usage` **MAY** ignore it under the [negotiation rules](/protocol/v2/draft/extensibility#experimental-features-and-negotiation).
+
+```json
+{
+  "jsonrpc": "2.0",
+  "method": "session/update",
+  "params": {
+    "sessionId": "sess_abc123def456",
+    "update": {
+      "sessionUpdate": "token_usage",
+      "model": "model-1",
+      "usage": {
+        "totalTokens": 21000,
+        "inputTokens": 18000,
+        "outputTokens": 3000,
+        "cachedReadTokens": 12000
+      }
+    }
+  }
+}
+```
+
+`usage` is required and non-null. It holds the token counts:
+
+| Field               | Counts                                       | Part of        |
+| ------------------- | -------------------------------------------- | -------------- |
+| `totalTokens`       | All tokens processed: input plus output      |                |
+| `inputTokens`       | All input tokens, including cached input     | `totalTokens`  |
+| `outputTokens`      | All generated tokens, including reasoning    | `totalTokens`  |
+| `cachedReadTokens`  | Input tokens read from the prompt cache      | `inputTokens`  |
+| `cachedWriteTokens` | Input tokens written to the prompt cache     | `inputTokens`  |
+| `thoughtTokens`     | Output tokens spent on thoughts or reasoning | `outputTokens` |
+
+`totalTokens` is required and non-null. Every other count is optional and nullable. Omission and `null` both mean the Agent is not reporting that count.
+
+Each optional count is a part of a larger one, as the last column shows. A count includes its parts whether or not the Agent sends them. For example, `inputTokens` includes cached input even when the Agent sends neither cache count.
+
+Tokens of every kind count toward these fields, including image and audio tokens.
+
+- Agents **SHOULD** send `inputTokens` and `outputTokens` when they know them.
+- An Agent that sends both **MUST** send a `totalTokens` equal to `inputTokens + outputTokens`.
+
+`model` is an optional, nullable string. It names the model that processed the tokens. Omission and `null` both mean the Agent is not reporting the model.
+
+- An update that has a `model` covers calls to that model only. An Agent that reports calls to several models sends one update for each model.
+- Agents **SHOULD** send `model` when they know which model processed the tokens.
+- Agents **SHOULD** send the identifier used for the call, such as the provider's model ID. A display name, or an alias such as `default`, is not that identifier.
+- Clients use `model` as a label and do not parse it. It does not have to match a value of the `model` [session config option](/protocol/v2/draft/session-config-options).
+
+Each update reports new usage. Usually that is the usage of one completed model call.
+
+- Agents **MUST NOT** report the same tokens in more than one update. An Agent that only has a running total sends the change since its last update.
+- Agents **SHOULD** send one update for each model call. An Agent that only knows the combined usage of several calls **MAY** report them in one update.
+- Agents **MUST NOT** include estimates, such as output tokens counted from streamed characters.
+
+The Agent reports each model call on the session that made it:
+
+- A [child session's](/protocol/v2/draft/subagents#token-usage-unstable) calls are sent with the child's `sessionId` and are not repeated on its parent.
+- When the Agent does not announce a subagent as a child session, it **SHOULD** report that subagent's calls on the closest ancestor session that the Client can see.
+- Agents **SHOULD** report the internal calls they know of, such as context compaction or title generation, on the session they were made for.
+
+The Agent can send `token_usage` whenever a model call completes, including while the session is `idle`. The updates for foreground work that ended are sent [before its idle update](#4-report-completion), like every other update for that work.
+
+`token_usage` is not part of session history. Each update reports new usage, so Agents **SHOULD NOT** send it again when `session/resume` [replays history](/protocol/v2/draft/session-setup#replay-contents).
+
+Clients use these updates to show what foreground work or a child session is using. A Client can add its own estimate of the content streamed since the last update, for example to show a live count of output tokens. The Client **SHOULD** present the result as an estimate.
+
+#### Cumulative token usage (unstable)
+
+The optional `cumulativeUsage` field on [`usage_update`](#session-usage-updates) reports the running total of tokens for a session and its subagents:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "method": "session/update",
+  "params": {
+    "sessionId": "sess_abc123def456",
+    "update": {
+      "sessionUpdate": "usage_update",
+      "used": 53000,
+      "size": 200000,
+      "cumulativeUsage": {
+        "totalTokens": 480000,
+        "inputTokens": 430000,
+        "outputTokens": 50000,
+        "cachedReadTokens": 390000
+      }
+    }
+  }
+}
+```
+
+`cumulativeUsage` has the same token count fields as the `usage` of a [`token_usage`](#token-usage-unstable) update. No Client capability is required.
+
+`cumulativeUsage` counts the tokens processed over time. It is unrelated to `used`, which is the number of tokens currently in the context window and can drop after compaction.
+
+An Agent that sends `token_usage` **SHOULD** also report `cumulativeUsage` on the `usage_update` notifications it sends. Agents **SHOULD** send it at least when foreground work ends, so that the total a Client shows includes that work.
+
+These rules define what the total covers and how it changes:
+
+- **What it covers.** The total covers the model calls that the Agent knows of for the session and its subagents, counted from a point the Agent chooses. That includes internal calls. It also includes subagents, whether or not the Agent announces them as [child sessions](/protocol/v2/draft/subagents#token-usage-unstable). The Agent **MUST NOT** include sessions other than this session and its subagents. `cost` on the same update covers the same sessions.
+- **Each value replaces the last.** Clients **MUST NOT** add up successive `cumulativeUsage` values, add `token_usage` values to them, or add a child's `cumulativeUsage` to an ancestor's, which already includes it.
+- **Resets.** Values only grow until the Agent resets its running total, for example because it cannot restore its count after the session is resumed. A value lower than the previous one means a reset, not negative usage.
+- **A patch field.** `cumulativeUsage` follows the same rules as `used`, `size`, and `cost`. Omitting it leaves the last reported value unchanged, and `null` clears it. A value replaces the previous one as a whole. Its fields are not merged with the previous value.
+
+An Agent that keeps the total by model can split it in `models`:
+
+```json
+{
+  "cumulativeUsage": {
+    "totalTokens": 480000,
+    "inputTokens": 430000,
+    "outputTokens": 50000,
+    "cachedReadTokens": 390000,
+    "models": [
+      {
+        "model": "model-1",
+        "usage": {
+          "totalTokens": 400000,
+          "inputTokens": 360000,
+          "outputTokens": 40000,
+          "cachedReadTokens": 330000
+        }
+      },
+      {
+        "model": "model-2",
+        "usage": {
+          "totalTokens": 80000,
+          "inputTokens": 70000,
+          "outputTokens": 10000,
+          "cachedReadTokens": 60000
+        }
+      }
+    ]
+  }
+}
+```
+
+`models` is an optional, nullable list. Omission and `null` both mean the Agent is not reporting the split.
+
+- Each entry has a required `model` and a required `usage`, the same two fields as a `token_usage` update. `usage` is that model's part of the total.
+- Each model has one entry, and Agents **MUST NOT** count the same tokens in more than one entry.
+- The entries add up to the total, or to less when the Agent does not know which model used some of the tokens.
+
+Clients show a session's total from `cumulativeUsage`, as the Agent reports it:
+
+- Clients **SHOULD NOT** add up `token_usage` updates to get a session's total. That sum covers only the updates the Client received, and it misses the calls that the Agent could not report one by one.
+- Clients **SHOULD NOT** subtract one `cumulativeUsage` value from another to get the usage of a period of foreground work. The total includes subagents and background work that are not part of that work, and it can reset.
+
 ### 4. Report completion
 
 When foreground work ends, the Agent **MUST** report `idle` with a `state_update` notification and **SHOULD** include the corresponding [stop reason](#stop-reasons):
@@ -1085,39 +1239,6 @@ When foreground work ends, the Agent **MUST** report `idle` with a `state_update
 The Agent **MUST** send any pending updates for the foreground work that ended before sending its idle update. Background activity may continue to emit updates afterward.
 
 Agents **MAY** stop foreground work at any point by sending an idle `state_update` session update. They **SHOULD** include the corresponding [stop reason](#stop-reasons).
-
-#### End-turn token usage (unstable)
-
-The Agent **MAY** include `usage` on an idle `state_update` to report token usage
-for completed foreground work. It is not part of the `session/prompt` response
-and is distinct from the current context-window and cumulative cost information
-in [`usage_update`](#session-usage-updates).
-
-```json
-{
-  "jsonrpc": "2.0",
-  "method": "session/update",
-  "params": {
-    "sessionId": "sess_abc123def456",
-    "update": {
-      "sessionUpdate": "state_update",
-      "state": "idle",
-      "stopReason": "end_turn",
-      "usage": {
-        "totalTokens": 150,
-        "inputTokens": 100,
-        "outputTokens": 50
-      }
-    }
-  }
-}
-```
-
-`usage` is optional and nullable. Omission and `null` both mean no usage was
-reported. No capability is required. Clients without this experimental field
-ignore it. Sending usage does not establish that the Client
-displays it. See [Experimental Features and
-Negotiation](/protocol/v2/draft/extensibility#experimental-features-and-negotiation).
 
 ### 5. Tool invocation and status reporting
 

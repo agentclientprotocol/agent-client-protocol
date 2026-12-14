@@ -331,6 +331,23 @@ The Client opts in to other content types with the following fields. They have t
   Learn more about Session Rewind
 </Card>
 
+#### Token usage (unstable)
+
+<ParamField path="session.tokenUsage" type="TokenUsageCapabilities Object">
+  The Client handles `token_usage` session updates. This field is optional and
+  nullable. Omitting `session` or `tokenUsage`, or setting either to `null`,
+  means unsupported. Supplying `{}` means supported. Agents **MUST NOT** send
+  `token_usage` without this capability.
+</ParamField>
+
+<Card
+  icon="coins"
+  horizontal
+  href="/protocol/v1/draft/prompt-turn#token-usage-unstable"
+>
+  Learn more about Token Usage
+</Card>
+
 ### Agent capabilities
 
 The Agent **SHOULD** specify whether it supports the following capabilities:

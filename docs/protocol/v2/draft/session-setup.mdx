@@ -235,6 +235,7 @@ Replay does not include:
 - Historical `usage_update`, `session_info_update`, `config_option_update`, and `available_commands_update` notifications. They describe past values and **SHOULD NOT** be replayed. See [Current-State Synchronization](#current-state-synchronization).
 - [Notices](/protocol/v2/draft/prompt-lifecycle#session-notices), which are live-only and **SHOULD NOT** be replayed. If the condition is still relevant after resuming, the Agent **MAY** send a new notice.
 - [Prompt suggestions](/protocol/v2/draft/prompt-lifecycle#prompt-suggestions-unstable), which are live-only and **SHOULD NOT** be replayed. A resumed session starts with an empty list of suggestions, and the Agent **MAY** send a new `prompt_suggestions_update` after resuming.
+- [`token_usage`](/protocol/v2/draft/prompt-lifecycle#token-usage-unstable) updates. Each one reports new usage, so Agents **SHOULD NOT** send them again. An Agent that reports a session's total sends it in the [`cumulativeUsage`](/protocol/v2/draft/prompt-lifecycle#cumulative-token-usage-unstable) of a current `usage_update`.
 - Pending permission requests and elicitations. See [Current-State Synchronization](#current-state-synchronization).
 
 Agents are not required to persist every inserted user message or retain it for
