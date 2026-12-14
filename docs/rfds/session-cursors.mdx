@@ -176,7 +176,7 @@ This RFD defines how a position is named and the rules above. It does not change
 
 An Agent advertises a capability on a cursor only where it can meet that method's rules. An Agent that can't keep a `cursorId` usable after a restart can still offer the cursor for `session/fork` without offering it for replay.
 
-The [session fork RFD](./session-fork.mdx#forking-at-a-cursor) is the first to do this, with a `fork` capability and a `cursorId` parameter on `session/fork`.
+The [session fork RFD](./session-fork.mdx#forking-at-a-cursor) is the first to do this, with a `fork` capability and a `cursorId` parameter on `session/fork`. The [session rewind RFD](./session-rewind.mdx#rewinding-at-a-cursor) proposes the same for `session/rewind`, with a `rewind` capability.
 
 The methods this RFD has in view use a position as a point in the history. `session/fork` copies the history before the position, and a rewind would remove the history after it.
 
@@ -215,7 +215,7 @@ Cursors are part of the history that v1 `session/load` and v2 `session/resume` w
 
 - **v2.** No capability is needed. The v2 `SessionUpdate` union is open, so a Client that doesn't know `cursor_update` ignores it.
 - **v1.** The v1 `SessionUpdate` union is closed, and an older Client can fail on an unknown variant. v1 adds an optional `cursors` object at `clientCapabilities.session.cursors`. Supplying `{}` means the Client handles `cursor_update`. Omitting it or setting it to `null` means it does not. Agents **MUST** only send `cursor_update` to a v1 Client that advertises it, in live delivery and in replay.
-- **Agents.** There is no Agent capability for cursors in `initialize`. An Agent that supports them announces them. An Agent that doesn't never sends a `cursor_update`, so the Client has no `cursorId` to pass. A method that accepts a `cursorId` still requires its own capability, such as `session.fork` for `session/fork`.
+- **Agents.** There is no Agent capability for cursors in `initialize`. An Agent that supports them announces them. An Agent that doesn't never sends a `cursor_update`, so the Client has no `cursorId` to pass. A method that also works without a `cursorId` still requires its own capability, such as `session.fork` for `session/fork`.
 
 ### Differences in v1
 
@@ -225,7 +225,7 @@ Cursors have the same shape in v1 and v2. v1 differs in five ways:
 2. **A live prompt may have no user message to anchor to.** v1 does not require the Agent to report the user's prompt as a session update, and the `session/prompt` response carries no `messageId`. The Client then holds no user message for that prompt, and the Agent can't anchor `before` it. The Agent anchors the same position `after` the last message, tool call, or compaction before the prompt. The first prompt of a session has nothing before it, so that position has no cursor.
 3. **User message anchors appear after `session/load`.** A load replays user messages as `user_message_chunk` updates. When they carry a `messageId`, the Agent anchors `before` or `after` them as in v2. The same position can therefore have a different anchor live and after a load.
 4. **Message IDs need not survive a load.** v1 does not require a `messageId` to stay the same across `session/load`. A Client uses the cursors of the latest load and does not match their anchors to entities it held before.
-5. **Only `session/fork` adopts cursors.** Partial replay builds on `replayFrom`, which v1 does not have. An RFD that adopts cursors says whether it applies to v1.
+5. **Not every method adopts cursors.** `session/fork` does, and the [session rewind RFD](./session-rewind.mdx#differences-in-v1) proposes it for `session/rewind`. Partial replay builds on `replayFrom`, which v1 does not have. An RFD that adopts cursors says whether it applies to v1.
 
 For a Client, item 2 means that the cursor for editing a prompt it sent on this connection is the one anchored `after` the entity that precedes that prompt in its timeline. To edit the first prompt, the Client starts a new session.
 
@@ -241,7 +241,7 @@ Each method that acts at a position adopts the same cursors in its own RFD, with
 
 - **Fork at a position.** The [session fork RFD](./session-fork.mdx#forking-at-a-cursor) adds a `fork` capability and a `cursorId` on `session/fork`.
 - **Partial replay.** v2 `session/resume` already has `replayFrom` for the position to replay from. If cursors suit replay, one could fit there as a new variant, `{ "type": "cursor", "cursorId": "..." }`, with a capability of its own. An Agent could then announce a cursor for the current end of the session, anchored `after` the last entity, and a Client could store the latest one to catch up after it reconnects. See [Open questions](#open-questions).
-- **Rewind and edit in place.** A rewind method takes a `cursorId` for the cut and adds its own capability. The update that reports the cut names it by the same `cursorId`, so every Client on the session converges on the same history.
+- **Rewind and edit in place.** The [session rewind RFD](./session-rewind.mdx) proposes `session/rewind`, with a `cursorId` for the cut and a `rewind` capability. The `session_rewound` update that reports the cut names it by the same `cursorId`.
 - **Several Clients on one session.** Cursors belong to the session, so every Client receives the same cursors and can use them.
 
 Each of these defines what its method does at the position. None of them needs another way to name one.
@@ -273,7 +273,7 @@ What follows from that:
 - **The update has to be separate.** Both adapters learn most positions after they sent the anchored entity, and neither reports the user's prompt in v1.
 - **`before` a user message is the position both runtimes share.** It is the position a Client needs to edit a message. Claude Code can also act after a tool call's result, so anchors can't be limited to messages.
 - **Both adapters can derive a `cursorId` from an ID the runtime stores.** Neither needs storage of its own, and the `cursorId` is the same in every replay and after a restart. The exceptions are older Codex threads and Claude compaction anchors. They are why a full replay rebuilds cursors, and why the rules for a stable `cursorId` are **SHOULD** and not **MUST**.
-- **File restore differs between runtimes.** A rewind capability needs a field for it.
+- **File restore differs between runtimes.** A rewind that also restores files needs a field for it on the capability. The [session rewind RFD](./session-rewind.mdx#open-questions) leaves that open.
 
 Not determined: whether Claude Code accepts a fork that ends on a tool use without its result, and whether Codex keeps turn IDs when it restores an older thread.
 
@@ -346,7 +346,7 @@ A capability in `initialize` says that an Agent supports a feature. It can't say
 
 ### Why does this RFD not change any method?
 
-Each method that acts at a position has its own RFD, and its parameters and behavior belong there. Cursors are then defined once, and each method adopts them when its own design is ready. The [session fork RFD](./session-fork.mdx#forking-at-a-cursor) already does. Partial replay and rewind still need their own designs.
+Each method that acts at a position has its own RFD, and its parameters and behavior belong there. Cursors are then defined once, and each method adopts them when its own design is ready. The [session fork RFD](./session-fork.mdx#forking-at-a-cursor) already does, and the [session rewind RFD](./session-rewind.mdx) proposes the same for `session/rewind`. Partial replay still needs its own design.
 
 ### What alternative approaches did you consider, and why did you settle on this one?
 
@@ -360,6 +360,7 @@ A fork-specific `forkPoint` update was considered in [PR #629](https://github.co
 
 ## Revision history
 
+- 2026-12-11: Linked the [session rewind RFD](./session-rewind.mdx), which proposes `session/rewind` at a cursor. It leaves file restore as an open question.
 - 2026-11-20: The v1 `session_message` anchor no longer needs `unstable_subagents`. Subagent Sessions moved to Completed and the feature flag was removed.
 - 2026-11-19: Removed the statement about a malformed `capabilities` value. How an SDK handles a malformed value is not part of the protocol.
 - 2026-11-16: Steps 1 and 2 of the plan landed. The v1 and v2 schemas have `cursor_update`, `CursorId`, `CursorCapabilities`, `CursorAnchor`, and the v1 `session.cursors` Client capability, behind `unstable_session_cursors`. Each anchor variant also accepts `_meta`. The draft protocol pages describe cursors under [v1 Prompt Turn](/protocol/v1/draft/prompt-turn#session-cursors-unstable) and [v2 Prompt Lifecycle](/protocol/v2/draft/prompt-lifecycle#session-cursors-unstable).

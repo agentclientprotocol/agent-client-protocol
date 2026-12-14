@@ -472,7 +472,7 @@ This notification also contains the complete configuration state. Common reasons
 
 ## Options before a session exists (unstable)
 
-Agents that advertise `sessionCapabilities.options` support `session/options`, which returns the config options a session would start with without creating or resuming it. They also accept initial values in `configOptions` on `session/new`, `session/load`, and `session/resume`. Clients **MUST NOT** call `session/options` or send `configOptions` on session setup requests unless the Agent advertises the capability. See the [RFD](/rfds/session-options).
+Agents that advertise `sessionCapabilities.options` support `session/options`, which returns the config options a session would start with without creating or resuming it. They also accept initial values in `configOptions` on each setup method they support: `session/new`, `session/load`, `session/resume`, and `session/fork`. Clients **MUST NOT** call `session/options` or send `configOptions` on session setup requests unless the Agent advertises the capability. See the [RFD](/rfds/session-options).
 
 ### Querying options
 
@@ -495,8 +495,9 @@ Clients call `session/options` with the same workspace parameters as `session/ne
 </ParamField>
 
 <ParamField path="additionalDirectories" type="string[]">
-  Additional workspace roots to resolve options for. Omitted and `null` are
-  equivalent to an empty list.
+  Workspace roots the Agent uses alongside `cwd` to determine session options.
+  If a Client includes this field, it **MUST** send an array of absolute paths.
+  Omit the field or send `[]` to use `cwd` as the only workspace root.
 </ParamField>
 
 <ParamField path="sessionId" type="SessionId">
@@ -532,13 +533,15 @@ The response contains the options the session would start with:
 }
 ```
 
-`configOptions` uses the same type and rules as on `NewSessionResponse`. `modes` uses the same type as on `NewSessionResponse`. Agents only return `type: "boolean"` options when the Client advertises `sessionCapabilities.configOptions.boolean`.
+`configOptions` uses the same type and rules as on `NewSessionResponse`. `modes` uses the same type as on `NewSessionResponse`. Agents **MUST NOT** return `type: "boolean"` options unless the Client advertised [`clientCapabilities.session.configOptions.boolean`](#boolean-config-options).
 
 `session/options` **MUST NOT** create or resume a session, send `session/update` notifications, add an entry to `session/list`, or change an existing session. Agents **MAY** start their runtime to resolve the options. These rules still hold for it: it stores no session, writes nothing to the history of `sessionId`, and adds no entry to `session/list`. Clients **SHOULD NOT** call `session/options` on a timer, because an Agent may start its runtime for each call. The response is a snapshot. The options a session actually starts with are the ones in the setup response.
 
 ### Initial values
 
-Clients send the values the user picked in `configOptions` on `session/new`, `session/load`, `session/resume`, and, when the Agent supports it, `session/fork`. Each entry has the same shape as `session/set_config_option` without `sessionId`. `type` is optional and defaults to `id`, as on `session/set_config_option`. Clients only send `type: "boolean"` entries when they advertise `sessionCapabilities.configOptions.boolean`.
+Clients can set initial option values on any supported `session/new`, `session/load`, `session/resume`, or `session/fork` request. If a Client includes `configOptions`, it **MUST** send an array. Omit the field or send `[]` when there are no values to set.
+
+Each entry uses the parameters of `session/set_config_option` except `sessionId`. The `type` field defaults to `id`. Clients **MUST NOT** send `type: "boolean"` entries unless they advertised [`clientCapabilities.session.configOptions.boolean`](#boolean-config-options).
 
 ```json
 {
@@ -556,7 +559,7 @@ Clients send the values the user picked in `configOptions` on `session/new`, `se
 }
 ```
 
-The Agent applies the entries in list order, as if the Client had called `session/set_config_option` for each entry after the session was set up. Each entry is checked against the option set as it stands at that point, so an earlier entry (such as the model) can change which values a later entry (such as the reasoning level) allows. Clients **SHOULD** send entries in the order the Agent listed the options in the `session/options` response. For restored sessions, the entries apply on top of the session's restored configuration. On `session/fork`, the entries apply on top of the configuration the fork would start with without them. To show the options before a fork, Clients call `session/options` with the `sessionId` of the source session.
+The Agent applies the entries in list order, as if the Client had called `session/set_config_option` for each entry after the session was set up. Each entry is checked against the option set as it stands at that point, so an earlier entry (such as the model) can change which values a later entry (such as the reasoning level) allows. Clients **SHOULD** send entries in the order the Agent lists the options in `configOptions`, whether they read it from the `session/options` response or from an earlier setup response. For restored sessions, the entries apply on top of the session's restored configuration. On `session/fork`, the entries apply on top of the configuration the fork would start with without them. To show the options before a fork, Clients call `session/options` with the `sessionId` of the source session.
 
 Initial values are handled differently from `session/set_config_option`, because options can change between `session/options` and session setup:
 
@@ -580,6 +583,6 @@ If an Agent provides both `configOptions` and `modes` in the session response:
 - Clients that don't support config options **SHOULD** fall back to `modes`
 - Agents **SHOULD** keep both in sync to ensure consistent behavior regardless of which field the Client uses
 
-<Card icon="gears" horizontal href="/protocol/v1/session-modes">
+<Card icon="gears" horizontal href="/protocol/v1/draft/session-modes">
   Learn about the Session Modes API
 </Card>

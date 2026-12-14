@@ -13,7 +13,7 @@ Let an Agent say a few facts about each model it offers, on the value it already
 - who published the model (`vendor`),
 - how much context the session would get with it (`contextWindow`),
 - what kinds of prompt content it can take (`inputModalities`),
-- which efforts it offers, with their names and descriptions, and which one it recommends (`thoughtLevels`, `recommendedThoughtLevel`).
+- which efforts it offers, with their names and descriptions, and which one it defaults to and which one it recommends (`thoughtLevels`, `defaultThoughtLevel`, `recommendedThoughtLevel`).
 
 It also asks Agents to fill the `description` that model and effort values already have.
 
@@ -39,7 +39,13 @@ We started three current Agents and read their `session/new` response:
 
 **Efforts.** The efforts a model offers depend on the model, but a session has one effort option, which holds the current model's efforts. An Agent replaces its values when the model changes. In OpenCode the effort option [is present only for models that have variants](https://github.com/anomalyco/opencode/blob/dev/services/site/src/docs/content/cli/acp.mdx). So a Client cannot know the efforts of a model it has not selected.
 
-codex-acp already works around this for JetBrains AIR clients: it puts each model's efforts and recommended effort on the model's value, under a vendor `_meta` key ([`reasoningEfforts`](https://github.com/agentclientprotocol/codex-acp/blob/main/docs/air-extensions.md#model-reasoning-efforts)), from the Codex app-server model list (`supportedReasoningEfforts`, `defaultReasoningEffort`). Other Clients do not get it.
+codex-acp already works around this for JetBrains AIR clients: it puts each model's efforts and an effort labeled as recommended on the model's value, under a vendor `_meta` key ([`reasoningEfforts`](https://github.com/agentclientprotocol/codex-acp/blob/main/docs/air-extensions.md#model-reasoning-efforts)), from the Codex app-server model list (`supportedReasoningEfforts`, `defaultReasoningEffort`). Other Clients do not get it.
+
+### A reported Client use case
+
+[T3 Code #55694](https://github.com/pingdotgg/t3code/issues/55694) reports that Factory Droid's reasoning levels remain missing from the picker until a background sweep visits roughly 187 models. Droid already advertises per-model levels and defaults in private metadata. In the [maintainer response](https://github.com/pingdotgg/t3code/pull/55814#issuecomment-7702987213), juliusmarminge asks for a shared ACP way to advertise them in `session/new`, so the generic adapter can support every Agent without interpreting private fields.
+
+[Luke (luke2x) proposed the default/recommendation distinction](https://github.com/agentclientprotocol/agent-client-protocol/pull/3002#issuecomment-7703124094) and the carried-over effort example used below.
 
 ### Problems this causes
 
@@ -87,7 +93,8 @@ An optional `modelDetails` object on each value of a select option whose `catego
             "description": "Greater reasoning depth for complex problems"
           }
         ],
-        "recommendedThoughtLevel": "medium"
+        "defaultThoughtLevel": "medium",
+        "recommendedThoughtLevel": "high"
       }
     }
   ]
@@ -95,6 +102,8 @@ An optional `modelDetails` object on each value of a select option whose `catego
 ```
 
 (The model value and the names and descriptions of the model and its efforts are what codex-acp 2.12.1 sends; the other details are illustrative.)
+
+For this illustrative model, Medium is the default and High is the recommendation. If the user switches from another model set to High and the Agent preserves that effort, the returned `thought_level` option has `currentValue: "high"`. The Client keeps High selected. It does not send another request to impose Medium.
 
 ### Fields
 
@@ -106,6 +115,7 @@ An optional `modelDetails` object on each value of a select option whose `catego
 | `contextWindow`           | integer, at least 1 | Tokens of context the session would get if the user selected this value now: input and output together, the same quantity as `usage_update.size`. |
 | `inputModalities`         | string[]            | The kinds of prompt content, beyond text, that reach this model as such: `image`, `audio`.                                                        |
 | `thoughtLevels`           | `ThoughtLevel`[]    | The efforts this model offers, in the order the Agent shows them.                                                                                 |
+| `defaultThoughtLevel`     | string              | The `value` of the effort the Agent would choose with neither a saved preference nor a carried-over session effort.                               |
 | `recommendedThoughtLevel` | string              | The `value` of the effort the Agent recommends for this model.                                                                                    |
 | `_meta`                   | object              | Extension metadata.                                                                                                                               |
 
@@ -117,7 +127,10 @@ An optional `modelDetails` object on each value of a select option whose `catego
 - **Only what it knows.** An Agent reports a field only from a source about that model. It does not guess from a model name or from the provider it calls. For a model that is not in its catalog (a custom endpoint, a self-hosted model), it omits what it does not know, often everything.
 - **What the session would get.** `contextWindow` is the limit that would apply if the user selected this value now, with the session's account, plan and other options (for example a separate context-size option of category `model_config`). If that would give 200K of a model that can do 1M, the Agent sends 200000. When another option changes the limit, the Agent sends the updated values. `usage_update.size` stays the live figure for the current model.
 - **What reaches the model.** `inputModalities` lists the content kinds, named as ACP content blocks, that this model receives as such. It is bounded by the prompt capabilities the Agent advertises (v1 `agentCapabilities.promptCapabilities`, v2 `capabilities.session.prompt`). When present, the list is complete. If the Agent would turn an image into text before the model sees it, `image` is not in the list. A Client may then warn the user or turn off image attachment for that model. Text is always accepted and is not listed. A Client ignores values it does not know.
-- **Efforts.** `thoughtLevels` lists the efforts of this model, each with its name and description, so a Client can show them before the model is selected. When present, the list is complete. After the user selects the model, the Agent's `thought_level` option holds the same values. `recommendedThoughtLevel` is one of them; it is a recommendation, not a promise of what the Agent selects. If the current effort is not offered by the newly selected model, the Agent selects another effort as it does today, and the Client reads the result from the returned options before it sets an effort. Where the effort is part of the model value (such as `gpt-oss-120b-medium`), or the Agent has no `thought_level` option, the Agent omits both fields. If an Agent has more than one option of category `thought_level`, `thoughtLevels` refers to the one whose values change with the model.
+- **Efforts.** `thoughtLevels` lists the efforts of this model, each with its name and description, so a Client can show them before the model is selected. When present, the list is complete. After the user selects the model, the Agent's `thought_level` option holds the same values. Where the effort is part of the model value (such as `gpt-oss-120b-medium`), or the Agent has no `thought_level` option, the Agent omits `thoughtLevels`, `defaultThoughtLevel` and `recommendedThoughtLevel`. If an Agent has more than one option of category `thought_level`, `thoughtLevels` refers to the one whose values change with the model.
+- **Default effort.** `defaultThoughtLevel` is the effort the Agent would choose with neither a saved preference nor a carried-over session effort. When reporting it, an Agent **MUST** send a value listed in `thoughtLevels`. An Agent **MUST** omit `defaultThoughtLevel` if it cannot determine the default or does not advertise `thoughtLevels`.
+- **Recommended effort.** `recommendedThoughtLevel` is an independent recommendation. When reporting it, an Agent **MUST** send a value listed in `thoughtLevels`. An Agent **MUST** omit it if it does not know a recommendation or does not advertise `thoughtLevels`. It implies no default. The Agent can report either field without the other, and their values can differ.
+- **After a model switch.** The returned `thought_level` option's `currentValue` is authoritative, including when the Agent preserves a saved preference or carried-over effort. If the previous effort is unavailable, the Agent selects another effort as it does today. A Client **MUST NOT** send a follow-up request solely to impose `defaultThoughtLevel` or `recommendedThoughtLevel`. An explicit user choice can still set an effort.
 - **Aliases and routers.** For a value that stands for another model (`default`, `opus`), the Agent describes the model it resolves to now, and sends `config_option_update` when that changes. For a value that can resolve to different models from turn to turn (an `auto` router), the Agent reports a field only if it holds for every model the value can reach, and omits it otherwise.
 - **Malformed data.** A Client drops a malformed `modelDetails` and keeps the value, as it does for a malformed `description`. For example, `"modelDetails": {"contextWindow": "1M"}` gives a value with no details.
 
@@ -151,7 +164,7 @@ A Client that picks models itself reads these facts from the Agents instead of k
 
 ### Schema
 
-`SessionConfigSelectOption` gets one optional, nullable property, `modelDetails` of a new type `ModelDetails`, in both protocol versions, with a new type `ThoughtLevel` for its efforts. In Rust, `SessionConfigSelectOption::model_details: Option<ModelDetails>`; in TypeScript, `modelDetails?: ModelDetails | null`. Like `description`, it is marked so that the SDKs decode a malformed value as absent.
+`SessionConfigSelectOption` gets one optional, nullable property, `modelDetails` of a new type `ModelDetails`, in both protocol versions, with a new type `ThoughtLevel` for its efforts. `ModelDetails` includes independent optional, nullable strings `defaultThoughtLevel` and `recommendedThoughtLevel`, each constrained to an advertised `thoughtLevels` value when present. In Rust, `SessionConfigSelectOption::model_details: Option<ModelDetails>`; in TypeScript, `modelDetails?: ModelDetails | null`. Like `description`, it is marked so that the SDKs decode a malformed value as absent.
 
 The property is meaningful on the leaf values of an option whose `category` is `model`, also when the values are grouped. Agents do not send it on other options, and Clients ignore it there.
 
@@ -168,16 +181,16 @@ Each of these sends the full option list, so a list that changes drops the detai
 
 ### Where Agents get the data
 
-- **codex-acp:** `thoughtLevels` and `recommendedThoughtLevel` from `supportedReasoningEfforts` and `defaultReasoningEffort` of the Codex app-server model list, the data it already sends to AIR clients. `inputModalities` from the `inputModalities` of that list. `vendor: "openai"` only for models from the Codex catalog, not for custom-provider models. No context window per model in that list today.
+- **codex-acp:** `thoughtLevels` from `supportedReasoningEfforts` of the Codex app-server model list. Its [`Model` type](https://github.com/openai/codex/blob/main/codex-rs/app-server-protocol/schema/typescript/v2/Model.ts) exposes `defaultReasoningEffort` separately. Map that field to `defaultThoughtLevel` only when it describes what the Agent would choose without a saved preference or carried-over effort and matches an advertised level. The AIR extension's recommendation label does not establish that meaning. Send `recommendedThoughtLevel` only from an independent recommendation source, and omit it otherwise. `inputModalities` from the `inputModalities` of that list. `vendor: "openai"` only for models from the Codex catalog, not for custom-provider models. No context window per model in that list today.
 - **claude-agent-acp:** `vendor: "anthropic"`. We found no Claude Agent SDK call that gives a context window, modalities or efforts per model before a session, so the first version would send `vendor` only.
 - **Antigravity CLI:** `vendor` per model: its own list names Gemini, Claude and gpt-oss models.
 - **OpenCode:** `contextWindow` from its model catalog (its usage-limit code reads [`limit.context`](https://github.com/anomalyco/opencode/blob/dev/packages/tui/src/util/usage-limits.ts)), and efforts from each model's variants.
 
 ### Plan
 
-1. Add `modelDetails`, `ModelDetails` and `ThoughtLevel` to the v1 and v2 schemas as unstable, with the Rust and TypeScript SDK types.
-2. Send a PR to codex-acp that sends `thoughtLevels`, `recommendedThoughtLevel`, `inputModalities` and `vendor` to every Client, next to its AIR key.
-3. Read the fields in the Client we build, which replaces its hand-written table with them.
+1. Add `modelDetails`, `ModelDetails` and `ThoughtLevel` to the v1 and v2 schemas as unstable, with the Rust and TypeScript SDK types. Include the optional `defaultThoughtLevel` and `recommendedThoughtLevel` fields with their separate meanings and advertised-value constraints.
+2. Send a PR to codex-acp that sends the details to every Client, next to its AIR key: `thoughtLevels`, `defaultThoughtLevel` where known, `inputModalities` and `vendor`. Include `recommendedThoughtLevel` only where independently known.
+3. Read the fields in the Client we build, which replaces its hand-written table with them, labels defaults before selection, and uses the returned `thought_level.currentValue` after a switch without a request just to impose the default.
 4. Stabilize each field on its own, once at least two Agents send it and one Client reads it. `contextWindow` stays unstable until an Agent sends it.
 
 ## Frequently asked questions

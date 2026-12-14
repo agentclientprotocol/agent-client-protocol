@@ -140,8 +140,10 @@ mod default_on_null_tests {
             $check::<v1::KillTerminalResponse>();
             $check::<v1::WaitForTerminalExitResponse>();
 
-            #[cfg(feature = "unstable_auth_status")]
             $check::<v1::AuthStatusRequest>();
+
+            #[cfg(feature = "unstable_quota")]
+            $check::<v1::QuotaStatusRequest>();
 
             #[cfg(feature = "unstable_session_archive")]
             {
@@ -173,8 +175,10 @@ mod default_on_null_tests {
                 $check::<v2::CancelToolCallResponse>();
                 $check::<v2::CancelTerminalResponse>();
 
-                #[cfg(feature = "unstable_auth_status")]
                 $check::<v2::AuthStatusRequest>();
+
+                #[cfg(feature = "unstable_quota")]
+                $check::<v2::QuotaStatusRequest>();
 
                 #[cfg(feature = "unstable_session_archive")]
                 {

@@ -7,6 +7,51 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.38.0](https://github.com/agentclientprotocol/agent-client-protocol/compare/schema-v1.37.0...schema-v1.38.0) - 2026-12-11
+
+### Added
+
+- *(unstable)* add session/rewind and the session_rewound update ([#3112](https://github.com/agentclientprotocol/agent-client-protocol/pull/3112))
+- *(unstable)* add url to quota pools ([#3108](https://github.com/agentclientprotocol/agent-client-protocol/pull/3108))
+
+### Other
+
+- *(unstable)* align session options docs before stabilization ([#3111](https://github.com/agentclientprotocol/agent-client-protocol/pull/3111))
+- *(v1)* name -32800 Request cancelled in cancellation docs ([#3105](https://github.com/agentclientprotocol/agent-client-protocol/pull/3105))
+- *(unstable)* describe session/fork on its own draft page ([#3100](https://github.com/agentclientprotocol/agent-client-protocol/pull/3100))
+
+## [1.37.0](https://github.com/agentclientprotocol/agent-client-protocol/compare/schema-v1.36.1...schema-v1.37.0) - 2026-12-09
+
+### Added
+
+- *(unstable)* use ACP error codes for MCP-over-ACP binding failures ([#3093](https://github.com/agentclientprotocol/agent-client-protocol/pull/3093))
+- *(schema)* stabilize session titles ([#3090](https://github.com/agentclientprotocol/agent-client-protocol/pull/3090))
+
+### Other
+
+- *(unstable)* fix session options capability path and RFD anchor ([#3085](https://github.com/agentclientprotocol/agent-client-protocol/pull/3085))
+- *(unstable)* recommend a cursor on session/fork ([#3084](https://github.com/agentclientprotocol/agent-client-protocol/pull/3084))
+- *(unstable)* clarify optional arrays for session options ([#3080](https://github.com/agentclientprotocol/agent-client-protocol/pull/3080))
+
+## [1.36.1](https://github.com/agentclientprotocol/agent-client-protocol/compare/schema-v1.36.0...schema-v1.36.1) - 2026-12-07
+
+### Other
+
+- *(v1)* use wire names and existing anchors in Rust capability docs ([#3043](https://github.com/agentclientprotocol/agent-client-protocol/pull/3043))
+
+## [1.36.0](https://github.com/agentclientprotocol/agent-client-protocol/compare/schema-v1.35.0...schema-v1.36.0) - 2026-12-07
+
+### Added
+
+- *(schema)* stabilize authentication status ([#3071](https://github.com/agentclientprotocol/agent-client-protocol/pull/3071))
+- *(unstable)* add quota/status method and quota/status_update notification ([#3069](https://github.com/agentclientprotocol/agent-client-protocol/pull/3069))
+- *(schema)* stabilize speed config option category ([#2997](https://github.com/agentclientprotocol/agent-client-protocol/pull/2997))
+
+### Other
+
+- *(libraries)* update Rust SDK role builders and example links ([#3056](https://github.com/agentclientprotocol/agent-client-protocol/pull/3056))
+- *(v1)* require the cancelled stop reason in Rust cancellation docs ([#3042](https://github.com/agentclientprotocol/agent-client-protocol/pull/3042))
+
 ## [1.35.0](https://github.com/agentclientprotocol/agent-client-protocol/compare/schema-v1.34.1...schema-v1.35.0) - 2026-11-23
 
 ### Added

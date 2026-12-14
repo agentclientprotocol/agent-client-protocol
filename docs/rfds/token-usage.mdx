@@ -1,0 +1,513 @@
+---
+title: "Token Usage"
+---
+
+- Author(s): [@ahmedhesham6](https://github.com/ahmedhesham6), [@EugeneTheDev](https://github.com/EugeneTheDev)
+- Champion: [@benbrandt](https://github.com/benbrandt)
+
+## Elevator pitch
+
+> What are you proposing to change?
+
+Define a standard way for Agents to report token usage. Two figures answer two different questions:
+
+- **What did this work use?** A new `token_usage` session update reports the tokens of a model call when the call completes. Clients use it to show what a turn or a subagent is using, as it happens.
+- **How much has the session used?** A new `cumulativeUsage` field on `usage_update` reports a running total for a session and its subagents. The Agent keeps this total, and Clients show it as reported.
+
+The RFD also defines what each token field means, so that the same number means the same thing across Agents and model providers.
+
+`token_usage` replaces the unstable `usage` field that Agents can send when a turn ends.
+
+This RFD remains in Draft while its rules are tested against real adapters. Session-level context window size and cumulative cost are covered separately in the [Session Context Size and Cost RFD](/rfds/session-usage). Subagent sessions are defined in the [Subagent Sessions RFD](/rfds/subagents).
+
+## Status quo
+
+> How do things work today and what problems does this cause? Why would we change things?
+
+The runtimes behind ACP Agents, such as the Claude Agent SDK, Codex, and Gemini CLI, already count the tokens of their model calls. Each reports them in its own way, and ACP has no standard way to pass them on to a Client. [Runtime mapping notes](#runtime-mapping-notes) lists what each inspected runtime reports. They differ in these ways:
+
+- **Per call or as a running total.** Every inspected runtime reports usage when a model call completes. Most report the tokens of that call. Codex and Cline report a running total that grows with each call.
+- **Token categories.** Some runtimes count cached tokens as part of the input, and others count them separately. The same is true of reasoning tokens and the output. Totals and breakdowns from different runtimes cannot be compared or combined as they are.
+- **Subagents.** Most runtimes report which subagent made a call. Gemini CLI and Goose do not report usage per subagent.
+- **Running totals.** Some runtimes keep a total for a session and its subagents, some keep one only for each session or for the whole process, and some keep none. The totals differ in whether they include internal calls such as compaction, and in whether they survive a resume.
+- **Models.** A session can use more than one model, for example when an Agent switches to a smaller model partway through a turn. Some runtimes split usage by model and others do not.
+- **Progress during a call.** No inspected runtime reports measured counts while a call is streaming. The live counters in their own UIs are estimates.
+
+Without a standard, Agents pass usage to Clients in incompatible ways. Goose sends a notification of its own for the usage of each message, and adds accumulated totals to another. The Claude and Codex adapters send a split by model in `_meta`. Other Agents put usage on empty message chunks or in custom subagent progress notifications. A Client cannot show the same figure for two Agents.
+
+ACP's unstable `usage` field, which an Agent can send when a turn ends, did not settle this. It does not say which model calls it covers or what each token field includes. Agents fill it with the usage of the turn, a running total for the session, or only the last model call.
+
+## What we propose to do about it
+
+> What are you proposing to improve the situation?
+
+### Terms
+
+This RFD uses a few terms throughout:
+
+- **Model call.** One request to a language model, and its response.
+- **Internal calls.** Model calls the Agent makes for housekeeping, such as context compaction, title generation, or classifiers.
+- **Runtime.** The software that makes the model calls and counts their tokens. For an Agent that is an adapter, it is the underlying agent that the adapter wraps.
+- **Turn.** In v1, a prompt turn. In v2, a period of foreground work, from the `state_update` that leaves `idle` to the one that returns to it.
+
+### Usage per model call
+
+An Agent reports the tokens of a model call with a new `token_usage` session update:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "method": "session/update",
+  "params": {
+    "sessionId": "sess_abc123def456",
+    "update": {
+      "sessionUpdate": "token_usage",
+      "model": "model-1",
+      "usage": {
+        "totalTokens": 21000,
+        "inputTokens": 18000,
+        "outputTokens": 3000,
+        "cachedReadTokens": 12000
+      }
+    }
+  }
+}
+```
+
+- `usage` is a required, non-null [`Usage`](#usage-fields) object. It holds the token counts.
+- `model` is an optional, nullable string. It names the model that processed these tokens. Omission and `null` are equivalent and mean the Agent is not reporting the model. [The model](#the-model) explains when an Agent sends it.
+
+Reporting token usage is optional.
+
+#### What an update covers
+
+Each update reports tokens that the session used and that no earlier update reported. Usually that is one completed model call.
+
+- **No tokens are reported twice.** Agents **MUST NOT** report the same tokens in more than one update. Some runtimes report a running total instead of the usage of each call. An Agent on such a runtime sends the change since its last update, and sends nothing when the runtime repeats a total. It also leaves out a total that the runtime carries over when a session is resumed or forked.
+- **One update per model call.** Agents **SHOULD** send one update for each model call. An Agent whose runtime reports usage less often, such as once per turn, **MAY** report several calls in one update.
+- **Measured values only.** Agents **MUST NOT** include estimates, such as output tokens counted from streamed characters. An Agent reports a model call once the runtime reports its usage, which is usually when the call completes.
+
+#### The model
+
+An update that has a `model` covers calls to that model only. An Agent that reports calls to several models sends one update for each model.
+
+Agents **SHOULD** send `model` when they know which model made the calls. A session can use more than one model, and Clients use `model` to show which one used the tokens.
+
+`model` is optional because a runtime does not always say which model made a call. Codex's `thread/tokenUsage/updated` notification, for example, has no model. The model selected for the session is not always the one that made the call. A runtime can reroute a call to another model, and internal calls and subagents can use other models. An Agent that cannot tell which model the tokens belong to sends the update without `model`. If `model` were required, that Agent would have to send a guess, and a Client could not tell a guess from a known value.
+
+Agents **SHOULD** send the identifier that the runtime used for the call, such as the provider's model ID. A display name, or an alias such as `default`, is not that identifier. Clients use `model` as a label and do not parse it. It need not match a value of the `model` session config option.
+
+#### Which session reports a call
+
+An Agent reports each model call on the session that made it:
+
+- **Subagents.** A subagent's calls are sent with the subagent's `sessionId` and are not repeated on its parent. This works the same way in both versions, because the Agent already sends a child's updates with the child's `sessionId`, as the [Subagent Sessions RFD](/rfds/subagents) describes.
+- **Subagents the Agent does not expose.** The Client has no session for them. The Agent **SHOULD** report their calls on the closest ancestor session that the Client can see.
+- **Internal calls.** Agents **SHOULD** report the internal calls they know of, on the session they were made for.
+
+An Agent can only report the calls it knows of, and runtimes differ in which calls they show to an adapter. Tokens that no update reports can still be part of [cumulative usage](#cumulative-usage).
+
+#### When an update is sent
+
+An Agent can send `token_usage` whenever a model call completes, including between turns.
+
+An Agent sends the updates for a turn's model calls before it ends the turn. In v2, this is [already required](/protocol/v2/draft/prompt-lifecycle#4-report-completion) of every update for the work that ended. In v1, the Agent **SHOULD** send them before the `session/prompt` response.
+
+`token_usage` is sent once, when the call completes. It is not part of a session's history. Agents **SHOULD NOT** send it again during v1 `session/load` or a v2 `session/resume` replay. A Client that loads or resumes a session gets the session's total from `cumulativeUsage`. The FAQ explains [why `token_usage` is not replayed](#why-is-token_usage-not-replayed).
+
+#### Capability
+
+v1 does not say what a Client does with a kind of session update it does not recognize, so an Agent cannot assume that a v1 Client accepts `token_usage`. A v1 Client opts in with `clientCapabilities.session.tokenUsage`, the same way it opts in to `notice` with `clientCapabilities.session.notices`:
+
+```json
+{
+  "clientCapabilities": {
+    "session": {
+      "tokenUsage": {}
+    }
+  }
+}
+```
+
+Supplying `{}` advertises support. Omitting `session` or `tokenUsage`, or setting either to `null`, means the Client does not advertise it. Agents **MUST NOT** send `token_usage` to a v1 Client unless it advertises this capability.
+
+v2 does not add or require a capability. `token_usage` is an [informational addition with a safe fallback](/protocol/v2/extensibility#when-a-capability-is-required), so a Client that does not recognize it can ignore it.
+
+`cumulativeUsage` needs no capability in either version, because it adds a field to an existing update.
+
+### The existing `usage` field
+
+This RFD removes the unstable `usage` field from the v1 `session/prompt` response and from the v2 idle `state_update`. An Agent that sent the usage of a turn or of its last model call in that field sends `token_usage` updates instead. An Agent that sent a running total for the session reports it in `cumulativeUsage`. The FAQ explains [why the field is removed and not redefined](#why-remove-usage-from-the-end-of-a-turn-instead-of-redefining-it).
+
+### Cumulative usage
+
+A new optional `cumulativeUsage` field on `usage_update` reports the running total of tokens for a session and its subagents:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "method": "session/update",
+  "params": {
+    "sessionId": "sess_abc123def456",
+    "update": {
+      "sessionUpdate": "usage_update",
+      "used": 53000,
+      "size": 200000,
+      "cost": {
+        "amount": 1.2,
+        "currency": "USD"
+      },
+      "cumulativeUsage": {
+        "totalTokens": 480000,
+        "inputTokens": 430000,
+        "outputTokens": 50000,
+        "cachedReadTokens": 390000
+      }
+    }
+  }
+}
+```
+
+`cumulativeUsage` has the [`Usage`](#usage-fields) fields, the same ones that a `token_usage` update carries. It can also split the total [by model](#the-total-by-model).
+
+`cumulativeUsage` is unrelated to `used`. `used` is the number of tokens currently in the context window, and it can drop after compaction. `cumulativeUsage` counts the tokens processed over time.
+
+An Agent that sends `token_usage` **SHOULD** also report `cumulativeUsage` on the `usage_update` notifications it sends. Clients then get the session's total from the Agent and do not work it out themselves.
+
+These rules define what the total covers and how it changes:
+
+- **What it covers.** The total covers the model calls that the Agent knows of for this session and its subagents, since a starting point the Agent chooses. That includes internal calls, and subagents whether or not the Agent exposes them. The total can still miss calls, because runtimes differ in which internal calls they count. The Agent **MUST NOT** include other sessions that are not this session's subagents.
+- **Who keeps it.** An Agent whose runtime keeps a running total for these sessions reports that total. Otherwise the Agent adds up the usage of the calls it knows of, including those of the session's subagents. A total that spans other sessions, such as a per-process total in a process that hosts several sessions, is not this total.
+- **Each value replaces the last.** Clients **MUST NOT** add up successive `cumulativeUsage` values, add `token_usage` values to them, or add a child's `cumulativeUsage` to an ancestor's, which already includes it.
+- **Resets.** Values only grow until the Agent resets its running total. That happens, for example, when the Agent cannot restore its count after a session is resumed, or when the runtime restarts the count after the context is cleared. A value lower than the previous one means a reset, not negative usage.
+- **A patch field.** Omitting the field leaves the last value unchanged. `null` clears it, and means the Agent no longer reports cumulative usage. A new value replaces the previous one as a whole, and its fields are not merged with the previous value. On the v2 `usage_update`, [`used`, `size`, and `cost`](/protocol/v2/draft/prompt-lifecycle#session-usage-updates) follow the same rules. On the v1 `usage_update`, `used` and `size` are required and `cost` is a plain optional field, so `cumulativeUsage` is the only patch field there.
+
+A subagent session can send its own `usage_update` with a `cumulativeUsage` for itself and its own subagents.
+
+#### The total by model
+
+An Agent that keeps the running total by model can split it in `models`:
+
+```json
+{
+  "cumulativeUsage": {
+    "totalTokens": 480000,
+    "inputTokens": 430000,
+    "outputTokens": 50000,
+    "cachedReadTokens": 390000,
+    "models": [
+      {
+        "model": "model-1",
+        "usage": {
+          "totalTokens": 400000,
+          "inputTokens": 360000,
+          "outputTokens": 40000,
+          "cachedReadTokens": 330000
+        }
+      },
+      {
+        "model": "model-2",
+        "usage": {
+          "totalTokens": 80000,
+          "inputTokens": 70000,
+          "outputTokens": 10000,
+          "cachedReadTokens": 60000
+        }
+      }
+    ]
+  }
+}
+```
+
+- `models` is an optional, nullable list. Omission and `null` are equivalent and mean the Agent is not reporting the split.
+- Each entry has a required `model` and a required `usage`, the same two fields as a `token_usage` update. `model` follows [the same rule](#the-model) for which identifier to send. `usage` is that model's part of the total.
+
+Each model has one entry, and Agents **MUST NOT** count the same tokens in more than one entry. The entries add up to the total, or to less when the Agent does not know which model used some of the tokens.
+
+`models` is part of the `cumulativeUsage` value, so a new value replaces the split together with the total.
+
+#### When it is sent
+
+Like the other `usage_update` fields, `cumulativeUsage` can be sent whenever it changes: during streaming, after compaction, when a subagent finishes, and after `session/new`, `session/resume`, `session/fork`, or v1 `session/load`. Agents **SHOULD** send it at least when a turn ends, so that the total a Client shows includes that turn.
+
+In v2, an update can carry `cumulativeUsage` on its own, because `used` and `size` are patch fields too. In v1, `used` and `size` are required, so an Agent can send `cumulativeUsage` only when it also knows the current context window state. `cost` has the same limit there.
+
+This RFD does not change `cost`. A session's `cost` [includes the costs of its descendants](/rfds/subagents#cost-covers-descendant-sessions), so `cost` and `cumulativeUsage` on the same update cover the same sessions.
+
+### Usage fields
+
+A `Usage` object holds token counts. A `token_usage` update and each `models` entry carry one, and `cumulativeUsage` has the same fields.
+
+| Field               | Counts                                       | Part of        |
+| ------------------- | -------------------------------------------- | -------------- |
+| `totalTokens`       | All tokens processed: input plus output      |                |
+| `inputTokens`       | All input tokens, including cached input     | `totalTokens`  |
+| `outputTokens`      | All generated tokens, including reasoning    | `totalTokens`  |
+| `cachedReadTokens`  | Input tokens read from the prompt cache      | `inputTokens`  |
+| `cachedWriteTokens` | Input tokens written to the prompt cache     | `inputTokens`  |
+| `thoughtTokens`     | Output tokens spent on thoughts or reasoning | `outputTokens` |
+
+Tokens of every kind count toward these fields, such as image and audio tokens. `Usage` has no separate fields for them.
+
+`totalTokens` is required and non-null. Every other field is optional and nullable. Omission and `null` are equivalent and mean the Agent is not reporting that number.
+
+Each optional field is a part of a larger one, as the last column shows. Leaving one out does not change the larger field, which is complete either way.
+
+- Agents **SHOULD** send `inputTokens` and `outputTokens` when they know them.
+- An Agent that sends both **MUST** send a `totalTokens` equal to `inputTokens + outputTokens`.
+- When `inputTokens` and both cache fields are present, uncached input is `inputTokens - cachedReadTokens - cachedWriteTokens`.
+
+### What each figure is for
+
+The two figures answer different questions, and neither stands in for the other:
+
+|                | `token_usage`                      | `cumulativeUsage`                                   |
+| -------------- | ---------------------------------- | --------------------------------------------------- |
+| Reports        | What a model call used             | What the session and its subagents have used so far |
+| How it changes | Each update is new usage           | Each value replaces the previous one                |
+| Use it for     | What a turn or a subagent is using | The session's total                                 |
+
+**What a turn or a subagent used.** A Client shows this from the `token_usage` updates it receives while the work runs:
+
+- **A turn.** In v1, the updates between sending `session/prompt` and receiving its response. In v2, the updates between the `state_update` that leaves `idle` and the one that returns to it.
+- **A subagent's work.** The updates sent with the subagent's `sessionId`.
+
+Updates that arrive outside a turn, such as those of internal calls made while the session is idle, belong to no turn.
+
+A Client that wants a smoother display, such as a live output-token counter, can add its own estimate of the content streamed since the last update. It **SHOULD** present the result as an estimate.
+
+**The session's total.** A Client shows this from `cumulativeUsage`, as the Agent reports it:
+
+- Clients **SHOULD NOT** add up `token_usage` updates to get a session's total. That sum covers only the updates the Client received. A Client that attaches after the session started, for example with `session/resume`, has missed the earlier ones. The sum also misses the calls that the Agent could not report one by one.
+- Clients **SHOULD NOT** subtract one `cumulativeUsage` value from another to get the usage of a turn. The total includes subagents and background work that are not part of the turn, it can reset, and some runtimes update it only when a turn ends.
+
+### What this RFD leaves out
+
+These were considered and left out:
+
+- **A link to a message.** An update does not name a message. A model call can produce a thought, a message, and several tool calls, or nothing that the Client sees.
+- **The kind of call.** An update does not say that its call was a compaction or another internal call. Runtimes have no common set of kinds.
+- **Cost per update.** Cost stays a running total on `usage_update`. Not every runtime knows the cost of a single model call.
+- **More token categories.** `Usage` has no fields for image or audio tokens, or for cache writes by how long they are kept. Those tokens count toward the existing fields, and most runtimes do not report them separately. An Agent can put provider-specific counts in `_meta`.
+- **The provider.** An update names the model, not the provider that served the call.
+- **Replay.** `token_usage` updates are [not replayed](#why-is-token_usage-not-replayed).
+- **A v1 total without a context window.** v1 requires `used` and `size` on every `usage_update`, so a v1 Agent that does not know the context window cannot report `cumulativeUsage` or `cost`. v1 is stable, so those fields stay required. v2 has no such limit.
+
+The first five can be added later as optional fields, without changing what this RFD defines. Goose's own usage notification has three of them: it names a message, marks compaction calls, and carries a cost.
+
+### Mapping to OpenTelemetry
+
+The `Usage` fields follow the same rules as the [token counters of the OpenTelemetry GenAI semantic conventions](https://github.com/open-telemetry/semantic-conventions-genai/blob/main/docs/gen-ai/gen-ai-token-metrics.md). Input includes cached tokens, output includes reasoning tokens, and the cache and reasoning counts are parts of those two. OpenTelemetry also records these counters once per model call, so a Client can record them from `token_usage` updates:
+
+| ACP                       | OpenTelemetry                                            |
+| ------------------------- | -------------------------------------------------------- |
+| `usage.inputTokens`       | `gen_ai.client.inference.usage.input_tokens`             |
+| `usage.outputTokens`      | `gen_ai.client.inference.usage.output_tokens`            |
+| `usage.cachedReadTokens`  | `gen_ai.client.inference.usage.cache_read.input_tokens`  |
+| `usage.cachedWriteTokens` | `gen_ai.client.inference.usage.cache_write.input_tokens` |
+| `usage.thoughtTokens`     | `gen_ai.client.inference.usage.reasoning.output_tokens`  |
+| `model`                   | The `gen_ai.request.model` attribute                     |
+
+The two differ in a few places:
+
+- OpenTelemetry has no counter for `totalTokens`, which is the sum of its input and output counters.
+- OpenTelemetry splits the input and output counters by modality, such as text, image, and audio. `Usage` has no such split.
+- The OpenTelemetry counters require the provider name and the operation name, which an update does not carry.
+- OpenTelemetry also has histograms that take one value per model call. An update usually reports one call, but it can report several, and it does not say how many.
+
+This mapping is a guide and adds no rules. The FAQ explains [why ACP does not refer to the OpenTelemetry definitions](#why-not-use-the-opentelemetry-token-metrics-directly).
+
+### Runtime mapping notes
+
+The tables below show how the data that specific runtime versions report maps onto these fields. They do not claim that all versions or modes behave the same, or that existing adapters already implement this revision. The Claude Agent SDK and Codex rows were also checked against the current `claude-agent-acp` and `codex-acp` adapters.
+
+Every inspected runtime reports usage once per completed model call, which is when an Agent sends `token_usage`. None reports measured token counts while a call is streaming. The live counters in their own UIs are estimates.
+
+| Runtime                   | Usage per model call                                                                                                                                                                                                                                                                                                                                                              | Subagent calls                                                                                                                                                   |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Claude Agent SDK 0.3.303  | The `message_start` and `message_delta` stream usage of each call, which the SDK sends when `includePartialMessages` is set. The counters of `message_delta` are cumulative for the call, so the last one is the call's usage. A null `parent_tool_use_id` marks the session's own calls. `assistant` messages repeat a call's usage for each content block, so key by message ID | The same stream usage, with the subagent's `parent_tool_use_id`. `task_progress.usage.total_tokens` is the latest input plus output so far, so it cannot be used |
+| Codex (rust-v0.160.1)     | The `last` usage of each `thread/tokenUsage/updated` notification. Codex repeats the notification when a model request starts, so skip one whose `total` did not change. The first notification after a resume or fork can repeat the last call of the inherited history. The usage is not split by model                                                                         | Each child thread's own `thread/tokenUsage/updated`, handled the same way                                                                                        |
+| Gemini CLI 0.67.0-nightly | The `Finished.usageMetadata` of each response in the main session                                                                                                                                                                                                                                                                                                                 | Not available per subagent. The telemetry total by role is per process                                                                                           |
+| GitHub Copilot CLI        | The main agent's `assistant.usage` events                                                                                                                                                                                                                                                                                                                                         | The `assistant.usage` events with the subagent's `agentId`                                                                                                       |
+| OpenCode                  | The root session's `step.ended` usage                                                                                                                                                                                                                                                                                                                                             | The child session's `step.ended` usage                                                                                                                           |
+| Goose                     | The `MessageUsage` events                                                                                                                                                                                                                                                                                                                                                         | Not available. Subagent sessions report no usage events to the parent                                                                                            |
+| Cline                     | The change in the lead agent's running totals between `AgentUsageEvent` events                                                                                                                                                                                                                                                                                                    | The same running totals of the subagent, identified by `agentId`                                                                                                 |
+| Qwen Code 0.26.0          | The main session's per-round `usageMetadata`                                                                                                                                                                                                                                                                                                                                      | The subagent's `USAGE_METADATA` events. `tokenCount` covers output tokens only                                                                                   |
+| Kimi CLI                  | The per-step `StatusUpdate.token_usage`                                                                                                                                                                                                                                                                                                                                           | The subagent's own `StatusUpdate`, wrapped in `SubagentEvent`                                                                                                    |
+
+Some runtimes count a token category on its own, where `Usage` counts it as part of a larger field. The Claude Agent SDK and OpenCode report cached tokens apart from input, so an adapter adds them to `inputTokens`. Gemini CLI and OpenCode report reasoning tokens apart from output, so an adapter adds them to `outputTokens`. Cline's input token counts mean different things for different providers, so an adapter has to convert them.
+
+| Runtime                         | Source for `cumulativeUsage`                                                                                                                                                                                                                                                                         |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Claude Agent SDK 0.3.293        | `modelUsage` on each `result`, summed across models, covers the session's own calls, subagents and internal calls. It is a running total of the query. A resumed query continues from the totals saved in its transcript, and `/clear` restarts it. Its entries by model are the source for `models` |
+| Codex (openai/codex `34420d42`) | Each thread's `total` covers only its own calls and continues across a resume. Add the totals of the child threads. A forked thread starts from the total of its history, which is not its own usage                                                                                                 |
+| Gemini CLI 0.66.0-nightly       | An in-memory total covers subagents and internal calls, but it is per process, not per session. Do not use it when the process hosts other sessions                                                                                                                                                  |
+| GitHub Copilot CLI 1.0.98       | `session.usage.getMetrics` covers subagents and compaction and persists across resume                                                                                                                                                                                                                |
+| OpenCode 2.0.31                 | Totals exist per session and exclude child sessions. Add the totals of the child sessions, as OpenCode already does for `cost`                                                                                                                                                                       |
+| Goose (block/goose `1b12093f`)  | Accumulated totals over the session and its subagent sessions, excluding some internal calls                                                                                                                                                                                                         |
+| Cline CLI 3.0.72                | `aggregateUsage` covers subagents and teammates, but not compaction                                                                                                                                                                                                                                  |
+| Qwen Code 0.25.2                | A per-session total covers subagents and internal calls, with per-subagent detail                                                                                                                                                                                                                    |
+
+In the inspected versions, Amp, Kimi CLI, and Cursor keep no running total for a session and its subagents. Agents in that position add up the calls they know of.
+
+## Shiny future
+
+> How will things play out once this feature exists?
+
+**For Users:**
+
+- Users can see how many tokens a turn has used, while it runs and after it ends, and how many the session has used in total, including delegated work
+- Users can see each subagent's usage next to its work
+- Users can see how much of a turn's usage was reasoning, and how much of its input came from the cache
+
+**For Client Implementations:**
+
+- Clients can show what a turn is using while it runs, and what it used when it ends, from one kind of update
+- Clients get a session's total from the Agent, without adding anything up
+- Clients can rely on the same field meanings across Agents and providers
+- Clients can distinguish context window state, token usage, and running totals
+- Clients can show usage by model
+
+**For Agent Implementations:**
+
+- Agents pass on the usage that their runtime reports for each model call, without deciding what a turn covers
+- Agents can omit the fields they cannot calculate
+- Agents report a session's total from the count that they or their runtime keep
+
+## Implementation details and plan
+
+> Tell me more about your implementation. What is your detailed implementation plan?
+
+1. Update `Usage` in v1 and v2. Make `inputTokens` and `outputTokens` optional and nullable, and document what each field counts and which field it is part of. This replaces the v1 field descriptions that describe totals across the session.
+2. Add a `TokenUsage` variant to `SessionUpdate` in v1 and v2, with discriminator `sessionUpdate: "token_usage"`, a required `usage` field, and an optional, nullable `model` field. Give the v2 variant an `x-state` hint. Add the optional, nullable `tokenUsage` field to v1 `ClientSessionCapabilities`, with a new `TokenUsageCapabilities` type.
+3. Remove the unstable `usage` field from the v1 `PromptResponse` and the v2 idle `state_update`.
+4. Add the optional `cumulativeUsage` field to `UsageUpdate` in v1 and v2, as a patch field. Its type is a new `CumulativeUsage`, which has the `Usage` fields and an optional, nullable `models` list. Each entry is a new `ModelUsage` type with a required `model` and a required `usage`.
+5. Gate the new types and fields in the Rust crate behind an `unstable_token_usage` feature, which replaces `unstable_end_turn_token_usage`.
+6. Regenerate the schemas and update the `draft/` protocol pages: the v1 prompt turn page, the v2 prompt lifecycle page, the subagents pages of both versions, and the lists of experimental features on the v2 overview and extensibility pages. On the v2 prompt lifecycle page, `token_usage` replaces the end-turn token usage section. On the v2 session setup page, add `token_usage` to the updates that replay does not include. Update the note on `usage` in the v2 migration guide.
+7. Update the Subagent Sessions RFD, which mentions `usage` on the idle state, and cross-link it and the Session Context Size and Cost RFD to this RFD.
+8. Update the example Agents and Clients, and validate the mappings against the Claude and Codex adapters, including subagents and resume.
+
+## Frequently asked questions
+
+> What questions have arisen over the course of authoring this document or during subsequent discussions?
+
+### Why keep this as a separate RFD?
+
+Token accounting raises different questions from context window and cost reporting: which model calls an Agent reports, on which session, and what a session's total covers. Keeping this RFD separate let context size and cost reach the Completed stage without waiting for these questions to be settled.
+
+### Why report usage per model call instead of per turn?
+
+Every provider and every inspected runtime reports usage per model call. A turn's usage is a sum that the Agent works out from those calls, and Agents drew its boundary differently: the last call, the turn, or the whole session. When the Agent reports the calls, there is no boundary for it to draw.
+
+Reporting at the end of a turn also has problems of its own:
+
+- **The v2 idle state is not an event.** `state_update` describes the session's current state, and Agents can send the same state again. The v2 prompt lifecycle says it [is not an event for an individual prompt or model call](/protocol/v2/draft/prompt-lifecycle#session-states). A figure on the idle state needs rules for repeats, for the copy on the parent's `subagent_update`, and for the state sent after a resume.
+- **Some tokens have no turn.** A v1 `session/prompt` that fails returns a JSON-RPC error. Work can run without a prompt, or while the session is idle. Internal calls are not part of the work the user asked for. A per-turn figure reports none of these.
+- **Progress needs a second mechanism.** A figure that arrives when the turn ends says nothing while it runs. A separate figure for the turn so far then needs rules for how the final one replaces it.
+
+One update per call avoids all three. It also names the model of each call, so a Client can show usage by model when a turn uses more than one.
+
+### Why remove `usage` from the end of a turn instead of redefining it?
+
+Agents already send that field with different meanings. They disagree on which calls it covers. The Claude and Codex adapters also send its `inputTokens` without cached tokens, where this RFD counts cached tokens as input.
+
+If the field kept its name and place under a new definition, a Client that reads it could not tell whether the Agent follows that definition. Only Agents that implement this RFD send `token_usage`. The field is unstable, so it can be removed.
+
+### Why two figures instead of one?
+
+What a turn used and what a session has used in total are different questions. Neither figure can be worked out reliably from the other, as [What each figure is for](#what-each-figure-is-for) explains.
+
+Runtimes already report both. Codex's `thread/tokenUsage/updated` notification carries the usage of the last call next to the thread's total. Goose sends the usage of each message in one notification and accumulated totals in another.
+
+### Why does `token_usage` report new usage and not a running total for the turn?
+
+A running total for the turn would let a Client that attaches while work is running catch up from one update. It would also bring back the problems of [reporting per turn](#why-report-usage-per-model-call-instead-of-per-turn), because the Agent would have to decide where a turn starts and ends.
+
+An update that reports only new usage leaves that to the Client, which knows what it is showing. The downside is that a Client only knows the updates it received.
+
+### Why is `token_usage` not replayed?
+
+Replay sends a session's history again: messages, tool calls, plans, and the other things that have an ID. A Client can match what it receives to what it already holds by that ID. A `token_usage` update has no ID, and each one is new usage. A Client that received one twice would count it twice, for example when it resumes with a replay after a lost connection.
+
+Replay would also require an Agent to store the usage of every model call for as long as it keeps the session.
+
+The downside is that a Client cannot show what an earlier turn used after it loads or resumes a session. It still gets the session's total from `cumulativeUsage`, which the Agent sends as current state. Replay would need an ID on each update, as Goose has by keying its notification by message ID. A later revision can add that.
+
+### Why does a session not report its subagents' calls?
+
+A subagent is a session of its own, and its updates already arrive with its own `sessionId`. Repeating its calls on the parent would count them twice for a Client that shows both. A subagent can also keep running after the parent's turn ends, so its calls do not fit inside the parent's work.
+
+### Why are the calls of unexposed subagents reported on the parent?
+
+The Client has no session for such a subagent. From the Client's side, those calls are part of the parent's work, like the model calls that a tool makes. Reporting them on the closest session the Client can see means that every call the Agent knows of is reported once.
+
+An earlier revision of this RFD left them out of the parent's usage, because an adapter would have had to add them up and decide which parent turn a background subagent belonged to. With one update per call, there is nothing to add up or assign.
+
+### Why does the Agent keep the total, and not the Client?
+
+The Agent is there from the start of the session. It knows of the calls made before a Client attached, and of the calls it cannot report one by one. An Agent can also keep its total across a resume, which a Client that attaches later cannot.
+
+Agents already do this for cost. OpenCode adds the cost of a session's child sessions to the `cost` it reports, and Goose reports accumulated totals from its own session store.
+
+An earlier revision of this RFD only allowed a total that the runtime measured itself. Agents whose runtime keeps no such total would have had nothing to report, and their Clients would have added up the updates instead.
+
+### Why is each optional token field part of a larger one?
+
+It makes leaving a field out safe. The larger field is still complete, and the Agent just does not report how it splits.
+
+The alternative is fields that do not overlap, where the total is the sum of all of them. An Agent that cannot separate cached input from other input, or reasoning from other output, would then have nowhere correct to put those tokens.
+
+### Why is `totalTokens` the only required field?
+
+A required total gives every `Usage` one number that a Client can show, and it lets every other field be optional. `inputTokens` and `outputTokens` are parts of `totalTokens` in the same way that the cache fields are parts of `inputTokens`.
+
+Some sources only know a total. For example, GitHub Copilot CLI's `subagent.completed` event reports a subagent's `totalTokens` without an input and output split. An Agent can report that total instead of dropping it.
+
+### Why is `token_usage` not part of `usage_update`?
+
+`usage_update` reports session state, where a newer value replaces the older one: context size, cumulative cost, and a running total of tokens. `token_usage` reports something that happened, and each update is new usage. One update could not hold both without a Client mistaking one for the other.
+
+In v1, `usage_update` also requires `used` and `size`, so an Agent that does not know the context window could not report token usage on it.
+
+### Why not use the OpenTelemetry token metrics directly?
+
+The OpenTelemetry counters count the same thing by the same rules, and this RFD keeps its fields [aligned with them](#mapping-to-opentelemetry). They cannot replace `token_usage`:
+
+- **They are telemetry, not a message in the session.** An exporter sends aggregated counters to a collector. The counters carry no session ID, so a Client could not tell which session, subagent, or turn they belong to.
+- **They are still changing.** The conventions are in Development status. ACP defines its fields itself, so that a change there does not change ACP.
+- **They need attributes that an update does not carry.** The counters require the provider name and the operation name.
+
+### Why does `token_usage` report only measured tokens?
+
+Runtimes report usage when a model call completes. Live counters, such as the token counters in the Claude Code and Qwen Code spinners, estimate output from streamed characters and are corrected when the call completes. An Agent cannot take back an update once it has sent it. The Client also receives the same chunks and can make the same estimate.
+
+Reasoning that is not streamed, such as redacted or summarized thinking, is the one case a Client cannot estimate. Some runtimes expose their own estimate, such as the Claude Agent SDK's `thinking_tokens` messages. Carrying it is out of scope for this RFD. It can be added later as a separate field or update without changing `Usage`.
+
+### What alternative approaches did you consider, and why did you settle on this one?
+
+Alternatives that have their own question above are not repeated here.
+
+#### Usage when a turn ends, with a separate update for the turn so far
+
+Earlier revisions of this RFD kept `usage` on the `session/prompt` response and the idle `state_update`. They added a `turn_usage_update` that reported the turn's usage so far while the turn ran. [Why report usage per model call instead of per turn?](#why-report-usage-per-model-call-instead-of-per-turn) explains why this revision moved away from it.
+
+#### A scope field declared by the Agent
+
+Each Agent could declare whether its usage covers only the session or also its subagents. Rejected because Clients would have to handle both and could not compare Agents.
+
+#### Token fields that do not overlap
+
+Every field could count separate tokens, so that `totalTokens` is the sum of uncached input, cache reads, cache writes, visible output, and reasoning. Each category then has its own field, and none has to be worked out by subtraction.
+
+Rejected because leaving a field out becomes ambiguous, and providers that only report the larger numbers could not report correctly, as [the question above](#why-is-each-optional-token-field-part-of-a-larger-one) explains. Mixing the two approaches, such as separate input fields with overlapping output fields, was rejected as inconsistent.
+
+#### Provider-specific data
+
+Passing each provider's usage through as it is keeps all the information, but every Client would have to understand every provider.
+
+## Revision history
+
+- 2026-12-09: Report usage per model call on a new `token_usage` session update, instead of per turn. Remove `usage` from the end of a turn and the `turn_usage_update` update. Keep the `models` breakdown only on `cumulativeUsage`. An update names its model in `model`, which Agents send when they know it. Say what each figure is for: `token_usage` for what a turn or a subagent used, and `cumulativeUsage` for a session's total. Let Agents add up `cumulativeUsage` when their runtime keeps no total. Report internal calls, and report the calls of unexposed subagents on the closest session the Client can see. In v2, `cumulativeUsage` can be sent without `used` and `size`. Settle the open questions: `token_usage` is not replayed, and an update carries no message, kind of call, or cost. Add a mapping to the OpenTelemetry token counters. Describe the status quo by what runtimes report, and check the Claude and Codex mapping rows against their adapters.
+- 2026-12-07: Rename the RFD from "End-Turn Token Usage" to "Token Usage". Align with the current protocol. A session's `cost` now includes its descendants, so `cumulativeUsage` is described as covering the same sessions, and Clients do not add a child's value to an ancestor's. Note where the versions differ on omission and `null` for `usage_update`. Add a list of terms and reword for consistency.
+- 2026-11-02: Define per-turn usage as the session's own main loop for one turn, excluding subagents and internal calls. Add subagent usage on the subagent's own turn-completion signal. Report usage on the transition into idle, with repeats replacing rather than adding. Add `turn_usage_update` for provisional per-turn usage while a work period is running, including running subagents on their own sessions, gated in v1 behind `clientCapabilities.session.turnUsage`. Add optional `cumulativeUsage` to `usage_update`. Define token fields as breakdowns and make `totalTokens` the only required field. Add an optional `models` breakdown of `Usage` by model. Add in-turn provider mapping notes.
+- 2026-06-02: Split from the original combined session usage and context RFD for separate draft discussion.

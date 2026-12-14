@@ -342,6 +342,73 @@ mod schema_annotation_tests {
     }
 
     #[test]
+    fn generated_auth_status_schema_is_available_without_unstable_features() {
+        let schema = root_schema_value();
+        for (name, method) in [
+            ("AuthStatusRequest", Some("auth/status")),
+            ("AuthStatusResponse", Some("auth/status")),
+            ("AuthStatusUpdateNotification", Some("auth/status_update")),
+            ("AuthState", None),
+            ("AuthAccount", None),
+            ("AuthStatusCapabilities", None),
+        ] {
+            let def = def_schema(&schema, name);
+            let description = def["description"]
+                .as_str()
+                .unwrap_or_else(|| panic!("`{name}` has no description"));
+            assert!(!description.contains("UNSTABLE"), "{name}");
+            assert_eq!(
+                def.get("x-method").and_then(Value::as_str),
+                method,
+                "{name}"
+            );
+        }
+
+        // Clients act on `state`, so it is required and has no fallback.
+        // Everything in `accounts` is display information.
+        for name in ["AuthStatusResponse", "AuthStatusUpdateNotification"] {
+            assert_eq!(
+                def_schema(&schema, name)["required"],
+                serde_json::json!(["state"])
+            );
+            assert_no_extension(
+                property_schema(&schema, name, "state"),
+                DEFAULT_ON_ERROR_EXTENSION,
+            );
+            for extension in [DEFAULT_ON_ERROR_EXTENSION, SKIP_INVALID_ITEMS_EXTENSION] {
+                assert_bool_extension(property_schema(&schema, name, "accounts"), extension);
+            }
+        }
+        assert_eq!(
+            def_schema(&schema, "AuthAccount")["required"],
+            serde_json::json!(["label"])
+        );
+        let states = def_schema(&schema, "AuthState")["anyOf"]
+            .as_array()
+            .unwrap();
+        for state in [
+            "authenticated",
+            "unauthenticated",
+            "not_required",
+            "unknown",
+        ] {
+            assert!(states.iter().any(|variant| variant["const"] == state));
+        }
+
+        let capability = property_schema(&schema, "AgentAuthCapabilities", "status");
+        assert!(schema_contains_ref(
+            capability,
+            "#/$defs/AuthStatusCapabilities"
+        ));
+        assert!(
+            !capability["description"]
+                .as_str()
+                .unwrap()
+                .contains("UNSTABLE")
+        );
+    }
+
+    #[test]
     fn generated_notice_schema_is_available_without_unstable_features() {
         let schema = root_schema_value();
         let notice = def_schema(&schema, "Notice");
@@ -850,7 +917,7 @@ mod schema_annotation_tests {
         assert!(schema_contains_ref(anchor, "#/$defs/CursorAnchor"));
         assert_no_extension(anchor, DEFAULT_ON_ERROR_EXTENSION);
 
-        // A malformed cursor ID fails `session/fork`. It never forks the whole session.
+        // A malformed cursor ID fails `session/fork`.
         let cursor_id = property_schema(&schema, "ForkSessionRequest", "cursorId");
         assert!(schema_contains_ref(cursor_id, "#/$defs/CursorId"));
         assert_no_extension(cursor_id, DEFAULT_ON_ERROR_EXTENSION);
@@ -1631,8 +1698,8 @@ mod schema_annotation_tests {
     /// owner to a list of rules. The `session` rules write to the session of
     /// the message. The `agent` rules write to what the Client holds about the
     /// Agent as a whole. An empty map means no change. Each rule has an
-    /// `action` (`upsert`, `append`, `replace`, or `remove`) and names what it
-    /// writes:
+    /// `action` (`upsert`, `append`, `replace`, `remove`, or `rewind`) and names
+    /// what it writes:
     ///
     /// - `target` is the part of the session, or of the Agent's state.
     /// - `id` is the field holding the ID of the target. A target there is only
@@ -1643,6 +1710,11 @@ mod schema_annotation_tests {
     ///   writes the whole update, params, or result.
     ///
     /// A field is a dotted path into the schema that has the hint.
+    ///
+    /// A `rewind` rule names a cursor as its target. It removes that cursor and
+    /// everything the session holds after the cursor's position. That is every
+    /// entity a cursor can be anchored to, what the Client holds only through
+    /// such an entity, and the cursors anchored to one.
     ///
     /// No `session` rule names the session, because it is always in
     /// `sessionId`. A rule on a `session/update` variant writes to the session
@@ -1831,7 +1903,7 @@ mod schema_annotation_tests {
                     let (Some(name), Some(action)) = (get("target"), get("action")) else {
                         panic!("a rule needs an action and a target: {rule}");
                     };
-                    if action == "remove" || get("field").is_some() {
+                    if matches!(action, "remove" | "rewind") || get("field").is_some() {
                         continue;
                     }
                     let target = Target {
@@ -1894,9 +1966,11 @@ mod schema_annotation_tests {
                     "upsert" | "replace" => true,
                     "append" => field.is_some() && value.is_some(),
                     "remove" => field.is_none() && value.is_none(),
+                    // Only a cursor names a position to rewind to.
+                    "rewind" => written == "cursor" && field.is_none() && value.is_none(),
                     _ => panic!("{name}: unknown {STATE} action {action}"),
                 };
-                assert!(complete, "{name}: {action} has the wrong keys");
+                assert!(complete, "{name}: {action} has the wrong keys or target");
 
                 let target = targets
                     .get(written)
@@ -1910,7 +1984,7 @@ mod schema_annotation_tests {
                         appends_to(field, value.unwrap()),
                         "{name}: the value cannot be appended to the field"
                     ),
-                    None if action != "remove" => assert_eq!(
+                    None if !matches!(action, "remove" | "rewind") => assert_eq!(
                         action, target.action,
                         "{name}: {written} is written whole with another action elsewhere"
                     ),
@@ -2977,12 +3051,14 @@ or Client **MAY** ignore a `$/` notification it cannot act on."
         }
 
         fn get_type_string(schema: &Value) -> String {
-            // An unconstrained JSON Schema (possibly with only a description)
-            // accepts every JSON value, not only objects.
-            if schema
-                .as_object()
-                .is_some_and(|fields| fields.keys().all(|key| key == "description"))
-            {
+            // An unconstrained JSON Schema accepts every JSON value, not only
+            // objects. A description and `x-` extension annotations do not
+            // constrain it.
+            if schema.as_object().is_some_and(|fields| {
+                fields
+                    .keys()
+                    .all(|key| key == "description" || key.starts_with("x-"))
+            }) {
                 return "\"any\"".to_string();
             }
 
@@ -3103,11 +3179,27 @@ or Client **MAY** ignore a `$/` notification it cannot act on."
         }
 
         fn escape_mdx(text: &str) -> String {
-            text.replace('|', "\\|")
-                .replace('<', "&lt;")
-                .replace('>', "&gt;")
-                .replace('{', "\\{")
-                .replace('}', "\\}")
+            let mut escaped = String::with_capacity(text.len());
+            // Braces start an MDX expression in prose and need escaping there.
+            // Inline code is literal, so an escape inside it would be shown.
+            let mut in_code = false;
+            for character in text.chars() {
+                match character {
+                    '`' => {
+                        in_code = !in_code;
+                        escaped.push(character);
+                    }
+                    '|' => escaped.push_str("\\|"),
+                    '<' => escaped.push_str("&lt;"),
+                    '>' => escaped.push_str("&gt;"),
+                    '{' | '}' if !in_code => {
+                        escaped.push('\\');
+                        escaped.push(character);
+                    }
+                    _ => escaped.push(character),
+                }
+            }
+            escaped
         }
 
         fn escape_description(text: &str) -> String {
@@ -3246,6 +3338,7 @@ or Client **MAY** ignore a `$/` notification it cannot act on."
                 "session/list" => self.agent.get("ListSessionsRequest").unwrap(),
                 "session/delete" => self.agent.get("DeleteSessionRequest").unwrap(),
                 "session/fork" => self.agent.get("ForkSessionRequest").unwrap(),
+                "session/rewind" => self.agent.get("RewindSessionRequest").unwrap(),
                 "session/archive" => self.agent.get("ArchiveSessionRequest").unwrap(),
                 "session/unarchive" => self.agent.get("UnarchiveSessionRequest").unwrap(),
                 "session/status" => self.agent.get("SessionStatusRequest").unwrap(),
@@ -3268,6 +3361,7 @@ or Client **MAY** ignore a `$/` notification it cannot act on."
                 "logout" => self.agent.get("LogoutRequest").unwrap(),
                 "auth/logout" => self.agent.get("LogoutAuthRequest").unwrap(),
                 "auth/status" => self.agent.get("AuthStatusRequest").unwrap(),
+                "quota/status" => self.agent.get("QuotaStatusRequest").unwrap(),
                 "mcp/message" => self.agent.get("MessageMcpNotification").unwrap(),
                 _ => panic!("Introduced a method? Add it here :)"),
             }
@@ -3295,6 +3389,7 @@ or Client **MAY** ignore a `$/` notification it cannot act on."
                     self.client.get("CompleteElicitationNotification").unwrap()
                 }
                 "auth/status_update" => self.client.get("AuthStatusUpdateNotification").unwrap(),
+                "quota/status_update" => self.client.get("QuotaStatusUpdateNotification").unwrap(),
                 "mcp/message" => self.client.get("MessageMcpRequest").unwrap(),
                 _ => panic!("Introduced a method? Add it here :)"),
             }
@@ -3375,6 +3470,10 @@ or Client **MAY** ignore a `$/` notification it cannot act on."
             )
         });
 
+        side_docs_from_rustdoc(&doc)
+    }
+
+    fn side_docs_from_rustdoc(doc: &Value) -> SideDocs {
         let mut side_docs = SideDocs::default();
 
         if let Some(index) = doc["index"].as_object() {
@@ -3411,6 +3510,7 @@ or Client **MAY** ignore a `$/` notification it cannot act on."
             return false;
         };
 
+        let filename = filename.replace('\\', "/");
         if cfg!(feature = "unstable_protocol_v2") {
             filename.starts_with("src/v2/")
                 || filename.starts_with("agent-client-protocol-schema/src/v2/")
@@ -3422,9 +3522,120 @@ or Client **MAY** ignore a `$/` notification it cannot act on."
 
     #[cfg(test)]
     mod tests {
-        use super::{MarkdownGenerator, schema_rustdoc_path};
-        use serde_json::json;
+        use super::{
+            MarkdownGenerator, is_current_protocol_item, schema_rustdoc_path,
+            side_docs_from_rustdoc,
+        };
+        use serde_json::{Map, json};
         use std::path::Path;
+
+        #[test]
+        fn matches_only_current_protocol_paths_with_either_separator() {
+            for version in ["v1", "v2"] {
+                for prefix in ["src", "agent-client-protocol-schema/src"] {
+                    let filename = format!("{prefix}/{version}/agent.rs");
+                    for filename in [filename.clone(), filename.replace('/', "\\")] {
+                        assert_eq!(
+                            is_current_protocol_item(&json!({"span": {"filename": filename}})),
+                            (version == "v2") == cfg!(feature = "unstable_protocol_v2"),
+                            "{filename}"
+                        );
+                    }
+                }
+            }
+        }
+
+        #[test]
+        fn rejects_missing_spans_and_near_miss_protocol_paths() {
+            for item in [
+                json!({}),
+                json!({"span": null}),
+                json!({"span": {}}),
+                json!({"span": {"filename": null}}),
+                json!({"span": {"filename": 42}}),
+            ] {
+                assert!(!is_current_protocol_item(&item), "{item}");
+            }
+            for filename in [
+                "src/v20/agent.rs",
+                "src/v10/agent.rs",
+                "other/src/v1/agent.rs",
+                "other/src/v2/agent.rs",
+                "agent-client-protocol-schema/src/v10/agent.rs",
+                "agent-client-protocol-schema/src/v20/agent.rs",
+                "src/v1",
+                "src/v2",
+                "",
+            ] {
+                for filename in [filename.to_string(), filename.replace('/', "\\")] {
+                    assert!(
+                        !is_current_protocol_item(&json!({"span": {"filename": filename}})),
+                        "{filename}"
+                    );
+                }
+            }
+        }
+
+        #[test]
+        fn extracts_current_protocol_method_docs_by_side() {
+            let agent: &[&str] = &["ClientRequest", "ClientNotification"];
+            let client: &[&str] = &["AgentRequest", "AgentNotification"];
+            let proxy: &[&str] = &["ProxyRequest", "ProxyNotification"];
+            let protocol: &[&str] = &["ProtocolLevelNotification"];
+
+            let mut index = Map::new();
+            let mut insert_item = |item| {
+                let id = index.len();
+                index.insert(id.to_string(), item);
+                id
+            };
+            for (file, names) in [
+                ("agent.rs", agent),
+                ("client.rs", client),
+                ("proxy.rs", proxy),
+                ("protocol_level.rs", protocol),
+            ] {
+                for version in ["v1", "v2"] {
+                    let filename = format!(r"agent-client-protocol-schema\src\{version}\{file}");
+                    for name in names {
+                        let shared = insert_item(json!({
+                            "name": format!("{name}Shared"),
+                            "docs": format!("{version} {name} docs")
+                        }));
+                        let unique = insert_item(json!({
+                            "name": format!("{name}{version}Only"),
+                            "docs": format!("{version} only")
+                        }));
+                        insert_item(json!({
+                            "name": name,
+                            "span": {"filename": filename},
+                            "inner": {"enum": {"variants": [shared, unique]}}
+                        }));
+                    }
+                }
+            }
+
+            let active = crate::PROTOCOL_VERSION_DIR;
+            let side_docs = side_docs_from_rustdoc(&json!({"index": index}));
+            for (docs, names) in [
+                (&side_docs.agent, agent),
+                (&side_docs.client, client),
+                (&side_docs.proxy, proxy),
+                (&side_docs.protocol, protocol),
+            ] {
+                assert_eq!(docs.len(), names.len() * 2);
+                for name in names {
+                    assert_eq!(
+                        docs[&format!("{name}Shared")],
+                        format!("{active} {name} docs")
+                    );
+                    assert_eq!(
+                        docs[&format!("{name}{active}Only")],
+                        format!("{active} only")
+                    );
+                }
+            }
+        }
 
         #[test]
         fn reads_schema_rustdoc_path_from_cargo_artifacts() {
@@ -3449,10 +3660,31 @@ or Client **MAY** ignore a `$/` notification it cannot act on."
         }
 
         #[test]
+        fn escape_mdx_keeps_braces_in_inline_code() {
+            // MDX reads braces in prose as an expression, so they are escaped.
+            assert_eq!(
+                MarkdownGenerator::escape_mdx("Send {} or <T> | none"),
+                "Send \\{\\} or &lt;T&gt; \\| none"
+            );
+            // Inline code is literal: a backslash there is shown to the reader.
+            assert_eq!(
+                MarkdownGenerator::escape_mdx("Supplying `{}` means {yes}. Use `{ \"a\": {} }`."),
+                "Supplying `{}` means \\{yes\\}. Use `{ \"a\": {} }`."
+            );
+        }
+
+        #[test]
         fn unconstrained_json_schema_renders_any_value() {
             assert_eq!(MarkdownGenerator::get_type_string(&json!({})), "\"any\"");
             assert_eq!(
                 MarkdownGenerator::get_type_string(&json!({"description": "Opaque MCP result"})),
+                "\"any\""
+            );
+            assert_eq!(
+                MarkdownGenerator::get_type_string(&json!({
+                    "description": "Raw input parameters sent to the tool.",
+                    "x-deserialize-default-on-error": true
+                })),
                 "\"any\""
             );
             assert_eq!(

@@ -55,7 +55,7 @@ Agents are programs that use generative AI to autonomously modify code. They typ
   post={[<a href="/protocol/v1/draft/schema#initialize">Schema</a>]}
 >
   [Negotiate versions and exchange
-  capabilities.](/protocol/v1/draft/initialization).
+  capabilities](/protocol/v1/draft/initialization).
 </ResponseField>
 
 <ResponseField
@@ -92,6 +92,40 @@ Agents are programs that use generative AI to autonomously modify code. They typ
 </ResponseField>
 
 <ResponseField
+  name="session/list"
+  post={[<a href="/protocol/v1/draft/schema#session%2Flist">Schema</a>]}
+>
+  [List known sessions](/protocol/v1/draft/session-list) (requires
+  `agentCapabilities.sessionCapabilities.list` capability).
+</ResponseField>
+
+<ResponseField
+  name="session/resume"
+  post={[<a href="/protocol/v1/draft/schema#session%2Fresume">Schema</a>]}
+>
+  [Resume an existing session without replaying
+  history](/protocol/v1/draft/session-setup#resuming-sessions) (requires
+  `agentCapabilities.sessionCapabilities.resume` capability).
+</ResponseField>
+
+<ResponseField
+  name="session/close"
+  post={[<a href="/protocol/v1/draft/schema#session%2Fclose">Schema</a>]}
+>
+  [Close an active
+  session](/protocol/v1/draft/session-setup#closing-active-sessions) (requires
+  `agentCapabilities.sessionCapabilities.close` capability).
+</ResponseField>
+
+<ResponseField
+  name="session/delete"
+  post={[<a href="/protocol/v1/draft/schema#session%2Fdelete">Schema</a>]}
+>
+  [Delete a session](/protocol/v1/draft/session-delete) (requires
+  `agentCapabilities.sessionCapabilities.delete` capability).
+</ResponseField>
+
+<ResponseField
   name="logout"
   post={[<a href="/protocol/v1/draft/schema#logout">Schema</a>]}
 >
@@ -101,11 +135,38 @@ Agents are programs that use generative AI to autonomously modify code. They typ
 </ResponseField>
 
 <ResponseField
+  name="auth/status"
+  post={[<a href="/protocol/v1/draft/schema#auth%2Fstatus">Schema</a>]}
+>
+  [Query the Agent's authentication
+  status](/protocol/v1/draft/authentication#authentication-status) (requires
+  `agentCapabilities.auth.status` capability).
+</ResponseField>
+
+<ResponseField
   name="session/set_mode"
   post={[<a href="/protocol/v1/draft/schema#session%2Fset_mode">Schema</a>]}
 >
   [Switch between agent operating
   modes](/protocol/v1/draft/session-modes#setting-the-current-mode).
+</ResponseField>
+
+<ResponseField
+  name="session/set_config_option"
+  post={[
+    <a href="/protocol/v1/draft/schema#session%2Fset_config_option">Schema</a>,
+  ]}
+>
+  [Change a session configuration
+  option](/protocol/v1/draft/session-config-options#from-the-client).
+</ResponseField>
+
+<ResponseField
+  name="session/set_title"
+  post={[<a href="/protocol/v1/draft/schema#session%2Fset_title">Schema</a>]}
+>
+  [Set the title of a session](/protocol/v1/draft/session-titles) (requires
+  `agentCapabilities.sessionCapabilities.title` capability).
 </ResponseField>
 
 ### Notifications
@@ -211,6 +272,15 @@ Clients provide the interface between users and agents. They are typically code 
 </ResponseField>
 
 <ResponseField
+  name="auth/status_update"
+  post={[<a href="/protocol/v1/draft/schema#auth%2Fstatus_update">Schema</a>]}
+>
+  [Report a change to the Agent's authentication
+  status](/protocol/v1/draft/authentication#status-updates) (no response
+  expected).
+</ResponseField>
+
+<ResponseField
   name="session/update"
   post={[<a href="/protocol/v1/draft/schema#session%2Fupdate">Schema</a>]}
 >
@@ -222,11 +292,15 @@ Clients provide the interface between users and agents. They are typically code 
 - [Plans](/protocol/v1/draft/agent-plan)
 - [Available commands updates](/protocol/v1/draft/slash-commands#advertising-commands)
 - [Mode changes](/protocol/v1/draft/session-modes#from-the-agent)
+- [Config option updates](/protocol/v1/draft/session-config-options#from-the-agent)
+- [Session info updates](/protocol/v1/draft/session-list#updating-session-metadata)
+- [Session usage updates](/protocol/v1/draft/prompt-turn#session-usage-updates)
 - [User-facing notices](/protocol/v1/draft/prompt-turn#session-notices)
 - [Context compactions](/protocol/v1/draft/prompt-turn#session-compaction)
 - [Subagent sessions](/protocol/v1/draft/subagents)
 - [Prompt suggestions](/protocol/v1/draft/prompt-turn#prompt-suggestions-unstable) (unstable)
 - [Session cursors](/protocol/v1/draft/prompt-turn#session-cursors-unstable) (unstable)
+- [Session rewinds](/rfds/session-rewind) (unstable)
 
 </ResponseField>
 

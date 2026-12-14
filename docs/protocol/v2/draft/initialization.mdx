@@ -269,6 +269,17 @@ The Client opts in to other content types with the following fields. They have t
   Learn more about Skills
 </Card>
 
+<ParamField path="session.rewind" type="SessionRewindCapabilities Object">
+  The Client handles `session_rewound` session updates. Omitted or `null` means
+  unsupported, and `{}` means supported. Agents **MUST NOT** send
+  `session_rewound` without this capability, and **MUST NOT** advertise
+  `capabilities.rewind` on a cursor without it.
+</ParamField>
+
+<Card icon="rotate-left" horizontal href="/rfds/session-rewind">
+  Learn more about Session Rewind
+</Card>
+
 ### Agent capabilities
 
 The Agent **SHOULD** specify whether it supports the following capabilities:
@@ -287,10 +298,10 @@ The Agent **SHOULD** specify whether it supports the following capabilities:
 </ResponseField>
 
 <ResponseField name="auth.status" type="AuthStatusCapabilities Object">
-  **Unstable.** The [`auth/status`](/rfds/get-auth-state) method and the
-  `auth/status_update` notification are available. Omitted or `null` both mean
-  the Agent does not advertise support. Supplying an empty object means the
-  Agent supports them.
+  The Agent supports
+  [`auth/status`](/protocol/v2/draft/authentication#authentication-status) and
+  can send `auth/status_update`. Omitted or `null` means the Agent does not
+  advertise support. Supplying `{}` means the Agent supports both.
 </ResponseField>
 
 <ResponseField name="providers" type="ProvidersCapabilities Object">
@@ -298,6 +309,13 @@ The Agent **SHOULD** specify whether it supports the following capabilities:
   `providers/disable`. Omitted or `null` means unsupported. Supplying `{}` means
   supported. Clients **MUST NOT** call these methods unless this capability is
   present, even if their SDK exposes the experimental request types.
+</ResponseField>
+
+<ResponseField name="quota" type="QuotaCapabilities Object">
+  **Unstable.** The [`quota/status`](/rfds/quotas-and-limits) method and the
+  `quota/status_update` notification are available. Omitted or `null` both mean
+  the Agent does not advertise support. Supplying an empty object means the
+  Agent supports them.
 </ResponseField>
 
 #### Session capabilities
@@ -333,6 +351,14 @@ session the Client created or resumed **MUST** also support
   empty object means the Agent supports deleting sessions from `session/list`.
 </ResponseField>
 
+<ResponseField name="title" type="SessionTitleCapabilities Object">
+  The [`session/set_title`](/protocol/v2/draft/session-titles) method is
+  available. Omitted or `null` both mean the Agent does not advertise support.
+  Supplying an empty object means Clients can set session titles. Agents report
+  titles through `session/list` and `session_info_update` whether or not they
+  advertise this capability.
+</ResponseField>
+
 <ResponseField name="archive" type="SessionArchiveCapabilities Object">
   **Unstable.** The `session/archive` and `session/unarchive` methods, the
   `archived` filter on `session/list`, and `archived` on listed sessions are
@@ -342,9 +368,9 @@ session the Client created or resumed **MUST** also support
 </ResponseField>
 
 <ResponseField name="fork" type="SessionForkCapabilities Object">
-  **Unstable.** The [`session/fork`](/rfds/session-fork) method is available.
-  Omitted or `null` both mean the Agent does not advertise support. Supplying an
-  empty object means the Agent supports forking sessions.
+  **Unstable.** The [`session/fork`](/protocol/v2/draft/session-fork) method is
+  available. Omitted or `null` both mean the Agent does not advertise support.
+  Supplying an empty object means the Agent supports forking sessions.
 </ResponseField>
 
 <ResponseField name="options" type="SessionOptionsCapabilities Object">
@@ -358,14 +384,6 @@ session the Client created or resumed **MUST** also support
   **Unstable.** The [`session/status`](/rfds/session-status) method is
   available. Omitted or `null` both mean the Agent does not advertise support.
   Supplying an empty object means the Agent supports checking session status.
-</ResponseField>
-
-<ResponseField name="title" type="SessionTitleCapabilities Object">
-  **Unstable.** The [`session/set_title`](/rfds/session-set-title) method is
-  available. Omitted or `null` both mean the Agent does not advertise support.
-  Supplying an empty object means Clients can set session titles. Agents report
-  titles through `session/list` and `session_info_update` without this
-  capability.
 </ResponseField>
 
 <ResponseField

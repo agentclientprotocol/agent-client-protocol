@@ -22,3 +22,6 @@ check-filename = true
 
 [default.extend-identifiers]
 ndJsonStream = "ndJsonStream"
+
+[default.extend-words]
+Codo = "Codo"

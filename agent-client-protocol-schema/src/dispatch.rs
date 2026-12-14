@@ -3,8 +3,7 @@
 //! These helpers select a payload type before deserializing it. They do not
 //! validate JSON-RPC envelopes, track request IDs, or assign JSON-RPC error codes.
 
-use serde::de::DeserializeOwned;
-use serde_json::Value;
+use serde::{Deserializer, de::DeserializeOwned};
 
 /// A failure to select or deserialize a method's payload.
 ///
@@ -50,11 +49,12 @@ impl std::error::Error for MethodDispatchError {
     }
 }
 
-pub(crate) fn deserialize<T: DeserializeOwned>(
+// Takes `Value` or `&Value`, so borrowed params are decoded without a copy.
+pub(crate) fn deserialize<'de, T: DeserializeOwned>(
     method: &str,
-    payload: Value,
+    payload: impl Deserializer<'de, Error = serde_json::Error>,
 ) -> Result<T, MethodDispatchError> {
-    serde_json::from_value(payload).map_err(|source| MethodDispatchError::InvalidPayload {
+    T::deserialize(payload).map_err(|source| MethodDispatchError::InvalidPayload {
         method: method.to_owned(),
         source,
     })
@@ -112,11 +112,11 @@ macro_rules! impl_message_dispatch {
             ) -> Result<Self, crate::MethodDispatchError> {
                 match method {
                     $( $(#[$meta])* m if m == $method =>
-                        crate::dispatch::deserialize(method, params.clone()).map(Self::$variant), )*
+                        crate::dispatch::deserialize(method, params).map(Self::$variant), )*
                     _ => {
                         $(
                             if method.starts_with('_') {
-                                return crate::dispatch::deserialize(method, params.clone())
+                                return crate::dispatch::deserialize(method, params)
                                     .map(|mut payload: $ext_type| {
                                         payload.method = method.into();
                                         Self::$ext_variant(payload)

@@ -12,8 +12,9 @@ use schemars::Schema;
 use serde::{Deserialize, Serialize};
 use serde_with::{DefaultOnError, VecSkipError, serde_as, skip_serializing_none};
 
-#[cfg(feature = "unstable_auth_status")]
 use super::AuthStatusUpdateNotification;
+#[cfg(feature = "unstable_quota")]
+use super::QuotaStatusUpdateNotification;
 #[cfg(feature = "unstable_end_turn_token_usage")]
 use super::Usage;
 use super::{
@@ -199,6 +200,18 @@ pub enum SessionUpdate {
     #[cfg(feature = "unstable_session_cursors")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-state" = {"session": [{"action": "upsert", "target": "cursor", "id": "cursorId"}]})))]
     CursorUpdate(CursorUpdate),
+    /// **UNSTABLE**
+    ///
+    /// This capability is not part of the spec yet, and may be removed or changed at any point.
+    ///
+    /// The Agent rewound the session to a session cursor. The Client removes
+    /// every entity after the cursor's position.
+    ///
+    /// Agents MUST only send this update when the Client advertised
+    /// the `session.rewind` Client capability.
+    #[cfg(feature = "unstable_session_rewind")]
+    #[cfg_attr(feature = "schemars", schemars(extend("x-state" = {"session": [{"action": "rewind", "target": "cursor", "id": "cursorId"}]})))]
+    SessionRewound(SessionRewound),
     /// Announces a child session created and owned by this session, or updates
     /// that ownership association's metadata.
     #[cfg_attr(feature = "schemars", schemars(extend("x-state" = {"session": [{"action": "upsert", "target": "subagent", "id": "sessionId"}]})))]
@@ -1091,6 +1104,15 @@ pub struct CursorCapabilities {
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
     pub fork: Option<CursorForkCapabilities>,
+    /// Permits the Client to rewind the session to this cursor with `session/rewind`.
+    ///
+    /// Omitted and `null` are equivalent and mean unsupported. An object (including `{}`)
+    /// means supported.
+    #[cfg(feature = "unstable_session_rewind")]
+    #[serde_as(deserialize_as = "DefaultOnError")]
+    #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
+    #[serde(default)]
+    pub rewind: Option<CursorRewindCapabilities>,
     /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
     /// metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
     /// Implementations MUST NOT assign meaning to keys they do not recognize.
@@ -1116,6 +1138,14 @@ impl CursorCapabilities {
     #[must_use]
     pub fn fork(mut self, fork: impl IntoOption<CursorForkCapabilities>) -> Self {
         self.fork = fork.into_option();
+        self
+    }
+
+    /// Permits or stops permitting `session/rewind` at this cursor.
+    #[cfg(feature = "unstable_session_rewind")]
+    #[must_use]
+    pub fn rewind(mut self, rewind: impl IntoOption<CursorRewindCapabilities>) -> Self {
+        self.rewind = rewind.into_option();
         self
     }
 
@@ -1166,6 +1196,54 @@ pub struct CursorForkCapabilities {
 ))]
 impl CursorForkCapabilities {
     /// Builds an empty capability object advertising fork support.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+    /// metadata to their interactions. Implementations MUST NOT assign meaning to keys they
+    /// do not recognize.
+    ///
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
+    #[must_use]
+    pub fn meta(mut self, meta: impl IntoOption<Meta>) -> Self {
+        self.meta = meta.into_option();
+        self
+    }
+}
+
+/// **UNSTABLE**
+///
+/// This capability is not part of the spec yet, and may be removed or changed at any point.
+///
+/// Capability to rewind the session to a cursor with `session/rewind`.
+///
+/// Supplying `{}` advertises support. An omitted or `null` `rewind` does not.
+/// Agents MUST only advertise it to a Client that advertised the
+/// `session.rewind` Client capability.
+#[cfg(feature = "unstable_session_rewind")]
+#[serde_as]
+#[skip_serializing_none]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+#[derive(Default, Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct CursorRewindCapabilities {
+    /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+    /// metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
+    /// Implementations MUST NOT assign meaning to keys they do not recognize.
+    ///
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
+    #[serde_as(deserialize_as = "DefaultOnError")]
+    #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
+    #[serde(default)]
+    #[serde(rename = "_meta")]
+    pub meta: Option<Meta>,
+}
+
+#[cfg(feature = "unstable_session_rewind")]
+impl CursorRewindCapabilities {
+    /// Builds an empty capability object advertising rewind support.
     #[must_use]
     pub fn new() -> Self {
         Self::default()
@@ -1492,6 +1570,76 @@ fn other_cursor_anchor_schema(schema: &mut Schema) {
         "type",
         KNOWN_CURSOR_ANCHOR_TYPES,
     );
+}
+
+// Session rewind
+
+/// **UNSTABLE**
+///
+/// This capability is not part of the spec yet, and may be removed or changed at any point.
+///
+/// Reports that the Agent rewound the session to a session cursor.
+///
+/// The Agent MUST send this update for every rewind, on each connection where
+/// the session is active and the Client advertised the `session.rewind` Client
+/// capability. That covers a rewind the Client requested with `session/rewind`
+/// and one the Agent started on its own. For a `session/rewind` request, the
+/// Agent MUST send it before the response.
+///
+/// A Client that receives it removes every entity after the cursor's position
+/// from its copy of the session.
+/// The rewind invalidates the cursor that the update names and every cursor
+/// anchored to a removed entity. The Agent sends no `cursor_update` for them.
+/// After this update, the Agent MUST NOT send an update for a removed entity.
+///
+/// See the [Session Rewind RFD](https://agentclientprotocol.com/rfds/session-rewind).
+#[cfg(feature = "unstable_session_rewind")]
+#[serde_as]
+#[skip_serializing_none]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+#[non_exhaustive]
+pub struct SessionRewound {
+    /// The cursor that names the rewind point. The Agent removed the session's
+    /// history after this cursor's position.
+    ///
+    /// The cursor does not need to advertise `capabilities.rewind` when the Agent
+    /// started the rewind on its own.
+    pub cursor_id: CursorId,
+    /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+    /// metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
+    /// Implementations MUST NOT assign meaning to keys they do not recognize.
+    ///
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
+    #[serde_as(deserialize_as = "DefaultOnError")]
+    #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
+    #[serde(default)]
+    #[serde(rename = "_meta")]
+    pub meta: Option<Meta>,
+}
+
+#[cfg(feature = "unstable_session_rewind")]
+impl SessionRewound {
+    /// Builds a rewind report that names the cursor the session was rewound to.
+    #[must_use]
+    pub fn new(cursor_id: impl Into<CursorId>) -> Self {
+        Self {
+            cursor_id: cursor_id.into(),
+            meta: None,
+        }
+    }
+
+    /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+    /// metadata to their interactions. Implementations MUST NOT assign meaning to keys they
+    /// do not recognize.
+    ///
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
+    #[must_use]
+    pub fn meta(mut self, meta: impl IntoOption<Meta>) -> Self {
+        self.meta = meta.into_option();
+        self
+    }
 }
 
 /// Marks the end of the history replay requested by `session/resume`.
@@ -1912,6 +2060,10 @@ fn is_known_session_update(session_update: &str) -> bool {
     if session_update == "cursor_update" {
         return true;
     }
+    #[cfg(feature = "unstable_session_rewind")]
+    if session_update == "session_rewound" {
+        return true;
+    }
     if matches!(
         session_update,
         "subagent_update" | "session_message" | "session_message_chunk"
@@ -1971,6 +2123,8 @@ fn other_session_update_schema(schema: &mut Schema) {
             "prompt_suggestions_update",
             #[cfg(feature = "unstable_session_cursors")]
             "cursor_update",
+            #[cfg(feature = "unstable_session_rewind")]
+            "session_rewound",
             "subagent_update",
             "session_message",
             "session_message_chunk",
@@ -2100,17 +2254,27 @@ impl SessionInfoUpdate {
 }
 
 /// Context window and cost update for a session.
+///
+/// Omitted fields leave the last reported values unchanged. `null` clears the
+/// corresponding value. A concrete `_meta` object patches the stored metadata by
+/// top-level key.
 #[serde_as]
 #[skip_serializing_none]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Default, Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
 pub struct UsageUpdate {
     /// Tokens currently in context.
-    pub used: u64,
+    ///
+    /// Omitted leaves the last reported value unchanged. `null` clears it. A value replaces it.
+    #[serde(default, skip_serializing_if = "MaybeUndefined::is_undefined")]
+    pub used: MaybeUndefined<u64>,
     /// Total context window size in tokens.
-    pub size: u64,
+    ///
+    /// Omitted leaves the last reported size unchanged. `null` clears it. A value replaces it.
+    #[serde(default, skip_serializing_if = "MaybeUndefined::is_undefined")]
+    pub size: MaybeUndefined<u64>,
     /// Cumulative session cost.
     ///
     /// Omitted leaves the last reported cost unchanged. `null` clears it. A value replaces it.
@@ -2139,13 +2303,22 @@ pub struct UsageUpdate {
 impl UsageUpdate {
     /// Builds [`UsageUpdate`] with the required fields set. Optional fields start unset or empty.
     #[must_use]
-    pub fn new(used: u64, size: u64) -> Self {
-        Self {
-            used,
-            size,
-            cost: MaybeUndefined::Undefined,
-            meta: MaybeUndefined::Undefined,
-        }
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Sets, clears, or leaves unchanged the tokens currently in context.
+    #[must_use]
+    pub fn used(mut self, used: impl IntoMaybeUndefined<u64>) -> Self {
+        self.used = used.into_maybe_undefined();
+        self
+    }
+
+    /// Sets, clears, or leaves unchanged the total context window size in tokens.
+    #[must_use]
+    pub fn size(mut self, size: impl IntoMaybeUndefined<u64>) -> Self {
+        self.size = size.into_maybe_undefined();
+        self
     }
 
     /// Sets, clears, or leaves unchanged the cumulative session cost.
@@ -4609,7 +4782,8 @@ pub struct ClientCapabilities {
     /// advertises nothing.
     #[cfg(any(
         feature = "unstable_prompt_suggestions",
-        feature = "unstable_agent_skills"
+        feature = "unstable_agent_skills",
+        feature = "unstable_session_rewind"
     ))]
     #[serde_as(deserialize_as = "DefaultOnError")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
@@ -4659,7 +4833,8 @@ impl ClientCapabilities {
     /// Session-related capabilities supported by the Client.
     #[cfg(any(
         feature = "unstable_prompt_suggestions",
-        feature = "unstable_agent_skills"
+        feature = "unstable_agent_skills",
+        feature = "unstable_session_rewind"
     ))]
     #[must_use]
     pub fn session(mut self, session: impl IntoOption<ClientSessionCapabilities>) -> Self {
@@ -4690,7 +4865,8 @@ impl ClientCapabilities {
 /// nothing.
 #[cfg(any(
     feature = "unstable_prompt_suggestions",
-    feature = "unstable_agent_skills"
+    feature = "unstable_agent_skills",
+    feature = "unstable_session_rewind"
 ))]
 #[serde_as]
 #[skip_serializing_none]
@@ -4718,6 +4894,15 @@ pub struct ClientSessionCapabilities {
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
     pub commands: Option<CommandsCapabilities>,
+    /// Support for `session_rewound` session updates.
+    ///
+    /// Optional. Omitted and `null` are equivalent and mean the Client does not advertise support.
+    /// Supplying `{}` means the Client handles `session_rewound`.
+    #[cfg(feature = "unstable_session_rewind")]
+    #[serde_as(deserialize_as = "DefaultOnError")]
+    #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
+    #[serde(default)]
+    pub rewind: Option<SessionRewindCapabilities>,
     /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
     /// metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
     /// Implementations MUST NOT assign meaning to keys they do not recognize.
@@ -4732,7 +4917,8 @@ pub struct ClientSessionCapabilities {
 
 #[cfg(any(
     feature = "unstable_prompt_suggestions",
-    feature = "unstable_agent_skills"
+    feature = "unstable_agent_skills",
+    feature = "unstable_session_rewind"
 ))]
 impl ClientSessionCapabilities {
     /// Builds an empty [`ClientSessionCapabilities`]. Use builder methods to advertise supported sub-capabilities.
@@ -4758,6 +4944,66 @@ impl ClientSessionCapabilities {
     pub fn commands(mut self, commands: impl IntoOption<CommandsCapabilities>) -> Self {
         self.commands = commands.into_option();
         self
+    }
+
+    /// Advertises support for `session_rewound` session updates.
+    #[cfg(feature = "unstable_session_rewind")]
+    #[must_use]
+    pub fn rewind(mut self, rewind: impl IntoOption<SessionRewindCapabilities>) -> Self {
+        self.rewind = rewind.into_option();
+        self
+    }
+
+    /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+    /// metadata to their interactions. Implementations MUST NOT assign meaning to keys they
+    /// do not recognize.
+    ///
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
+    #[must_use]
+    pub fn meta(mut self, meta: impl IntoOption<Meta>) -> Self {
+        self.meta = meta.into_option();
+        self
+    }
+}
+
+/// **UNSTABLE**
+///
+/// This capability is not part of the spec yet, and may be removed or changed at any point.
+///
+/// Client support for `session_rewound` session updates.
+///
+/// Supplying `{}` means the Client removes the rewound history when it receives
+/// `session_rewound`. Agents MUST only send that update to a Client that
+/// advertised this capability. They MUST also only advertise
+/// `capabilities.rewind` on a cursor to such a Client. An Agent SHOULD NOT
+/// rewind a session on its own when the Client did not advertise it.
+///
+/// See the [Session Rewind RFD](https://agentclientprotocol.com/rfds/session-rewind).
+#[cfg(feature = "unstable_session_rewind")]
+#[serde_as]
+#[skip_serializing_none]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+#[derive(Default, Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct SessionRewindCapabilities {
+    /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+    /// metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
+    /// Implementations MUST NOT assign meaning to keys they do not recognize.
+    ///
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
+    #[serde_as(deserialize_as = "DefaultOnError")]
+    #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
+    #[serde(default)]
+    #[serde(rename = "_meta")]
+    pub meta: Option<Meta>,
+}
+
+#[cfg(feature = "unstable_session_rewind")]
+impl SessionRewindCapabilities {
+    /// Advertises support for `session_rewound` session updates.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
     }
 
     /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
@@ -5249,8 +5495,10 @@ pub struct ClientMethodNames {
     /// Notification for elicitation completion.
     pub elicitation_complete: &'static str,
     /// Notification for authentication status changes.
-    #[cfg(feature = "unstable_auth_status")]
     pub auth_status_update: &'static str,
+    /// Notification for quota changes.
+    #[cfg(feature = "unstable_quota")]
+    pub quota_status_update: &'static str,
 }
 
 /// Constant containing all Client method names.
@@ -5261,8 +5509,9 @@ pub const CLIENT_METHOD_NAMES: ClientMethodNames = ClientMethodNames {
     mcp_message: MCP_MESSAGE_METHOD_NAME,
     elicitation_create: ELICITATION_CREATE_METHOD_NAME,
     elicitation_complete: ELICITATION_COMPLETE_NOTIFICATION,
-    #[cfg(feature = "unstable_auth_status")]
     auth_status_update: AUTH_STATUS_UPDATE_NOTIFICATION,
+    #[cfg(feature = "unstable_quota")]
+    quota_status_update: QUOTA_STATUS_UPDATE_NOTIFICATION,
 };
 
 /// Notification name for session updates.
@@ -5274,8 +5523,10 @@ pub(crate) const ELICITATION_CREATE_METHOD_NAME: &str = "elicitation/create";
 /// Notification name for elicitation completion.
 pub(crate) const ELICITATION_COMPLETE_NOTIFICATION: &str = "elicitation/complete";
 /// Notification name for authentication status changes.
-#[cfg(feature = "unstable_auth_status")]
 pub(crate) const AUTH_STATUS_UPDATE_NOTIFICATION: &str = "auth/status_update";
+/// Notification name for quota changes.
+#[cfg(feature = "unstable_quota")]
+pub(crate) const QUOTA_STATUS_UPDATE_NOTIFICATION: &str = "quota/status_update";
 
 /// All possible requests that an Agent can send to a Client.
 ///
@@ -5388,15 +5639,21 @@ pub enum AgentNotification {
     ///
     /// See protocol docs: [Elicitation](https://agentclientprotocol.com/protocol/v2/elicitation#url-completion)
     CompleteElicitationNotification(Box<CompleteElicitationNotification>),
+    /// Notification that the Agent's authentication status changed.
+    ///
+    /// Only sent by Agents that advertise the `auth.status` capability.
+    ///
+    /// See protocol docs: [Status updates](https://agentclientprotocol.com/protocol/v2/authentication#status-updates)
+    AuthStatusUpdateNotification(Box<AuthStatusUpdateNotification>),
     /// **UNSTABLE**
     ///
     /// This capability is not part of the spec yet, and may be removed or changed at any point.
     ///
-    /// Notification that the Agent's authentication state changed.
+    /// Notification that the quota of the accounts the Agent uses changed.
     ///
-    /// Only sent by Agents that advertise the `auth.status` capability.
-    #[cfg(feature = "unstable_auth_status")]
-    AuthStatusUpdateNotification(Box<AuthStatusUpdateNotification>),
+    /// Only sent by Agents that advertise the `quota` capability.
+    #[cfg(feature = "unstable_quota")]
+    QuotaStatusUpdateNotification(Box<QuotaStatusUpdateNotification>),
     /// Handles extension notifications from the Agent.
     ///
     /// Allows the Agent to send an arbitrary notification that is not part of the ACP spec.
@@ -5410,8 +5667,9 @@ impl_message_dispatch! {
     AgentNotification {
         UpdateSessionNotification => CLIENT_METHOD_NAMES.session_update,
         CompleteElicitationNotification => CLIENT_METHOD_NAMES.elicitation_complete,
-        #[cfg(feature = "unstable_auth_status")]
         AuthStatusUpdateNotification => CLIENT_METHOD_NAMES.auth_status_update,
+        #[cfg(feature = "unstable_quota")]
+        QuotaStatusUpdateNotification => CLIENT_METHOD_NAMES.quota_status_update,
     }
     extension ExtNotification(Box<ExtNotification>);
 }
@@ -7003,20 +7261,16 @@ mod tests {
         use serde_json::json;
 
         assert_eq!(
-            serde_json::to_value(SessionUpdate::UsageUpdate(UsageUpdate::new(
-                53_000, 200_000
-            )))
-            .unwrap(),
-            json!({
-                "sessionUpdate": "usage_update",
-                "used": 53000,
-                "size": 200_000
-            })
+            serde_json::to_value(SessionUpdate::UsageUpdate(UsageUpdate::new())).unwrap(),
+            json!({ "sessionUpdate": "usage_update" })
         );
 
         assert_eq!(
             serde_json::to_value(SessionUpdate::UsageUpdate(
-                UsageUpdate::new(53_000, 200_000).cost(Cost::new(0.045, "USD"))
+                UsageUpdate::new()
+                    .used(53_000)
+                    .size(200_000)
+                    .cost(Cost::new(0.045, "USD"))
             ))
             .unwrap(),
             json!({
@@ -7032,7 +7286,6 @@ mod tests {
 
         let SessionUpdate::UsageUpdate(update) = serde_json::from_value(json!({
             "sessionUpdate": "usage_update",
-            "used": 53000,
             "size": 200_000,
             "cost": null
         }))
@@ -7040,18 +7293,17 @@ mod tests {
             panic!("expected usage update");
         };
 
-        assert_eq!(update.cost, MaybeUndefined::Null);
+        assert_eq!(update, UsageUpdate::new().size(200_000).cost(None::<Cost>));
 
         let SessionUpdate::UsageUpdate(update) = serde_json::from_value(json!({
             "sessionUpdate": "usage_update",
-            "used": 53000,
-            "size": 200_000
+            "used": null
         }))
         .unwrap() else {
             panic!("expected usage update");
         };
 
-        assert_eq!(update.cost, MaybeUndefined::Undefined);
+        assert_eq!(update, UsageUpdate::new().used(None::<u64>));
     }
 
     #[test]
@@ -8464,6 +8716,68 @@ mod tests {
                     None
                 );
             }
+        }
+
+        #[cfg(feature = "unstable_session_rewind")]
+        {
+            let capabilities = CursorCapabilities::new().rewind(CursorRewindCapabilities::new());
+            let wire = json!({ "rewind": {} });
+            assert_eq!(serde_json::to_value(&capabilities).unwrap(), wire);
+            assert_eq!(
+                serde_json::from_value::<CursorCapabilities>(wire).unwrap(),
+                capabilities
+            );
+            assert_eq!(
+                serde_json::from_value::<CursorCapabilities>(json!({ "rewind": true }))
+                    .unwrap()
+                    .rewind,
+                None
+            );
+        }
+    }
+
+    #[cfg(feature = "unstable_session_rewind")]
+    #[test]
+    fn session_rewound_requires_a_cursor_id() {
+        use serde_json::json;
+
+        let update = SessionUpdate::SessionRewound(SessionRewound::new("cur_1"));
+        let wire = json!({ "sessionUpdate": "session_rewound", "cursorId": "cur_1" });
+        assert_eq!(serde_json::to_value(&update).unwrap(), wire);
+        assert_eq!(
+            serde_json::from_value::<SessionUpdate>(wire).unwrap(),
+            update
+        );
+
+        // Without a cursor the Client cannot tell what to remove, so the update fails.
+        // It does not fall back to the unknown-update variant.
+        for wire in [
+            json!({ "sessionUpdate": "session_rewound" }),
+            json!({ "sessionUpdate": "session_rewound", "cursorId": null }),
+        ] {
+            assert!(serde_json::from_value::<SessionUpdate>(wire).is_err());
+        }
+    }
+
+    #[cfg(feature = "unstable_session_rewind")]
+    #[test]
+    fn client_session_rewind_capability_is_optional_and_lenient() {
+        use serde_json::json;
+
+        let session = ClientSessionCapabilities::new().rewind(SessionRewindCapabilities::new());
+        let wire = json!({ "rewind": {} });
+        assert_eq!(serde_json::to_value(&session).unwrap(), wire);
+        assert_eq!(
+            serde_json::from_value::<ClientSessionCapabilities>(wire).unwrap(),
+            session
+        );
+        for rewind in [json!(null), json!(true)] {
+            assert_eq!(
+                serde_json::from_value::<ClientSessionCapabilities>(json!({ "rewind": rewind }))
+                    .unwrap()
+                    .rewind,
+                None
+            );
         }
     }
 }

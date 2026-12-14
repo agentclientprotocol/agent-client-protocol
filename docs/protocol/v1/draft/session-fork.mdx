@@ -1,0 +1,130 @@
+---
+title: "Session Fork"
+description: "Creating a new session from the history of an existing one"
+---
+
+The `session/fork` method creates a new session from the history of an existing one. The source session does not change. Clients use a fork to work from a conversation without adding to it, for example to ask for a summary or to edit an earlier message.
+
+`session/fork` is unstable. See the [RFD](/rfds/session-fork).
+
+Before forking sessions, Clients **MUST** first complete the [initialization](/protocol/v1/draft/initialization) phase and verify the Agent supports this capability.
+
+<br />
+
+```mermaid
+sequenceDiagram
+    participant Client
+    participant Agent
+
+    Note over Agent,Client: Initialized
+
+    Client->>Agent: session/fork (source sessionId, cursorId)
+    Note over Agent: Copy the history before the fork point
+    Agent-->>Client: session/fork response (new sessionId)
+
+    Note over Client,Agent: New session active
+
+    opt Client shows the copied history
+        Client->>Agent: session/load (new sessionId)
+        Note over Agent,Client: Replay the copied history and cursors...
+        Agent-->>Client: session/load response
+    end
+
+    Client->>Agent: session/prompt (new sessionId)
+```
+
+<br />
+
+## Checking support
+
+Before attempting to fork a session, Clients **MUST** verify that the Agent supports this capability by checking the `sessionCapabilities.fork` field in the `initialize` response:
+
+```json highlight={7-9}
+{
+  "jsonrpc": "2.0",
+  "id": 0,
+  "result": {
+    "protocolVersion": 1,
+    "agentCapabilities": {
+      "sessionCapabilities": {
+        "fork": {}
+      }
+    }
+  }
+}
+```
+
+If `sessionCapabilities.fork` is omitted or `null`, the Agent does not support forking sessions and Clients **MUST NOT** attempt to call `session/fork`. Supplying `{}` means the Agent supports the method.
+
+## Forking a session
+
+Clients fork a session by calling `session/fork` with:
+
+- The [Session ID](/protocol/v1/draft/session-setup#session-id) of the source session
+- Optionally, a `cursorId` that names the [fork point](#the-fork-point)
+- The [working directory](/protocol/v1/draft/session-setup#working-directory), [MCP servers](/protocol/v1/draft/session-setup#mcp-servers), and, when supported, [additional workspace roots](/protocol/v1/draft/session-setup#additional-workspace-roots), [system prompt](/protocol/v1/draft/session-setup#system-prompt), and [initial config option values](/protocol/v1/draft/session-setup#initial-config-option-values-unstable) for the new session
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 7,
+  "method": "session/fork",
+  "params": {
+    "sessionId": "sess_abc123def456",
+    "cursorId": "cur_9f2c41",
+    "cwd": "/home/user/project",
+    "mcpServers": []
+  }
+}
+```
+
+The Agent responds with the ID of the new session:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 7,
+  "result": {
+    "sessionId": "sess_7d02be5a91c4"
+  }
+}
+```
+
+The response can also include the new session's initial mode and configuration options, as on `session/new`.
+
+## The new session
+
+The new session is active on the connection once the Agent responds. The Client can send `session/prompt` to it right away, without calling `session/load` or `session/resume` first.
+
+The response carries none of the copied history. A Client that shows that history calls [`session/load`](/protocol/v1/draft/session-setup#loading-sessions) for the new session, when the Agent supports `loadSession`. `session/resume` does not replay history, so Agents that advertise `sessionCapabilities.fork` **SHOULD** also advertise `loadSession`. The new session's message IDs can differ from the source session's. The replay gives the Client the history with the new session's IDs and cursors.
+
+- The source session does not change, and its cursors stay valid.
+- The new session does not inherit the source session's cursors. The Client learns the new session's cursors from `cursor_update` notifications on the new session, for example in that replay.
+
+## The fork point
+
+A fork copies the source session's history up to one position, called the fork point. The new session starts with everything before the fork point and nothing after it.
+
+`cursorId` is optional. Omitted and `null` are equivalent.
+
+### Forking at a cursor
+
+With a `cursorId`, the fork point is the position of that [session cursor](/protocol/v1/draft/prompt-turn#session-cursors-unstable), and the new session's history is the source session's history before the cursor. The Client sends only a cursor that advertises `capabilities.fork`, as the session cursor rules require. The Agent sends cursors only to Clients that advertise `clientCapabilities.session.cursors`.
+
+- Clients **SHOULD** send a `cursorId` when they hold a cursor that advertises `capabilities.fork` for the position they want.
+- Agents that advertise `sessionCapabilities.fork` **SHOULD** announce a cursor with `capabilities.fork` for the end of the session each time a prompt turn ends and at the end of a replay. When a prompt turn ends, the Agent sends the `cursor_update` before the `session/prompt` response. That cursor is anchored `after` the last entity in the session.
+- To fork at the end of the session, Clients send the cursor anchored `after` the last entity they hold. Clients that hold no such cursor omit `cursorId`.
+
+The fork point does not move when the source session continues. A fork at the end cursor copies the history up to the point where the Agent announced it, also after later prompt turns.
+
+### Forking without a cursor
+
+- Without a `cursorId`, the Agent chooses the position to fork at. It **MUST NOT** reject the request only because it has no `cursorId`, and it **SHOULD** fork at the latest position it can. The response does not report the position.
+- While a prompt turn is running on the source session, the Agent **MAY** reject a request without a `cursorId`. When it accepts, the new session can contain all, part, or none of that turn.
+
+## Errors
+
+- `session/fork` of a session that does not exist gets `-32002`. See [Errors](/protocol/v1/draft/error#unstable-features).
+- An invalid `cursorId` gets `-32602` (Invalid params). See [Session cursors](/protocol/v1/draft/prompt-turn#session-cursors-unstable).
+- The Agent can reject a fork with options it does not support, for example a working directory that differs from the source session's.
+- A child session can't be forked. See [Forking the parent](/protocol/v1/draft/subagents#forking-the-parent-unstable).

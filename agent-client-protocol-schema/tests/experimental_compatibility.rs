@@ -191,6 +191,7 @@ fn session_update_fallback_schema_excludes_only_locally_recognized_variants() {
             cfg!(feature = "unstable_prompt_suggestions"),
         ),
         ("cursor_update", cfg!(feature = "unstable_session_cursors")),
+        ("session_rewound", cfg!(feature = "unstable_session_rewind")),
     ] {
         assert_eq!(
             excluded

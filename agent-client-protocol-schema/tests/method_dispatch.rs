@@ -59,6 +59,8 @@ macro_rules! shared_tests {
                 "session/list", json!({}), json!({"sessions": []}));
             request_case!(ClientRequest, AgentResponse, DeleteSessionRequest => DeleteSessionResponse,
                 "session/delete", json!({"sessionId": "s1"}), json!({}));
+            request_case!(ClientRequest, AgentResponse, SetSessionTitleRequest => SetSessionTitleResponse,
+                "session/set_title", json!({"sessionId": "s1", "title": "Fix login"}), json!({"title": "Fix login"}));
             request_case!(ClientRequest, AgentResponse, CloseSessionRequest => CloseSessionResponse,
                 "session/close", json!({"sessionId": "s1"}), json!({}));
             request_case!(ClientRequest, AgentResponse, ResumeSessionRequest => ResumeSessionResponse,
@@ -70,6 +72,25 @@ macro_rules! shared_tests {
                 "elicitation/create",
                 json!({"sessionId": "s1", "mode": "form", "message": "Choose", "requestedSchema": {"type": "object", "properties": {}}}),
                 json!({"action": "cancel"}));
+        }
+
+        #[test]
+        fn auth_status_query_and_update_keep_their_payloads() {
+            request_case!(ClientRequest, AgentResponse, AuthStatusRequest => AuthStatusResponse,
+                "auth/status", json!({}),
+                json!({"state": "authenticated", "accounts": [{"label": "Claude Max", "active": true}]}));
+
+            let params = json!({"state": "unauthenticated"});
+            let parsed = AgentNotification::from_method_and_params("auth/status_update", &params)
+                .unwrap();
+            assert!(matches!(parsed, AgentNotification::AuthStatusUpdateNotification(_)));
+            assert_eq!(parsed.method(), "auth/status_update");
+            assert_eq!(serde_json::to_value(parsed).unwrap(), params);
+            // `state` is required, so an empty payload is an error, not an extension.
+            assert!(matches!(
+                AgentNotification::from_method_and_params("auth/status_update", &json!({})),
+                Err(MethodDispatchError::InvalidPayload { .. })
+            ));
         }
 
         #[test]
@@ -178,13 +199,13 @@ macro_rules! shared_tests {
                 (cfg!(feature = "unstable_llm_providers"), "providers/list"),
                 (cfg!(feature = "unstable_llm_providers"), "providers/set"),
                 (cfg!(feature = "unstable_llm_providers"), "providers/disable"),
-                (cfg!(feature = "unstable_auth_status"), "auth/status"),
+                (cfg!(feature = "unstable_quota"), "quota/status"),
                 (cfg!(feature = "unstable_session_fork"), "session/fork"),
+                (cfg!(feature = "unstable_session_rewind"), "session/rewind"),
                 (cfg!(feature = "unstable_session_archive"), "session/archive"),
                 (cfg!(feature = "unstable_session_archive"), "session/unarchive"),
                 (cfg!(feature = "unstable_session_status"), "session/status"),
                 (cfg!(feature = "unstable_session_options"), "session/options"),
-                (cfg!(feature = "unstable_session_set_title"), "session/set_title"),
             ] {
                 assert_eq!(ClientRequest::supports_method(method), feature, "{method}");
                 for error in [

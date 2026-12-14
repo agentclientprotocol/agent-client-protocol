@@ -435,7 +435,7 @@ The Agent owns child resources. [`session/close`](/protocol/v2/draft/session-set
 
 ## Forking the parent (unstable)
 
-The unstable [`session/fork`](/rfds/session-fork) method creates a new session from a parent's history. Clients **MUST NOT** send it for a child.
+The unstable [`session/fork`](/protocol/v2/draft/session-fork) method creates a new session from a parent's history. Clients **MUST NOT** send it for a child.
 
 If forking a parent copies child history, the Agent **MUST** remap the copied session IDs consistently in the participant fields of `session_message` and in `session` tool call content. This includes references to the forked root.
 

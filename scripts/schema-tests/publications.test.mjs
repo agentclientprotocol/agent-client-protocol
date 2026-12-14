@@ -22,6 +22,60 @@ for (const version of ["v1", "v2"]) {
     const label = `${version}/${file}`;
     const { at, schema } = validators(version, file);
 
+    // The v1 roots accept any params through their extension variants, so also
+    // check each request and notification against its own method's params.
+    const byMethod = new Map();
+    for (const [name, def] of Object.entries(schema.$defs)) {
+      const method = def["x-method"];
+      if (!method || name.endsWith("Response")) continue;
+      // A method can have both a request and a notification payload.
+      byMethod.set(method, [
+        ...(byMethod.get(method) ?? []),
+        at(`/$defs/${name}`),
+      ]);
+    }
+    const root = at();
+    const checkExample = (example, location) => {
+      if (!root(example))
+        assert.fail(
+          `Invalid JSON-RPC example in ${location}: ${JSON.stringify(root.errors)}`,
+        );
+      if (!Object.hasOwn(example, "method")) return;
+      const payloads = byMethod.get(example.method);
+      if (!payloads) {
+        assert.ok(
+          example.method.startsWith("_"),
+          `Unknown method in ${location}: ${example.method}`,
+        );
+        return;
+      }
+      const params = example.params ?? {};
+      if (!payloads.some((validate) => validate(params)))
+        assert.fail(
+          `Invalid ${example.method} params in ${location}: ${JSON.stringify(payloads.at(-1).errors)}`,
+        );
+    };
+
+    // The v2 roots already reject these examples.
+    if (version === "v1")
+      test(`${label}: check params against the named method`, () => {
+        const prompt = {
+          jsonrpc: "2.0",
+          id: 1,
+          method: "session/prompt",
+          params: { sessionId: "s", prompt: [{ type: "text", text: "Hello" }] },
+        };
+        checkExample(prompt, "valid prompt");
+        assert.throws(
+          () => checkExample({ ...prompt, params: { prompt: "Hello" } }, "bad"),
+          /Invalid session\/prompt params/,
+        );
+        assert.throws(
+          () => checkExample({ ...prompt, method: "session/promt" }, "typo"),
+          /Unknown method/,
+        );
+      });
+
     test(`${label}: compile the root and each public definition`, (t) => {
       at();
       const names = Object.keys(schema.$defs);
@@ -54,7 +108,6 @@ for (const version of ["v1", "v2"]) {
     test(`${label}: validate complete JSON-RPC examples in its guides`, (t) => {
       const guide = `docs/protocol/${version}/${file === "schema.unstable.json" ? "draft/" : ""}`;
       const dir = new URL(`../../${guide}`, import.meta.url);
-      const validate = at();
       let checked = 0;
       for (const name of readdirSync(dir)) {
         // The migration guide intentionally shows both versions side by side.
@@ -72,10 +125,7 @@ for (const version of ["v1", "v2"]) {
             throw new Error(`Invalid JSON in ${location}`, { cause });
           }
           if (!example || !Object.hasOwn(example, "jsonrpc")) continue; // Payload fragment.
-          if (!validate(example))
-            assert.fail(
-              `Invalid JSON-RPC example in ${location}: ${JSON.stringify(validate.errors)}`,
-            );
+          checkExample(example, location);
           checked++;
         }
       }

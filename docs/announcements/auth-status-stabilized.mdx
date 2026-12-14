@@ -1,0 +1,13 @@
+---
+title: Authentication status is stabilized
+sidebarTitle: Authentication status stabilized
+description: Clients can query an Agent's authentication status and follow its changes in ACP v1 and v2.
+---
+
+**Published:** December 7, 2026
+
+The [Agent Authentication State Query RFD](/rfds/get-auth-state) has moved to Completed. Agents that advertise the `auth.status` capability answer `auth/status` with a `state` and an optional list of `accounts`, and send `auth/status_update` when either changes.
+
+`state` is `authenticated`, `unauthenticated`, `not_required`, or `unknown`. Clients use it to decide whether to offer sign-in before they create a session, without waiting for `session/new` to fail. `accounts` is for display only. It lists the accounts and credentials the Agent has configured, such as a signed-in user account or an API key, and marks the ones in use.
+
+The method, the notification, and the capability are the same in both protocol versions. See the [v1 guide](/protocol/v1/authentication#authentication-status) and the [v2 guide](/protocol/v2/authentication#authentication-status).

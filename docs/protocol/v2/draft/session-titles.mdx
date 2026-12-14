@@ -1,0 +1,123 @@
+---
+title: "Session Titles"
+description: "Renaming sessions from the Client"
+---
+
+The `session/set_title` method sets the title of a session. Clients call it when a user renames a session, for example from a list of past sessions. The Agent stores the new title with the session and returns the title it stored.
+
+Agents also title sessions themselves, for example by generating a title from the first prompt. They report titles through [`session/list`](/protocol/v2/draft/session-list) and the [`session_info_update`](/protocol/v2/draft/session-list#updating-session-metadata) notification. A title that a Client sets takes priority over generated ones, as [Generated titles](#generated-titles) describes.
+
+<br />
+
+```mermaid
+sequenceDiagram
+    participant Client
+    participant Agent
+
+    Note over Agent,Client: Initialized
+
+    Client->>Agent: session/list
+    Agent-->>Client: session/list response (sessions)
+
+    alt User renames a session
+        Client->>Agent: session/set_title (sessionId, title)
+        Agent-->>Client: session/set_title response (stored title)
+    end
+```
+
+<br />
+
+## Checking support
+
+An Agent that supports `session/set_title` advertises `session.title` in its `initialize` response:
+
+```json highlight={7-9}
+{
+  "jsonrpc": "2.0",
+  "id": 0,
+  "result": {
+    "protocolVersion": 2,
+    "capabilities": {
+      "session": {
+        "title": {}
+      }
+    },
+    "info": {
+      "name": "my-agent",
+      "title": "My Agent",
+      "version": "1.0.0"
+    }
+  }
+}
+```
+
+If `session.title` is omitted or `null`, the Agent does not support the method, and Clients **MUST NOT** call it. `{}` means the Agent supports it.
+
+The capability only covers setting titles. Agents report titles through `session/list` and `session_info_update` whether or not they advertise it.
+
+## Setting a title
+
+The Client sends the session ID and the new title:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 42,
+  "method": "session/set_title",
+  "params": {
+    "sessionId": "sess_abc123def456",
+    "title": "Investigate OAuth timeout"
+  }
+}
+```
+
+<ParamField path="sessionId" type="SessionId" required>
+  The session to rename. It doesn't have to be
+  [active](/protocol/v2/draft/session-setup#session-lifecycle) on this
+  connection, so Clients can rename sessions they found through `session/list`.
+</ParamField>
+
+<ParamField path="title" type="string" required>
+  The new title, in plain text. It can't be `null`, so this method can't clear a
+  title or switch back to one the Agent generates.
+</ParamField>
+
+The Agent responds once it has stored the title. If it can't store the title, it returns an error instead.
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 42,
+  "result": {
+    "title": "Investigate OAuth timeout"
+  }
+}
+```
+
+<ResponseField name="title" type="string" required>
+  The title the Agent stored, in plain text. It differs from the requested title
+  if the Agent normalized it. Clients **SHOULD** display this value rather than
+  the one they sent.
+</ResponseField>
+
+## Normalization
+
+Agents **MAY** normalize a title before they store it. For example, an Agent can trim whitespace at either end, replace line breaks and repeated spaces with a single space, or truncate the title to a maximum length. The response carries the normalized title.
+
+## Errors
+
+- A session that does not exist gets `-32002` (Resource not found), as for [unknown sessions](/protocol/v2/draft/error#unknown-sessions).
+- A title the Agent doesn't accept gets `-32602` (Invalid params), with a message that explains why. Agents choose their own rules for a valid title. A title that is empty after normalization always gets this error.
+- Agents **MAY** refuse to rename a session they can't safely update, such as a session that isn't saved, or one that another process holds and would overwrite. The error message says why.
+
+## Generated titles
+
+- After `session/set_title` succeeds, the Agent **SHOULD NOT** replace the title with one it generates.
+- If the Agent is generating a title when `session/set_title` succeeds, it **SHOULD** discard the generated title.
+- These rules don't block later renames. Another `session/set_title`, or a command the Agent offers such as `/rename`, replaces the title as usual.
+- Clients **MAY** call `session/set_title` while the session has foreground work. Setting the title doesn't affect that work.
+
+## Reporting the new title
+
+- Agents **SHOULD** send a `session_info_update` with the stored title on each connection where the session is active, as [Updating session metadata](/protocol/v2/draft/session-list#updating-session-metadata) describes. The Client that sent `session/set_title` **SHOULD NOT** rely on this notification, because the response already carries the stored title.
+- Later `session/list` results include the stored title.

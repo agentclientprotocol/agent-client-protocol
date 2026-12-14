@@ -89,7 +89,7 @@ This list tracks every breaking change in v2. Smaller changes without their own 
 - Tighten schema validation where v1 was loose, for example at least one content block in `session/prompt`, `type: "object"` and `properties` in an elicitation `requestedSchema`, and at least one entry in permission `options`. The [migration guide](/protocol/v2/migration#content-blocks) has the full list.
 - Reject `initialize` with `-32022` (Unsupported protocol version) when no supported version is at or below the requested one, with the requested and supported versions in the error data.
 - Require a `type` discriminator on `session/set_config_option` values, and rename the config option `id` field to `configId` and its `group` field to `groupId`.
-- Make `usage_update.cost` a patch field: omitted leaves it unchanged and `null` clears it.
+- Make `used`, `size`, and `cost` on `usage_update` patch fields: omitted leaves a value unchanged and `null` clears it. v1 requires `used` and `size` on every update.
 - Make `status` on `compaction_update` a patch field: omitted leaves it unchanged and `null` resets it to `in_progress`. v1 requires it on every update.
 - Make `mcpServers` optional on session setup requests.
 - Cancel a deleted session's work as if the session were closed. v1 left this to the implementation.
@@ -157,6 +157,7 @@ These were checked on 2026-11-20.
 
 ## Revision history
 
+- 2026-12-09: Made `used` and `size` on `usage_update` patch fields, so an update can carry only the usage values that changed.
 - 2026-11-20: Moved to Preview with the fifteen RFDs this one tracks. Replaced the plan for publishing the schemas with the Preview rollout guidance and added the implementations.
 - 2026-11-20: Added changes that the list missed and the migration guide already records: two more error rules that became requirements, the elicitation scope and capability rules, the `id` to `configId` rename, session deletion, the narrower `refusal`, the prompt content type rejection, the uniqueness rules, late `$/cancel_request`, and the MCP server `name` and `command` rules. Corrected the terminal output entry, which said there are no control methods.
 - 2026-11-19: Made `status` on `compaction_update` a patch field, so every upsert requires only its ID.

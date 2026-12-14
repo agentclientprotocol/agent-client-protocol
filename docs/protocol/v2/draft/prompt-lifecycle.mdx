@@ -982,9 +982,10 @@ means unsupported, and `{}` advertises support. `capabilities: null` and
 `capabilities: {}` both mean that no method accepts the cursor. Clients ignore
 capabilities they don't recognize.
 
-| Capability | Meaning                                              |
-| ---------- | ---------------------------------------------------- |
-| `fork`     | `session/fork` accepts the cursor in its `cursorId`. |
+| Capability | Meaning                                                                                 |
+| ---------- | --------------------------------------------------------------------------------------- |
+| `fork`     | [`session/fork`](/protocol/v2/draft/session-fork) accepts the cursor in its `cursorId`. |
+| `rewind`   | [`session/rewind`](/rfds/session-rewind) accepts the cursor in its `cursorId`.          |
 
 `anchor` names an entity the Client holds by its `type` and ID:
 
@@ -1021,26 +1022,7 @@ A method that accepts a cursor takes its `cursorId`:
 - Clients **MUST** pass the `cursorId`. They **MUST NOT** pass the anchor's entity ID in its place.
 - The Agent **MUST** reject the request with `-32602` (Invalid params) when it did not issue the `cursorId` for that session, when it no longer accepts the cursor, or when the cursor does not support that method. It **MUST NOT** act at a different position, and it **MUST NOT** handle the request as if the `cursorId` had been omitted.
 
-`session/fork` is the first method that accepts a cursor. With a `cursorId`, the new
-session's history is the source session's history before the cursor:
-
-```json
-{
-  "jsonrpc": "2.0",
-  "id": 7,
-  "method": "session/fork",
-  "params": {
-    "sessionId": "sess_abc123def456",
-    "cursorId": "cur_9f2c41",
-    "cwd": "/home/user/project"
-  }
-}
-```
-
-`cursorId` is optional. Omitted and `null` are equivalent and fork the whole
-session. The source session does not change, and its cursors stay valid. The new
-session does not inherit them. The Client learns the new session's cursors from
-`cursor_update` notifications on the new session.
+`session/fork` is the first method that accepts a cursor. See [Forking at a cursor](/protocol/v2/draft/session-fork#forking-at-a-cursor).
 
 A cursor belongs to its session, not to a connection or a Client. It stays valid
 until the Agent invalidates it. The end of a connection, `session/close`, and `session/resume` do not
@@ -1073,7 +1055,9 @@ The Agent **MAY** also report current session context and cumulative cost state 
 }
 ```
 
-`used` and `size` are required and non-null token counts for the current session context. `cost` is a patch field: omitting it leaves the last reported cost unchanged, `null` clears it, and a value replaces it, including when the currency differs. A value requires `amount` and `currency`. `currency` is the unit of `amount`: an ISO 4217 currency code such as `"USD"` for money, or another unit such as `"credits"`.
+`used` is the number of tokens currently in the session context, and `size` is the total context window size in tokens. `cost` is the cumulative session cost. A `cost` value requires `amount` and `currency`. `currency` is the unit of `amount`: an ISO 4217 currency code such as `"USD"` for money, or another unit such as `"credits"`.
+
+`used`, `size`, and `cost` are patch fields, so an update can carry only the values that changed. Omitting a field leaves its last reported value unchanged, `null` clears it, and a value replaces it, including a `cost` in a different currency. A Client holds no usage values until an update sets them. For example, an Agent that switches to a model whose context window it does not know can clear `size` with `null`.
 
 Top-level `_meta` on `usage_update` is a [metadata patch](/protocol/v2/draft/extensibility#metadata-patches).
 

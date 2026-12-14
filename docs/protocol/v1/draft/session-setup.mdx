@@ -3,9 +3,9 @@ title: "Session Setup"
 description: "Creating and loading sessions"
 ---
 
-Sessions represent a specific conversation or thread between the [Client](/protocol/v1/overview#client) and [Agent](/protocol/v1/overview#agent). Each session has its own context, conversation history, and state, so one Agent can run several independent sessions.
+Sessions represent a specific conversation or thread between the [Client](/protocol/v1/draft/overview#client) and [Agent](/protocol/v1/draft/overview#agent). Each session has its own context, conversation history, and state, so one Agent can run several independent sessions.
 
-Before creating a session, Clients **MUST** first complete the [initialization](/protocol/v1/initialization) phase to establish protocol compatibility and capabilities.
+Before creating a session, Clients **MUST** first complete the [initialization](/protocol/v1/draft/initialization) phase to establish protocol compatibility and capabilities.
 
 If the Agent requires authentication, `session/new` may fail with an `auth_required` error until the Client completes the [authentication flow](/protocol/v1/draft/authentication).
 
@@ -340,7 +340,7 @@ with the session ID:
 </ParamField>
 
 The Agent **MUST** cancel any ongoing work for that session as if
-[`session/cancel`](/protocol/v1/prompt-turn#cancellation) had been called, then free the
+[`session/cancel`](/protocol/v1/draft/prompt-turn#cancellation) had been called, then free the
 resources associated with the session.
 
 On success, the Agent responds with an empty result object:
@@ -512,7 +512,7 @@ All Agents **MUST** support connecting to MCP servers via stdio (standard input/
   Command-line arguments to pass to the server
 </ParamField>
 
-<ParamField path="env" type="EnvVariable[]">
+<ParamField path="env" type="EnvVariable[]" required>
   Environment variables to set when launching the server
 
   <Expandable title="EnvVariable">

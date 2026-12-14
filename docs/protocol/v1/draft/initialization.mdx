@@ -316,6 +316,21 @@ The Client opts in to other content types with the following fields. They have t
   Learn more about Session Cursors
 </Card>
 
+#### Session rewind (unstable)
+
+<ParamField path="session.rewind" type="SessionRewindCapabilities Object">
+  The Client handles `session_rewound` session updates. This field is optional
+  and nullable. Omitting `session` or `rewind`, or setting either to `null`,
+  means unsupported. Supplying `{}` means supported. Agents **MUST NOT** send
+  `session_rewound` without this capability, and **MUST NOT** advertise
+  `capabilities.rewind` on a cursor without it. A Client that advertises it also
+  advertises `session.cursors`.
+</ParamField>
+
+<Card icon="rotate-left" horizontal href="/rfds/session-rewind">
+  Learn more about Session Rewind
+</Card>
+
 ### Agent capabilities
 
 The Agent **SHOULD** specify whether it supports the following capabilities:
@@ -330,8 +345,32 @@ The Agent **SHOULD** specify whether it supports the following capabilities:
   that may be included in `session/prompt` requests.
 </ResponseField>
 
+<ResponseField name="mcpCapabilities" type="McpCapabilities Object">
+  Object indicating which [MCP capabilities](#mcp-capabilities) the Agent
+  supports.
+</ResponseField>
+
+<ResponseField name="sessionCapabilities" type="SessionCapabilities Object">
+  Object indicating which optional [session capabilities](#session-capabilities)
+  the Agent supports.
+</ResponseField>
+
 <ResponseField name="auth" type="AgentAuthCapabilities Object">
   Authentication-related capabilities supported by the Agent.
+</ResponseField>
+
+<ResponseField name="providers" type="ProvidersCapabilities Object">
+  **Unstable.** The [`providers/list`](/rfds/custom-llm-endpoint),
+  `providers/set`, and `providers/disable` methods are available. Omitted or
+  `null` both mean the Agent does not advertise support. Supplying an empty
+  object means the Agent supports them.
+</ResponseField>
+
+<ResponseField name="quota" type="QuotaCapabilities Object">
+  **Unstable.** The [`quota/status`](/rfds/quotas-and-limits) method and the
+  `quota/status_update` notification are available. Omitted or `null` both mean
+  the Agent does not advertise support. Supplying an empty object means the
+  Agent supports them.
 </ResponseField>
 
 #### Prompt capabilities
@@ -365,6 +404,12 @@ Note: This transport has been deprecated by the MCP spec.
 
 </ResponseField>
 
+<ResponseField name="acp" type="boolean" post={["default: false"]}>
+  **Unstable.** The Agent supports the `acp` MCP server transport, where MCP
+  messages travel over the ACP connection with `mcp/message`. See the [MCP over
+  ACP RFD](/rfds/mcp-over-acp).
+</ResponseField>
+
 #### Authentication capabilities
 
 <ResponseField name="logout" type="LogoutCapabilities Object">
@@ -373,10 +418,8 @@ Note: This transport has been deprecated by the MCP spec.
 </ResponseField>
 
 <ResponseField name="status" type="AuthStatusCapabilities Object">
-  **Unstable.** The [`auth/status`](/rfds/get-auth-state) method and the
-  `auth/status_update` notification are available. Omitted or `null` both mean
-  the Agent does not advertise support. Supplying an empty object means the
-  Agent supports them.
+  The [`auth/status`](/protocol/v1/draft/authentication#authentication-status)
+  method and the `auth/status_update` notification are available.
 </ResponseField>
 
 <Card icon="shield-check" horizontal href="/protocol/v1/draft/authentication">
@@ -389,10 +432,24 @@ As a baseline, all Agents **MUST** support `session/new`, `session/prompt`, `ses
 
 Optionally, they **MAY** support other session methods and notifications by specifying additional capabilities.
 
+<ResponseField name="list" type="SessionListCapabilities Object">
+  The [`session/list`](/protocol/v1/draft/session-list) method is available.
+  Omitted or `null` both mean the Agent does not advertise support. Supplying an
+  empty object means the Agent supports listing sessions.
+</ResponseField>
+
 <ResponseField name="delete" type="SessionDeleteCapabilities Object">
   The [`session/delete`](/protocol/v1/draft/session-delete) method is available.
   Omitted or `null` both mean the Agent does not advertise support. Supplying an
   empty object means the Agent supports deleting sessions from `session/list`.
+</ResponseField>
+
+<ResponseField name="title" type="SessionTitleCapabilities Object">
+  The [`session/set_title`](/protocol/v1/draft/session-titles) method is
+  available. Omitted or `null` both mean the Agent does not advertise support.
+  Supplying an empty object means Clients can set session titles. Agents report
+  titles through `session/list` and `session_info_update` whether or not they
+  advertise this capability.
 </ResponseField>
 
 <ResponseField name="archive" type="SessionArchiveCapabilities Object">
@@ -433,12 +490,23 @@ Optionally, they **MAY** support other session methods and notifications by spec
   Supplying an empty object means the Agent supports checking session status.
 </ResponseField>
 
-<ResponseField name="title" type="SessionTitleCapabilities Object">
-  **Unstable.** The [`session/set_title`](/rfds/session-set-title) method is
+<ResponseField name="fork" type="SessionForkCapabilities Object">
+  **Unstable.** The [`session/fork`](/protocol/v1/draft/session-fork) method is
   available. Omitted or `null` both mean the Agent does not advertise support.
-  Supplying an empty object means Clients can set session titles. Agents report
-  titles through `session/list` and `session_info_update` without this
-  capability.
+  Supplying an empty object means the Agent supports forking sessions.
+</ResponseField>
+
+<ResponseField name="resume" type="SessionResumeCapabilities Object">
+  The [`session/resume`](/protocol/v1/draft/session-setup#resuming-sessions)
+  method is available. Omitted or `null` both mean the Agent does not advertise
+  support. Supplying an empty object means the Agent supports resuming sessions.
+</ResponseField>
+
+<ResponseField name="close" type="SessionCloseCapabilities Object">
+  The
+  [`session/close`](/protocol/v1/draft/session-setup#closing-active-sessions)
+  method is available. Omitted or `null` both mean the Agent does not advertise
+  support. Supplying an empty object means the Agent supports closing sessions.
 </ResponseField>
 
 <Note>

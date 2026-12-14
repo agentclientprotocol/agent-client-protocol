@@ -235,7 +235,7 @@ Components discover their role from the initialization method they receive:
 - **Proxies** receive `proxy/initialize`. They have a successor and forward messages to it.
 - **Agents** receive `initialize`. They are terminal (no successor) and process messages directly.
 
-`proxy/initialize` takes the same params and returns the same result as `initialize` for the chain's protocol version. In the schema these are `InitializeProxyRequest` and `InitializeProxyResponse`, which have the version's `InitializeRequest` and `InitializeResponse` shapes. Only the method name differs, and it tells the component to run as a proxy.
+`proxy/initialize` takes the same params and returns the same result as `initialize`. The params are for the version the request carries, and the result is for the chain's protocol version, which can be lower (see [Protocol versions](#protocol-versions)). In the schema these are `InitializeProxyRequest` and `InitializeProxyResponse`, which have the matching version's `InitializeRequest` and `InitializeResponse` shapes. Only the method name differs, and it tells the component to run as a proxy.
 
 **Conductor behavior:**
 
@@ -263,9 +263,12 @@ A chain speaks one ACP protocol version. Each component selects it the way an Ag
 
 - `proxy/initialize` carries the `initialize` params at the version the conductor selected, which is the client's requested version unless the conductor supports only a lower one. The conductor sets `protocolVersion` to that version, and if it selected the requested version it forwards the client's params unchanged. A chain without proxies receives `initialize` the same way.
 - A proxy negotiates `proxy/initialize` the same way. If it does not support the version it received, it forwards `initialize` to its successor with a lower version it supports.
-- The version in the agent's `initialize` response applies to every component in the chain. Each proxy returns it unchanged in its `proxy/initialize` response, so the response the client receives carries the version the whole chain accepted.
+- The version in the agent's `initialize` response is the chain's protocol version, and it applies to every component in the chain. Each proxy returns it unchanged in its `proxy/initialize` response, so the response the client receives carries the version the whole chain accepted.
+- The successor can select a lower version than the one a proxy forwarded, for example when the agent supports only an earlier version. A proxy that supports that version continues at it for the rest of the connection. A proxy that does not support it MUST answer `proxy/initialize` with an error. A proxy SHOULD NOT send its successor another `initialize` to change versions, unless the selected version allows repeating `initialize`.
 
-On an ACP v2 chain, the rules of that version apply to every hop, including the wrapped messages: request IDs are never `null`, and JSON-RPC batches are not used.
+The client handles the version in the response as it would in a response from an Agent. See version negotiation ([v1](/protocol/v1/initialization#version-negotiation), [v2](/protocol/v2/initialization#version-negotiation)).
+
+The conductor and every proxy follow the rules of the chain's protocol version, even if they selected a higher one. On an ACP v2 chain, the rules of that version apply to every hop, including the wrapped messages: request IDs are never `null`, and JSON-RPC batches are not used.
 
 ### Forwarding
 
@@ -626,3 +629,4 @@ Earlier releases of the Rust SDK used the `_proxy/initialize` and `_proxy/succes
 - **2026-10-30**: Added schema support behind `unstable_proxy_chains` as a separate `proxy` side, required wrapped request results and errors to pass through unchanged, and marked the crash-handling FAQ as conductor behavior.
 - **2026-10-30**: Named the `proxy/successor` metadata field `_meta`, defined how a chain carries one protocol version (including draft v2), and updated the implementation status to the Rust SDK crates.
 - **2026-11-01**: Matched the rules to the reference conductor. Defined how each proxy negotiates the protocol version and builds its `proxy/initialize` response, how unknown requests and notifications are forwarded, hop-local cancellation and envelope `_meta`, and the errors the conductor returns. Required wrapped `params` to be an object, an array, or `null`, and defined "unchanged" for wrapped results and errors as the same JSON value. Defined repeated `proxy/initialize`. Linked version negotiation for both v1 and v2, replaced the old `sacp-conductor` name, and removed crash-handling claims the reference conductor does not implement.
+- **2026-12-07**: Defined the chain's protocol version as the version in the agent's `initialize` response, which every component follows. Defined what a proxy does when its successor selects a lower version than the one the proxy forwarded, and pointed the client to version negotiation for the version in the response.

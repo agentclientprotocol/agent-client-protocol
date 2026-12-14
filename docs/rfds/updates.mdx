@@ -6,6 +6,48 @@ rss: true
 
 This page tracks lifecycle changes for ACP Requests for Dialog. For broader ACP announcements, see [Updates](/updates).
 
+<Update label="December 11, 2026" tags={["Draft"]}>
+## Session Rewind RFD moves to Draft stage
+
+The RFD for rewinding a session has moved to Draft. `session/rewind` removes a session's history after a [session cursor](/rfds/session-cursors) and keeps the same session, so a Client can edit an earlier message without forking. A `session_rewound` session update tells the Client which history to remove. Please review the [RFD](/rfds/session-rewind) and provide feedback.
+
+</Update>
+
+<Update label="December 9, 2026" tags={["Completed"]}>
+## Client-Set Session Titles RFD moves to Completed
+
+The [Client-Set Session Titles RFD](/rfds/session-set-title) has moved to Completed. `session/set_title` and the Agent's `title` session capability are part of the default v1 and v2 schemas.
+
+</Update>
+
+<Update label="December 7, 2026" tags={["Completed"]}>
+## Agent Authentication State Query RFD moves to Completed
+
+The [Agent Authentication State Query RFD](/rfds/get-auth-state) has moved to Completed. `auth/status`, `auth/status_update`, and the Agent's `auth.status` capability are part of the default v1 and v2 schemas.
+
+</Update>
+
+<Update label="December 7, 2026" tags={["Draft"]}>
+## Quotas and Limits RFD moves to Draft stage
+
+The RFD for reporting account quota and limits has moved to Draft. Agents that advertise the `quota` capability return a snapshot of quota pools and their meters from `quota/status`, and send a `quota/status_update` notification when it changes. A `Quota exceeded` error says which limit was reached and when it resets. Please review the [RFD](/rfds/quotas-and-limits) and provide feedback.
+
+</Update>
+
+<Update label="December 7, 2026" tags={["Preview"]}>
+## Session options RFD moves to Preview stage
+
+The [Session options RFD](/rfds/session-options) has moved to Preview. Clients can call `session/options` before creating or resuming a session and send the user's choices in `configOptions` on setup. Please try selecting a model and a reasoning level together, compare the values you sent with the ones the Agent returns, and share feedback before stabilization.
+
+</Update>
+
+<Update label="December 3, 2026" tags={["Preview"]}>
+## Client-Set Session Titles RFD moves to Preview stage
+
+The [Client-Set Session Titles RFD](/rfds/session-set-title) has moved to Preview. Please try `session/set_title` in your Agent or Client and share feedback before stabilization.
+
+</Update>
+
 <Update label="November 26, 2026" tags={["Completed"]}>
 ## Speed config option category RFD moves to Completed
 
@@ -24,6 +66,13 @@ The [ACP v2 proposal](/rfds/v2/overview) and the fifteen RFDs it tracks have mov
 ## Subagent Sessions RFD moves to Completed
 
 The [Subagent Sessions RFD](/rfds/subagents) has moved to Completed. `subagent_update`, `session_message`, `session_message_chunk`, and `session` tool call content are part of the default schemas. V1 retains the Client's `subagents` opt-in. V2 requires no capability.
+
+</Update>
+
+<Update label="November 20, 2026" tags={["Preview"]}>
+## auth/status RFD moves to Preview stage
+
+The RFD for querying an Agent's authentication state with `auth/status` and following changes with `auth/status_update` has moved to Preview. Please review the [RFD](/rfds/get-auth-state) and provide feedback before stabilization.
 
 </Update>
 
@@ -424,7 +473,7 @@ The RFD for making item-based `plan_update` the default v2 plan shape has been m
 <Update label="June 2, 2026" tags={["Draft"]}>
 ## End-Turn Token Usage RFD moves to Draft stage
 
-The end-turn token usage portions of the original Session Usage RFD have been split into a separate Draft RFD for further design work. Please review the [RFD](/rfds/end-turn-token-usage) for more information on the current proposal and provide feedback.
+The end-turn token usage portions of the original Session Usage RFD have been split into a separate Draft RFD for further design work. Please review the [RFD](/rfds/token-usage) for more information on the current proposal and provide feedback.
 
 </Update>
 
