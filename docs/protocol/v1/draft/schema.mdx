@@ -826,13 +826,9 @@ session.
 
 </ResponseField>
 <ResponseField name="configOptions" type={<a href="#initialsessionconfigoption">InitialSessionConfigOption[]</a>} >
-  **UNSTABLE**
+  Initial values for the forked session's configuration options.
 
-This capability is not part of the spec yet, and may be removed or changed at any point.
-
-Initial values for the forked session's configuration options.
-
-Clients MUST send `configOptions` only when the Agent advertises
+Clients MUST NOT send `configOptions` unless the Agent advertises
 `sessionCapabilities.options`. When they include the field, they MUST send an
 array. Omit it or send `[]` to use the configuration the fork would otherwise start
 with.
@@ -840,13 +836,15 @@ with.
 The Agent applies the entries in order to the fork's starting configuration, as if
 the Client had called `session/set_config_option` once per entry after setup.
 
-The Agent returns `-32602` (Invalid params) for a malformed entry or a duplicate
-`configId`. It MUST ignore an entry if the `configId` is unknown, the `type` does
-not match the option, or the option does not accept the value at that point.
+The Agent MUST reject the request with `-32602` (Invalid params) if an entry does not
+match the schema or two entries have the same `configId`. It MUST ignore an entry if
+the `configId` is unknown, the `type` does not match the option, or the option does
+not accept the value at that point.
 
-The response reports the resulting values in `configOptions`. The Agent SHOULD NOT
-send `config_option_update` notifications for these entries. It SHOULD NOT send
-other `session/update` notifications caused by these entries before it responds.
+The Agent MUST return the values the session actually has in `configOptions` in the
+response. It SHOULD NOT send `config_option_update` notifications for these entries.
+It SHOULD NOT send other `session/update` notifications caused by these entries
+before it responds.
 
 </ResponseField>
 <ResponseField name="cursorId" type={<><span><a href="#cursorid">CursorId</a></span><span> | null</span></>} >
@@ -1039,25 +1037,22 @@ the request `cwd` matches the session's `cwd`.
 
 </ResponseField>
 <ResponseField name="configOptions" type={<a href="#initialsessionconfigoption">InitialSessionConfigOption[]</a>} >
-  **UNSTABLE**
+  Initial values for the loaded session's configuration options.
 
-This capability is not part of the spec yet, and may be removed or changed at any point.
-
-Initial values for the loaded session's configuration options.
-
-Clients MUST send `configOptions` only when the Agent advertises
+Clients MUST NOT send `configOptions` unless the Agent advertises
 `sessionCapabilities.options`. When they include the field, they MUST send an
 array. Omit it or send `[]` to use the session's restored values.
 
 The Agent applies the entries in order, as if the Client had called
 `session/set_config_option` once per entry after setup.
 
-The Agent returns `-32602` (Invalid params) for a malformed entry or a duplicate
-`configId`. It MUST ignore an entry if the `configId` is unknown, the `type` does
-not match the option, or the option does not accept the value at that point.
+The Agent MUST reject the request with `-32602` (Invalid params) if an entry does not
+match the schema or two entries have the same `configId`. It MUST ignore an entry if
+the `configId` is unknown, the `type` does not match the option, or the option does
+not accept the value at that point.
 
-The response reports the resulting values in `configOptions`. The Agent SHOULD NOT
-send `config_option_update` notifications for these entries.
+The Agent MUST return the values the session actually has in `configOptions` in the
+response. It SHOULD NOT send `config_option_update` notifications for these entries.
 
 </ResponseField>
 <ResponseField name="cwd" type={"string"} required>
@@ -1150,26 +1145,24 @@ additional roots are activated for the new session.
 
 </ResponseField>
 <ResponseField name="configOptions" type={<a href="#initialsessionconfigoption">InitialSessionConfigOption[]</a>} >
-  **UNSTABLE**
+  Initial values for the new session's configuration options.
 
-This capability is not part of the spec yet, and may be removed or changed at any point.
-
-Initial values for the new session's configuration options.
-
-Clients MUST send `configOptions` only when the Agent advertises
+Clients MUST NOT send `configOptions` unless the Agent advertises
 `sessionCapabilities.options`. When they include the field, they MUST send an
 array. Omit it or send `[]` to use the Agent's defaults for the new session.
 
 The Agent applies the entries in order, as if the Client had called
 `session/set_config_option` once per entry after setup.
 
-The Agent returns `-32602` (Invalid params) for a malformed entry or a duplicate
-`configId`. It MUST ignore an entry if the `configId` is unknown, the `type` does
-not match the option, or the option does not accept the value at that point.
+The Agent MUST reject the request with `-32602` (Invalid params) if an entry does not
+match the schema or two entries have the same `configId`. It MUST ignore an entry if
+the `configId` is unknown, the `type` does not match the option, or the option does
+not accept the value at that point.
 
-The response reports the resulting values in `configOptions`. The Agent SHOULD NOT
-send `config_option_update` notifications for these entries. It SHOULD NOT send
-other `session/update` notifications caused by these entries before it responds.
+The Agent MUST return the values the session actually has in `configOptions` in the
+response. It SHOULD NOT send `config_option_update` notifications for these entries.
+It SHOULD NOT send other `session/update` notifications caused by these entries
+before it responds.
 
 </ResponseField>
 <ResponseField name="cwd" type={"string"} required>
@@ -1224,29 +1217,23 @@ Used in all subsequent requests for this conversation.
 <a id="session-options"></a>
 ### <span class="font-mono">session/options</span>
 
-**UNSTABLE**
-
-This capability is not part of the spec yet, and may be removed or changed at any point.
-
 Returns the config options a session would start with, without creating or resuming a session.
 
-This method is only available if the agent advertises the `sessionCapabilities.options` capability.
+This method is only available if the Agent advertises the `sessionCapabilities.options` capability.
 
 #### <span class="font-mono">SessionOptionsRequest</span>
 
-**UNSTABLE**
-
-This capability is not part of the spec yet, and may be removed or changed at any point.
-
 Request parameters for `session/options`, which returns the config options a session
-would start with, without creating or resuming a session.
+would start with, without creating or resuming it.
 
 Only available if the Agent supports the `sessionCapabilities.options` capability.
 
-`session/options` MUST NOT create or resume a session, send `session/update`
-notifications, add an entry to `session/list`, or change an existing session. Agents
-SHOULD NOT connect to MCP servers to answer it. Agents MAY start their runtime to resolve
-the options. The rules above still hold for it.
+When it answers `session/options`, the Agent MUST NOT create or resume a session, send
+`session/update` notifications, add an entry to `session/list`, or change an existing
+session. It SHOULD NOT connect to MCP servers. It MAY start a process to learn its
+options, and the same rules apply to that process.
+
+See protocol docs: [Querying options](https://agentclientprotocol.com/protocol/v1/draft/session-config-options#querying-options)
 
 **Type:** Object
 
@@ -1261,41 +1248,39 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/d
 
 </ResponseField>
 <ResponseField name="additionalDirectories" type={<><span>"string"</span><span>[]</span></>} >
-  Workspace roots the Agent uses alongside `cwd` to determine session options.
+  Additional workspace roots the session would use alongside `cwd`.
 
 If a Client includes `additionalDirectories`, it MUST send an array of absolute
 paths. Omit the field or send `[]` to use `cwd` as the only workspace root.
 
 </ResponseField>
 <ResponseField name="cwd" type={"string"} required>
-  The working directory to resolve options for. Must be an absolute path.
+  The working directory the session would use. Must be an absolute path.
 </ResponseField>
 <ResponseField name="sessionId" type={<><span><a href="#sessionid">SessionId</a></span><span> | null</span></>} >
-  The session to resolve options for.
+  An existing session to get options for.
 
 Optional. Omitted and `null` are equivalent and mean a new session. When present,
 the Agent returns what `session/load` or `session/resume` with the same `cwd` and
-`additionalDirectories` would return, with the same `cwd` rules. A session the
-Agent does not know gets `-32002`.
-Clients MUST only send this when the Agent supports `session/load` (`loadSession`),
-`session/resume` (`sessionCapabilities.resume`), or `session/fork`
-(`sessionCapabilities.fork`).
+`additionalDirectories` would return, with the same `cwd` rules. If the session
+does not exist, the Agent MUST respond with `-32002`. Clients MUST NOT send this
+unless the Agent supports `session/load` (`loadSession`) or `session/resume`
+(`sessionCapabilities.resume`).
+Support for `session/fork` (`sessionCapabilities.fork`) also allows it.
 
 </ResponseField>
 
 #### <span class="font-mono">SessionOptionsResponse</span>
 
-**UNSTABLE**
-
-This capability is not part of the spec yet, and may be removed or changed at any point.
-
 Response from `session/options`.
 
-The result is a snapshot. The options a session actually starts with are the ones in
-the session setup response.
+The response is a snapshot. The options a session actually starts with are the ones
+in the session setup response.
 
 Agents MUST NOT return `type: "boolean"` options unless the Client advertised
 `clientCapabilities.session.configOptions.boolean`.
+
+See protocol docs: [Querying options](https://agentclientprotocol.com/protocol/v1/draft/session-config-options#querying-options)
 
 **Type:** Object
 
@@ -1310,8 +1295,8 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/d
 
 </ResponseField>
 <ResponseField name="configOptions" type={<><span><a href="#sessionconfigoption">SessionConfigOption[]</a></span><span> | null</span></>} >
-  The config options the session would start with, with the same rules as on
-`NewSessionResponse`.
+  The config options the session would start with. They follow the same rules as
+`configOptions` in the `session/new` response.
 
 Optional. Omitted, `null`, or empty means no config options are advertised.
 
@@ -1442,25 +1427,22 @@ the request `cwd` matches the session's `cwd`.
 
 </ResponseField>
 <ResponseField name="configOptions" type={<a href="#initialsessionconfigoption">InitialSessionConfigOption[]</a>} >
-  **UNSTABLE**
+  Initial values for the resumed session's configuration options.
 
-This capability is not part of the spec yet, and may be removed or changed at any point.
-
-Initial values for the resumed session's configuration options.
-
-Clients MUST send `configOptions` only when the Agent advertises
+Clients MUST NOT send `configOptions` unless the Agent advertises
 `sessionCapabilities.options`. When they include the field, they MUST send an
 array. Omit it or send `[]` to use the session's restored values.
 
 The Agent applies the entries in order, as if the Client had called
 `session/set_config_option` once per entry after setup.
 
-The Agent returns `-32602` (Invalid params) for a malformed entry or a duplicate
-`configId`. It MUST ignore an entry if the `configId` is unknown, the `type` does
-not match the option, or the option does not accept the value at that point.
+The Agent MUST reject the request with `-32602` (Invalid params) if an entry does not
+match the schema or two entries have the same `configId`. It MUST ignore an entry if
+the `configId` is unknown, the `type` does not match the option, or the option does
+not accept the value at that point.
 
-The response reports the resulting values in `configOptions`. The Agent SHOULD NOT
-send `config_option_update` notifications for these entries.
+The Agent MUST return the values the session actually has in `configOptions` in the
+response. It SHOULD NOT send `config_option_update` notifications for these entries.
 
 </ResponseField>
 <ResponseField name="cwd" type={"string"} required>
@@ -6164,18 +6146,17 @@ for debugging or metrics purposes. (e.g. "1.0.0").
 
 ## <span class="font-mono">InitialSessionConfigOption</span>
 
-**UNSTABLE**
+An initial value for a config option, sent in `configOptions` on a session setup request.
 
-This capability is not part of the spec yet, and may be removed or changed at any point.
-
-An initial value for a config option, sent on session setup requests.
-
-Same shape as `session/set_config_option` without `sessionId`. Unlike
-`session/set_config_option`, an unknown `configId`, a `type` that does not match the
-option, or a value that is not allowed is ignored instead of rejected.
+An entry has the parameters of `session/set_config_option` without `sessionId`. The Agent
+MUST ignore an entry with an unknown `configId`, a `type` that does not match the option,
+or a value that is not allowed. Unlike `session/set_config_option`, it does not reject the
+request.
 
 Clients MUST NOT send `type: "boolean"` entries unless they advertised
 `clientCapabilities.session.configOptions.boolean`.
+
+See protocol docs: [Initial values](https://agentclientprotocol.com/protocol/v1/draft/session-config-options#initial-values)
 
 **Type:** Union
 
@@ -8284,14 +8265,10 @@ Supplying `{}` means the agent supports listing sessions.
 
 </ResponseField>
 <ResponseField name="options" type={<><span><a href="#sessionoptionscapabilities">SessionOptionsCapabilities</a></span><span> | null</span></>} >
-  **UNSTABLE**
+  Whether the Agent supports `session/options`.
 
-This capability is not part of the spec yet, and may be removed or changed at any point.
-
-Whether the agent supports `session/options`.
-
-Optional. Omitted or `null` both mean the agent does not advertise support.
-Supplying `{}` means the agent supports `session/options` and accepts initial
+Optional. Omitted or `null` both mean the Agent does not advertise support.
+Supplying `{}` means the Agent supports `session/options` and accepts initial
 config option values on session setup requests.
 
 </ResponseField>
@@ -8896,14 +8873,12 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/d
 
 ## <span class="font-mono">SessionOptionsCapabilities</span>
 
-**UNSTABLE**
-
-This capability is not part of the spec yet, and may be removed or changed at any point.
-
 Capabilities for the `session/options` method.
 
-Supplying `{}` means the agent supports `session/options` and accepts initial config
+Supplying `{}` means the Agent supports `session/options` and accepts initial config
 option values on session setup requests.
+
+See protocol docs: [Checking support](https://agentclientprotocol.com/protocol/v1/draft/session-config-options#checking-support)
 
 **Type:** Object
 

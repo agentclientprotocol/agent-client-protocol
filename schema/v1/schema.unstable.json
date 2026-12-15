@@ -2925,7 +2925,7 @@
           "x-deserialize-default-on-error": true
         },
         "options": {
-          "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nWhether the agent supports `session/options`.\n\nOptional. Omitted or `null` both mean the agent does not advertise support.\nSupplying `{}` means the agent supports `session/options` and accepts initial\nconfig option values on session setup requests.",
+          "description": "Whether the Agent supports `session/options`.\n\nOptional. Omitted or `null` both mean the Agent does not advertise support.\nSupplying `{}` means the Agent supports `session/options` and accepts initial\nconfig option values on session setup requests.",
           "anyOf": [
             {
               "$ref": "#/$defs/SessionOptionsCapabilities"
@@ -3113,7 +3113,7 @@
       }
     },
     "SessionOptionsCapabilities": {
-      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nCapabilities for the `session/options` method.\n\nSupplying `{}` means the agent supports `session/options` and accepts initial config\noption values on session setup requests.",
+      "description": "Capabilities for the `session/options` method.\n\nSupplying `{}` means the Agent supports `session/options` and accepts initial config\noption values on session setup requests.\n\nSee protocol docs: [Checking support](https://agentclientprotocol.com/protocol/v1/draft/session-config-options#checking-support)",
       "type": "object",
       "properties": {
         "_meta": {
@@ -4499,7 +4499,7 @@
       ]
     },
     "SessionOptionsResponse": {
-      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nResponse from `session/options`.\n\nThe result is a snapshot. The options a session actually starts with are the ones in\nthe session setup response.\n\nAgents MUST NOT return `type: \"boolean\"` options unless the Client advertised\n`clientCapabilities.session.configOptions.boolean`.",
+      "description": "Response from `session/options`.\n\nThe response is a snapshot. The options a session actually starts with are the ones\nin the session setup response.\n\nAgents MUST NOT return `type: \"boolean\"` options unless the Client advertised\n`clientCapabilities.session.configOptions.boolean`.\n\nSee protocol docs: [Querying options](https://agentclientprotocol.com/protocol/v1/draft/session-config-options#querying-options)",
       "type": "object",
       "properties": {
         "modes": {
@@ -4515,7 +4515,7 @@
           "x-deserialize-default-on-error": true
         },
         "configOptions": {
-          "description": "The config options the session would start with, with the same rules as on\n`NewSessionResponse`.\n\nOptional. Omitted, `null`, or empty means no config options are advertised.",
+          "description": "The config options the session would start with. They follow the same rules as\n`configOptions` in the `session/new` response.\n\nOptional. Omitted, `null`, or empty means no config options are advertised.",
           "type": ["array", "null"],
           "items": {
             "$ref": "#/$defs/SessionConfigOption"
@@ -7460,7 +7460,7 @@
                 },
                 {
                   "title": "SessionOptionsRequest",
-                  "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nReturns the config options a session would start with, without creating or resuming a session.\n\nThis method is only available if the agent advertises the `sessionCapabilities.options` capability.",
+                  "description": "Returns the config options a session would start with, without creating or resuming a session.\n\nThis method is only available if the Agent advertises the `sessionCapabilities.options` capability.",
                   "allOf": [
                     {
                       "$ref": "#/$defs/SessionOptionsRequest"
@@ -8228,7 +8228,7 @@
           ]
         },
         "configOptions": {
-          "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nInitial values for the new session's configuration options.\n\nClients MUST send `configOptions` only when the Agent advertises\n`sessionCapabilities.options`. When they include the field, they MUST send an\narray. Omit it or send `[]` to use the Agent's defaults for the new session.\n\nThe Agent applies the entries in order, as if the Client had called\n`session/set_config_option` once per entry after setup.\n\nThe Agent returns `-32602` (Invalid params) for a malformed entry or a duplicate\n`configId`. It MUST ignore an entry if the `configId` is unknown, the `type` does\nnot match the option, or the option does not accept the value at that point.\n\nThe response reports the resulting values in `configOptions`. The Agent SHOULD NOT\nsend `config_option_update` notifications for these entries. It SHOULD NOT send\nother `session/update` notifications caused by these entries before it responds.",
+          "description": "Initial values for the new session's configuration options.\n\nClients MUST NOT send `configOptions` unless the Agent advertises\n`sessionCapabilities.options`. When they include the field, they MUST send an\narray. Omit it or send `[]` to use the Agent's defaults for the new session.\n\nThe Agent applies the entries in order, as if the Client had called\n`session/set_config_option` once per entry after setup.\n\nThe Agent MUST reject the request with `-32602` (Invalid params) if an entry does not\nmatch the schema or two entries have the same `configId`. It MUST ignore an entry if\nthe `configId` is unknown, the `type` does not match the option, or the option does\nnot accept the value at that point.\n\nThe Agent MUST return the values the session actually has in `configOptions` in the\nresponse. It SHOULD NOT send `config_option_update` notifications for these entries.\nIt SHOULD NOT send other `session/update` notifications caused by these entries\nbefore it responds.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/InitialSessionConfigOption"
@@ -8498,7 +8498,7 @@
       ]
     },
     "InitialSessionConfigOption": {
-      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nAn initial value for a config option, sent on session setup requests.\n\nSame shape as `session/set_config_option` without `sessionId`. Unlike\n`session/set_config_option`, an unknown `configId`, a `type` that does not match the\noption, or a value that is not allowed is ignored instead of rejected.\n\nClients MUST NOT send `type: \"boolean\"` entries unless they advertised\n`clientCapabilities.session.configOptions.boolean`.",
+      "description": "An initial value for a config option, sent in `configOptions` on a session setup request.\n\nAn entry has the parameters of `session/set_config_option` without `sessionId`. The Agent\nMUST ignore an entry with an unknown `configId`, a `type` that does not match the option,\nor a value that is not allowed. Unlike `session/set_config_option`, it does not reject the\nrequest.\n\nClients MUST NOT send `type: \"boolean\"` entries unless they advertised\n`clientCapabilities.session.configOptions.boolean`.\n\nSee protocol docs: [Initial values](https://agentclientprotocol.com/protocol/v1/draft/session-config-options#initial-values)",
       "type": "object",
       "properties": {
         "configId": {
@@ -8603,7 +8603,7 @@
           ]
         },
         "configOptions": {
-          "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nInitial values for the loaded session's configuration options.\n\nClients MUST send `configOptions` only when the Agent advertises\n`sessionCapabilities.options`. When they include the field, they MUST send an\narray. Omit it or send `[]` to use the session's restored values.\n\nThe Agent applies the entries in order, as if the Client had called\n`session/set_config_option` once per entry after setup.\n\nThe Agent returns `-32602` (Invalid params) for a malformed entry or a duplicate\n`configId`. It MUST ignore an entry if the `configId` is unknown, the `type` does\nnot match the option, or the option does not accept the value at that point.\n\nThe response reports the resulting values in `configOptions`. The Agent SHOULD NOT\nsend `config_option_update` notifications for these entries.",
+          "description": "Initial values for the loaded session's configuration options.\n\nClients MUST NOT send `configOptions` unless the Agent advertises\n`sessionCapabilities.options`. When they include the field, they MUST send an\narray. Omit it or send `[]` to use the session's restored values.\n\nThe Agent applies the entries in order, as if the Client had called\n`session/set_config_option` once per entry after setup.\n\nThe Agent MUST reject the request with `-32602` (Invalid params) if an entry does not\nmatch the schema or two entries have the same `configId`. It MUST ignore an entry if\nthe `configId` is unknown, the `type` does not match the option, or the option does\nnot accept the value at that point.\n\nThe Agent MUST return the values the session actually has in `configOptions` in the\nresponse. It SHOULD NOT send `config_option_update` notifications for these entries.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/InitialSessionConfigOption"
@@ -8757,7 +8757,7 @@
           ]
         },
         "configOptions": {
-          "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nInitial values for the forked session's configuration options.\n\nClients MUST send `configOptions` only when the Agent advertises\n`sessionCapabilities.options`. When they include the field, they MUST send an\narray. Omit it or send `[]` to use the configuration the fork would otherwise start\nwith.\n\nThe Agent applies the entries in order to the fork's starting configuration, as if\nthe Client had called `session/set_config_option` once per entry after setup.\n\nThe Agent returns `-32602` (Invalid params) for a malformed entry or a duplicate\n`configId`. It MUST ignore an entry if the `configId` is unknown, the `type` does\nnot match the option, or the option does not accept the value at that point.\n\nThe response reports the resulting values in `configOptions`. The Agent SHOULD NOT\nsend `config_option_update` notifications for these entries. It SHOULD NOT send\nother `session/update` notifications caused by these entries before it responds.",
+          "description": "Initial values for the forked session's configuration options.\n\nClients MUST NOT send `configOptions` unless the Agent advertises\n`sessionCapabilities.options`. When they include the field, they MUST send an\narray. Omit it or send `[]` to use the configuration the fork would otherwise start\nwith.\n\nThe Agent applies the entries in order to the fork's starting configuration, as if\nthe Client had called `session/set_config_option` once per entry after setup.\n\nThe Agent MUST reject the request with `-32602` (Invalid params) if an entry does not\nmatch the schema or two entries have the same `configId`. It MUST ignore an entry if\nthe `configId` is unknown, the `type` does not match the option, or the option does\nnot accept the value at that point.\n\nThe Agent MUST return the values the session actually has in `configOptions` in the\nresponse. It SHOULD NOT send `config_option_update` notifications for these entries.\nIt SHOULD NOT send other `session/update` notifications caused by these entries\nbefore it responds.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/InitialSessionConfigOption"
@@ -8876,15 +8876,15 @@
       "x-method": "session/status"
     },
     "SessionOptionsRequest": {
-      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nRequest parameters for `session/options`, which returns the config options a session\nwould start with, without creating or resuming a session.\n\nOnly available if the Agent supports the `sessionCapabilities.options` capability.\n\n`session/options` MUST NOT create or resume a session, send `session/update`\nnotifications, add an entry to `session/list`, or change an existing session. Agents\nSHOULD NOT connect to MCP servers to answer it. Agents MAY start their runtime to resolve\nthe options. The rules above still hold for it.",
+      "description": "Request parameters for `session/options`, which returns the config options a session\nwould start with, without creating or resuming it.\n\nOnly available if the Agent supports the `sessionCapabilities.options` capability.\n\nWhen it answers `session/options`, the Agent MUST NOT create or resume a session, send\n`session/update` notifications, add an entry to `session/list`, or change an existing\nsession. It SHOULD NOT connect to MCP servers. It MAY start a process to learn its\noptions, and the same rules apply to that process.\n\nSee protocol docs: [Querying options](https://agentclientprotocol.com/protocol/v1/draft/session-config-options#querying-options)",
       "type": "object",
       "properties": {
         "cwd": {
-          "description": "The working directory to resolve options for. Must be an absolute path.",
+          "description": "The working directory the session would use. Must be an absolute path.",
           "type": "string"
         },
         "additionalDirectories": {
-          "description": "Workspace roots the Agent uses alongside `cwd` to determine session options.\n\nIf a Client includes `additionalDirectories`, it MUST send an array of absolute\npaths. Omit the field or send `[]` to use `cwd` as the only workspace root.",
+          "description": "Additional workspace roots the session would use alongside `cwd`.\n\nIf a Client includes `additionalDirectories`, it MUST send an array of absolute\npaths. Omit the field or send `[]` to use `cwd` as the only workspace root.",
           "type": "array",
           "items": {
             "type": "string"
@@ -8892,7 +8892,7 @@
           "x-deserialize-default-on-null": true
         },
         "sessionId": {
-          "description": "The session to resolve options for.\n\nOptional. Omitted and `null` are equivalent and mean a new session. When present,\nthe Agent returns what `session/load` or `session/resume` with the same `cwd` and\n`additionalDirectories` would return, with the same `cwd` rules. A session the\nAgent does not know gets `-32002`.\nClients MUST only send this when the Agent supports `session/load` (`loadSession`),\n`session/resume` (`sessionCapabilities.resume`), or `session/fork`\n(`sessionCapabilities.fork`).",
+          "description": "An existing session to get options for.\n\nOptional. Omitted and `null` are equivalent and mean a new session. When present,\nthe Agent returns what `session/load` or `session/resume` with the same `cwd` and\n`additionalDirectories` would return, with the same `cwd` rules. If the session\ndoes not exist, the Agent MUST respond with `-32002`. Clients MUST NOT send this\nunless the Agent supports `session/load` (`loadSession`) or `session/resume`\n(`sessionCapabilities.resume`).\nSupport for `session/fork` (`sessionCapabilities.fork`) also allows it.",
           "anyOf": [
             {
               "$ref": "#/$defs/SessionId"
@@ -8984,7 +8984,7 @@
           ]
         },
         "configOptions": {
-          "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nInitial values for the resumed session's configuration options.\n\nClients MUST send `configOptions` only when the Agent advertises\n`sessionCapabilities.options`. When they include the field, they MUST send an\narray. Omit it or send `[]` to use the session's restored values.\n\nThe Agent applies the entries in order, as if the Client had called\n`session/set_config_option` once per entry after setup.\n\nThe Agent returns `-32602` (Invalid params) for a malformed entry or a duplicate\n`configId`. It MUST ignore an entry if the `configId` is unknown, the `type` does\nnot match the option, or the option does not accept the value at that point.\n\nThe response reports the resulting values in `configOptions`. The Agent SHOULD NOT\nsend `config_option_update` notifications for these entries.",
+          "description": "Initial values for the resumed session's configuration options.\n\nClients MUST NOT send `configOptions` unless the Agent advertises\n`sessionCapabilities.options`. When they include the field, they MUST send an\narray. Omit it or send `[]` to use the session's restored values.\n\nThe Agent applies the entries in order, as if the Client had called\n`session/set_config_option` once per entry after setup.\n\nThe Agent MUST reject the request with `-32602` (Invalid params) if an entry does not\nmatch the schema or two entries have the same `configId`. It MUST ignore an entry if\nthe `configId` is unknown, the `type` does not match the option, or the option does\nnot accept the value at that point.\n\nThe Agent MUST return the values the session actually has in `configOptions` in the\nresponse. It SHOULD NOT send `config_option_update` notifications for these entries.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/InitialSessionConfigOption"

@@ -374,10 +374,11 @@ session the Client created or resumed **MUST** also support
 </ResponseField>
 
 <ResponseField name="options" type="SessionOptionsCapabilities Object">
-  **Unstable.** The [`session/options`](/rfds/session-options) method and
-  `configOptions` on session setup requests are available. Omitted or `null`
-  both mean the Agent does not advertise support. Supplying an empty object
-  means the Agent supports both.
+  The
+  [`session/options`](/protocol/v2/draft/session-config-options#options-before-a-session-exists)
+  method and `configOptions` on session setup requests are available. Omitted or
+  `null` both mean the Agent does not advertise support. Supplying an empty
+  object means the Agent supports both.
 </ResponseField>
 
 <ResponseField name="status" type="SessionStatusCapabilities Object">

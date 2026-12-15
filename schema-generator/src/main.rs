@@ -1024,7 +1024,6 @@ mod schema_annotation_tests {
         let schema = root_schema_value();
         for name in [
             "SetSessionConfigOptionRequest",
-            #[cfg(feature = "unstable")]
             "InitialSessionConfigOption",
         ] {
             let fallback = def_schema(&schema, name)["anyOf"]

@@ -163,7 +163,7 @@ Error handling:
 
 #### v1
 
-- The capability is `sessionCapabilities.options`, behind an unstable feature.
+- The capability is `sessionCapabilities.options`.
 - `session/options` returns `configOptions` and `modes`, with the same types and optionality as on `NewSessionResponse`.
 - `configOptions` is accepted on `session/new`, `session/load`, `session/resume`, and, when the Agent supports it, `session/fork`. As on v1 `session/set_config_option`, `type` is optional and defaults to `id`.
 - Boolean options stay gated on `clientCapabilities.session.configOptions.boolean`. Agents **MUST NOT** return `type: "boolean"` options from `session/options` unless the Client advertised it. Clients **MUST NOT** send `type: "boolean"` entries in `configOptions` unless they advertised it.
@@ -209,11 +209,11 @@ A Client can also call `session/options` with a `sessionId` from its session lis
 
 ## Implementations
 
-The v1 and v2 schemas keep `session/options` and initial `configOptions` behind `unstable_session_options` during Preview. The [v1 guide](/protocol/v1/draft/session-config-options#options-before-a-session-exists-unstable) and [v2 guide](/protocol/v2/draft/session-config-options#options-before-a-session-exists-unstable) show the wire requests and responses.
+`session/options`, the Agent's `options` session capability, and `configOptions` on `session/new`, `session/resume`, and v1 `session/load` are part of the default schemas for both protocol versions. See the [v1 guide](/protocol/v1/session-config-options#options-before-a-session-exists) and the [v2 guide](/protocol/v2/session-config-options#options-before-a-session-exists). `configOptions` on `session/fork` stays unstable with `session/fork`.
 
-- The [Rust SDK 5.3.0](https://github.com/agentclientprotocol/rust-sdk/releases/tag/v5.3.0) and [TypeScript SDK 2.7.0](https://github.com/agentclientprotocol/typescript-sdk/releases/tag/v2.7.0) expose the method and the `configOptions` field on setup requests, including `session/fork`, in both protocol versions. The TypeScript wire tests exercise `session/options` and `session/new` together in [v1](https://github.com/agentclientprotocol/typescript-sdk/blob/v2.7.0/src/v1/acp.test.ts#L4671) and [v2](https://github.com/agentclientprotocol/typescript-sdk/blob/v2.7.0/src/v2/acp.test.ts#L2725).
-- [`claude-agent-acp` 0.109.1](https://github.com/agentclientprotocol/claude-agent-acp/releases/tag/v0.109.1) and [`codex-acp` 2.11.0](https://github.com/agentclientprotocol/codex-acp/releases/tag/v2.11.0) advertise the `options` session capability and serve `session/options` on ACP v1 and v2. Both accept initial values on every setup method they support, including `session/fork`.
-- [Delta](https://delta.dev) uses `session/options` to show config options and slash commands before the first prompt. It sends the user's choices on `session/new`. [Zed](https://github.com/zed-industries/zed/pull/66832) sends saved defaults on `session/new` behind its `acp-beta` flag without calling `session/options`.
+- The [Rust SDK 5.3.0](https://github.com/agentclientprotocol/rust-sdk/releases/tag/v5.3.0) and [TypeScript SDK 2.7.0](https://github.com/agentclientprotocol/typescript-sdk/releases/tag/v2.7.0) added the method and the `configOptions` field on setup requests, including `session/fork`, to their unstable APIs for both protocol versions while this RFD was in Draft. The TypeScript wire tests exercise `session/options` and `session/new` together in [v1](https://github.com/agentclientprotocol/typescript-sdk/blob/v2.7.0/src/v1/acp.test.ts#L4671) and [v2](https://github.com/agentclientprotocol/typescript-sdk/blob/v2.7.0/src/v2/acp.test.ts#L2725).
+- [`claude-agent-acp` 0.109.1](https://github.com/agentclientprotocol/claude-agent-acp/releases/tag/v0.109.1) and [`codex-acp` 2.11.0](https://github.com/agentclientprotocol/codex-acp/releases/tag/v2.11.0) have advertised the `options` session capability and served `session/options` on ACP v1 and v2 since those releases. Both accept initial values on every setup method they support, including `session/fork`. The Codex adapter's [session options guide](https://github.com/agentclientprotocol/codex-acp/blob/v2.13.0/docs/session-options.md) describes what it reads to answer `session/options`.
+- [Delta](https://delta.dev) uses `session/options` to show config options and slash commands before the first prompt. It sends the user's choices on `session/new` and `session/fork`. [Zed](https://github.com/zed-industries/zed/pull/66832) sends saved defaults on `session/new` behind its `acp-beta` flag without calling `session/options`.
 
 ## Frequently asked questions
 
@@ -285,3 +285,5 @@ Commands are not settings. The Client runs a command by sending it in a prompt a
 - 2026-11-03: Initial draft
 - 2026-11-10: Accept `configOptions` on `session/fork`. Hold back other `session/update` notifications for initial values until the `session/new` or `session/fork` response. In v2, send `config_option_update` on other connections where a resumed session is active. A value the runtime refuses is ignored. An Agent may start its runtime to answer `session/options`, and Clients should not poll it.
 - 2026-12-07: Moved to Preview. The capability, method, and initial `configOptions` remain unstable.
+- 2026-12-11: Clients send entries in the order the Agent lists the options in `configOptions`, from the `session/options` response or an earlier setup response.
+- 2026-12-15: Moved to Completed. `session/options`, the `options` session capability, and `configOptions` on `session/new`, `session/resume`, and v1 `session/load` are part of the default v1 and v2 schemas. The rules are on the stable [v1](/protocol/v1/session-config-options#options-before-a-session-exists) and [v2](/protocol/v2/session-config-options#options-before-a-session-exists) Session Config Options pages. `configOptions` on `session/fork` stays unstable with `session/fork`. Updated the implementation references.

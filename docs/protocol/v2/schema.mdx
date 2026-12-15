@@ -582,6 +582,27 @@ remains the base for relative paths. When omitted or empty, no
 additional roots are activated for the new session.
 
 </ResponseField>
+<ResponseField name="configOptions" type={<a href="#initialsessionconfigoption">InitialSessionConfigOption[]</a>} >
+  Initial values for the new session's configuration options.
+
+Clients MUST NOT send `configOptions` unless the Agent advertises `session.options`.
+When they include the field, they MUST send an array. Omit it or send `[]` to use
+the Agent's defaults for the new session.
+
+The Agent applies the entries in order, as if the Client had called
+`session/set_config_option` once per entry after setup.
+
+The Agent MUST reject the request with `-32602` (Invalid params) if an entry does not
+match the schema or two entries have the same `configId`. It MUST ignore an entry if
+the `configId` is unknown, the `type` does not match the option, or the option does
+not accept the value at that point.
+
+The Agent MUST return the values the session actually has in `configOptions` in the
+response. It SHOULD NOT send `config_option_update` notifications for these entries.
+It SHOULD NOT send other `session/update` notifications caused by these entries
+before it responds.
+
+</ResponseField>
 <ResponseField name="cwd" type={<a href="#absolutepath">AbsolutePath</a>} required>
   The working directory for this session. Must be an absolute path.
 </ResponseField>
@@ -642,6 +663,100 @@ Later `config_option_update` notifications replace this list.
   Unique identifier for the created session.
 
 Used in all subsequent requests for this conversation.
+
+</ResponseField>
+
+<a id="session-options"></a>
+### <span class="font-mono">session/options</span>
+
+Returns the config options a session would start with, without creating or resuming a session.
+
+This method is only available if the Agent advertises the `session.options` capability.
+
+#### <span class="font-mono">SessionOptionsRequest</span>
+
+Request parameters for `session/options`, which returns the config options a session
+would start with, without creating or resuming it.
+
+Only available if the Agent supports the `session.options` capability.
+
+When it answers `session/options`, the Agent MUST NOT create or resume a session, send
+`session/update` notifications, add an entry to `session/list`, or change an existing
+session. It SHOULD NOT connect to MCP servers. It MAY start a process to learn its
+options, and the same rules apply to that process.
+
+See protocol docs: [Querying options](https://agentclientprotocol.com/protocol/v2/session-config-options#querying-options)
+
+**Type:** Object
+
+**Properties:**
+
+<ResponseField name="_meta" type={"object | null"} >
+  The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
+Implementations MUST NOT assign meaning to keys they do not recognize.
+
+See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
+
+</ResponseField>
+<ResponseField name="additionalDirectories" type={<a href="#absolutepath">AbsolutePath[]</a>} >
+  Additional workspace roots the session would use alongside `cwd`.
+
+If a Client includes `additionalDirectories`, it MUST send an array of absolute
+paths. Omit the field or send `[]` to use `cwd` as the only workspace root.
+
+</ResponseField>
+<ResponseField name="cwd" type={<a href="#absolutepath">AbsolutePath</a>} required>
+  The working directory the session would use. Must be an absolute path.
+</ResponseField>
+<ResponseField name="sessionId" type={<><span><a href="#sessionid">SessionId</a></span><span> | null</span></>} >
+  An existing session to get options for.
+
+Optional. Omitted and `null` are equivalent and mean a new session. When present,
+the Agent returns what `session/resume` with the same `cwd` and
+`additionalDirectories` would return, with the same `cwd` rules. If the session
+does not exist, the Agent MUST respond with `-32002`.
+
+</ResponseField>
+
+#### <span class="font-mono">SessionOptionsResponse</span>
+
+Response from `session/options`.
+
+The response is a snapshot. The options a session actually starts with are the ones
+in the session setup response.
+
+See protocol docs: [Querying options](https://agentclientprotocol.com/protocol/v2/session-config-options#querying-options)
+
+**Type:** Object
+
+**Properties:**
+
+<ResponseField name="_meta" type={"object | null"} >
+  The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
+Implementations MUST NOT assign meaning to keys they do not recognize.
+
+See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
+
+</ResponseField>
+<ResponseField name="availableCommands" type={<a href="#availablecommand">AvailableCommand[]</a>} >
+  Commands the Agent knows the session would have.
+
+Optional. Omitted or empty means no commands are advertised.
+Senders MUST use an array, not `null`.
+
+The list is advisory. Agents MAY return a partial list. Clients MUST use the
+commands from the `session/new` or `session/resume` response and later
+`available_commands_update` notifications for the session itself.
+
+</ResponseField>
+<ResponseField name="configOptions" type={<a href="#sessionconfigoption">SessionConfigOption[]</a>} >
+  The config options the session would start with. They follow the same rules as
+`configOptions` in the `session/new` response.
+
+Optional. Omitted or empty means no config options are advertised.
+Senders MUST use an array, not `null`.
 
 </ResponseField>
 
@@ -808,6 +923,28 @@ When omitted or empty, no additional roots are activated. When non-empty,
 this is the complete resulting additional-root list for the resumed
 session. It MAY differ from any previously used or reported list as long as
 the request `cwd` matches the session's `cwd`.
+
+</ResponseField>
+<ResponseField name="configOptions" type={<a href="#initialsessionconfigoption">InitialSessionConfigOption[]</a>} >
+  Initial values for the resumed session's configuration options.
+
+Clients MUST NOT send `configOptions` unless the Agent advertises `session.options`.
+When they include the field, they MUST send an array. Omit it or send `[]` to use
+the session's restored values.
+
+The Agent applies the entries in order, as if the Client had called
+`session/set_config_option` once per entry after setup. It applies the entries
+before it replays history for `replayFrom` and before it responds.
+
+The Agent MUST reject the request with `-32602` (Invalid params) if an entry does not
+match the schema or two entries have the same `configId`. It MUST ignore an entry if
+the `configId` is unknown, the `type` does not match the option, or the option does
+not accept the value at that point.
+
+The Agent MUST return the values the session actually has in `configOptions` in the
+response. It SHOULD NOT send `config_option_update` notifications for these entries on
+the requesting connection. If the session is active on other connections, the Agent
+SHOULD send `config_option_update` on those connections.
 
 </ResponseField>
 <ResponseField name="cwd" type={<a href="#absolutepath">AbsolutePath</a>} required>
@@ -4979,6 +5116,96 @@ the receiver SHOULD use `name`.
 for debugging or metrics purposes. (e.g. "1.0.0").
 </ResponseField>
 
+## <span class="font-mono">InitialSessionConfigOption</span>
+
+An initial value for a config option, sent in `configOptions` on a session setup request.
+
+An entry has the parameters of `session/set_config_option` without `sessionId`. The Agent
+MUST ignore an entry with an unknown `configId`, a `type` that does not match the option,
+or a value that is not allowed. Unlike `session/set_config_option`, it does not reject the
+request.
+
+See protocol docs: [Initial values](https://agentclientprotocol.com/protocol/v2/session-config-options#initial-values)
+
+**Type:** Union
+
+**Shared properties:**
+
+<ResponseField name="_meta" type={"object | null"} >
+  The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
+Implementations MUST NOT assign meaning to keys they do not recognize.
+
+See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
+
+</ResponseField>
+<ResponseField name="configId" type={<a href="#sessionconfigid">SessionConfigId</a>} required>
+  The ID of the configuration option to set.
+</ResponseField>
+
+**Variants:**
+
+<ResponseField name="id" type="object">
+A `SessionConfigValueId` string value (`type: "id"`).
+
+<Expandable title="Properties">
+
+<ResponseField name="type" type={"string"} required>
+  The discriminator value. Must be `"id"`.
+</ResponseField>
+<ResponseField
+  name="value"
+  type={<a href="#sessionconfigvalueid">SessionConfigValueId</a>}
+  required
+>
+  The value ID.
+</ResponseField>
+
+</Expandable>
+</ResponseField>
+
+<ResponseField name="boolean" type="object">
+A boolean value (`type: "boolean"`).
+
+<Expandable title="Properties">
+
+<ResponseField name="type" type={"string"} required>
+  The discriminator value. Must be `"boolean"`.
+</ResponseField>
+<ResponseField name="value" type={"boolean"} required>
+  The boolean value.
+</ResponseField>
+
+</Expandable>
+</ResponseField>
+
+<ResponseField name="other" type="object">
+Custom or future session configuration option value payload.
+
+Values beginning with `_` are reserved for implementation-specific
+extensions. Unknown values that do not begin with `_` are reserved for
+future ACP variants.
+
+Agents MUST reject a `session/set_config_option` request with a value type
+they do not support with `-32602`.
+
+<Expandable title="Properties">
+
+<ResponseField name="type" type={"string"} required>
+  Custom or future session configuration option value type.
+
+Values beginning with `_` are reserved for implementation-specific
+extensions. Unknown values that do not begin with `_` are reserved for
+future ACP variants.
+
+</ResponseField>
+<ResponseField name="value" type={"any"} required>
+  Raw value payload for the custom or future value type.
+</ResponseField>
+
+</Expandable>
+</ResponseField>
+
 ## <span class="font-mono">IntegerPropertySchema</span>
 
 Schema for integer properties in an elicitation form.
@@ -6584,6 +6811,14 @@ Optional. Omitted and `null` are equivalent and mean the Agent does not advertis
 server transport support for sessions.
 
 </ResponseField>
+<ResponseField name="options" type={<><span><a href="#sessionoptionscapabilities">SessionOptionsCapabilities</a></span><span> | null</span></>} >
+  Whether the Agent supports `session/options`.
+
+Optional. Omitted or `null` both mean the Agent does not advertise support.
+Supplying `{}` means the Agent supports `session/options` and accepts initial
+config option values on session setup requests.
+
+</ResponseField>
 <ResponseField name="prompt" type={<><span><a href="#promptcapabilities">PromptCapabilities</a></span><span> | null</span></>} >
   Prompt capabilities supported by the Agent in `session/prompt` requests.
 
@@ -7102,6 +7337,28 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/e
 </ResponseField>
 <ResponseField name="sessionId" type={<a href="#sessionid">SessionId</a>} required>
   The session ID from the request.
+</ResponseField>
+
+## <span class="font-mono">SessionOptionsCapabilities</span>
+
+Capabilities for the `session/options` method.
+
+Supplying `{}` means the Agent supports `session/options` and accepts initial config
+option values on session setup requests.
+
+See protocol docs: [Checking support](https://agentclientprotocol.com/protocol/v2/session-config-options#checking-support)
+
+**Type:** Object
+
+**Properties:**
+
+<ResponseField name="_meta" type={"object | null"} >
+  The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
+Implementations MUST NOT assign meaning to keys they do not recognize.
+
+See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)
+
 </ResponseField>
 
 ## <span class="font-mono">SessionReference</span>
