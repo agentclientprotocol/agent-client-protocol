@@ -138,7 +138,12 @@ The Agent can also rewind a session without a request, for example for a command
 A Client does not need to stop a session's work before it sends `session/rewind`.
 
 - **Foreground work.** When [foreground work](/protocol/v2/prompt-lifecycle#foreground-and-background-work) is running on the session, the Agent **MUST** cancel it as if `session/cancel` had been called, and then rewind. The Client sees that work end with the `cancelled` stop reason before the `session_rewound` update arrives.
-- **Background work.** Work can keep running while a session is idle, such as a background terminal or a child session. The Agent **MUST** stop such work when the removed history started it. The Agent **MAY** also stop other background work when it can't keep that work running across the rewind.
+- **Background work.** Work can keep running while a session is idle, such as a background terminal or a child session.
+  - The Agent **MUST** stop such work when the removed history started it. The Agent **MAY** also stop other background work when it can't keep that work running across the rewind.
+  - The Agent **MUST** report the end of the work it stops before it sends the `session_rewound` update. A child session whose work it stops goes `idle` with `stopReason: "cancelled"`.
+  - The Agent **SHOULD** respond only once that work has stopped, so that it no longer changes the workspace after the response.
+
+A `session/rewind` request that fails can still have stopped work. The Agent can cancel the foreground work before it checks the cursor, because the cursor can be the one before the prompt that is running. The Client learns of each end from the usual updates, as after `session/cancel`.
 
 ### What a rewind does not change
 
@@ -214,7 +219,7 @@ What follows from that:
 - **Both adapters refuse while a turn is running.** This RFD has the Agent cancel the turn and then rewind. Both adapters have the parts for that. Their `session/cancel` handling ends the running turn, and they can wait for it to end before the cut. Their Client cancels and then rewinds today, so the runtimes already see that order.
 - **Neither runtime keeps background work running across a rewind.** The adapters refuse today. Under this RFD they stop that work with the rewind and report that it ended.
 - **A refusal the Agent knows in advance belongs on the cursor.** The adapters leave `rewind` off cursors before a compaction and on threads they can't revert, and a request that names such a cursor gets `-32602`.
-- **Some refusals only show at the cut.** Claude Code refuses a cut that would remove content the Client never saw, and `thread/revert` can fail. The adapters answer `providerRefused` today. Under this RFD that is `-32602` when a retry can't succeed, so the Client stops offering the cursor, and `-32603` otherwise.
+- **Some refusals only show at the cut.** `thread/revert` can fail, and Claude Code can fail to start at the rewind point. The adapters answer `providerRefused` today. Under this RFD that is `-32602` when a retry can't succeed, so the Client stops offering the cursor, and `-32603` otherwise. For the extension, claude-agent-acp also has Claude Code refuse a cut that would remove content the Client never saw. `session/rewind` removes everything after the cursor, so the adapter does not ask for that check there.
 - **The adapters drop more cursors than the rule names.** They stop accepting every cursor they announced after the rewind's cursor. In v1 a turn that reported nothing leaves a later cursor anchored `after` an entity that remains. Under this RFD the adapters clear the `capabilities` of such a cursor with a `cursor_update`, as the [lifetime rules](./session-cursors.mdx#lifetime) ask.
 - **Durability is the Agent's task.** Codex persists the cut, and the Claude adapter keeps its own record. The protocol only requires that a replay and a fork see the rewound history.
 - **Neither adapter can rewind to before the first user message.** The protocol allows a cursor there. With these adapters, a Client starts a new session to change the first message.
@@ -230,7 +235,7 @@ What follows from that:
    - `SessionRewindCapabilities`, and a `rewind` field on `ClientSessionCapabilities`. In v1 it sits next to `cursors`.
 2. **Docs.** Describe `session/rewind`, the cursor capability, and the `session_rewound` update on a draft Session Rewind page for each version, like the draft Session Fork pages. Add the replay rules to the draft session setup pages. In v2, list `session/rewind` with the idempotent methods in the [retry classes](./v2/idempotency-keys.mdx#give-every-method-a-retry-class): a retry after the rewind took effect names an invalidated cursor and gets `-32602`.
 3. **SDKs.** Expose the types. A Client SDK that tracks a session's cursors can apply the `session_rewound` update to them.
-4. **Adapters.** Move claude-agent-acp and codex-acp from `_session/rewind` to `session/rewind`. They add the `session_rewound` update and serve the method in v2. They cancel a running turn where they answer `busy` today, and stop background work where they answer `backgroundWork`.
+4. **Adapters.** Add `session/rewind` to claude-agent-acp and codex-acp, with the `session_rewound` update, in v1 and v2. They cancel a running turn where `_session/rewind` answers `busy`, and stop background work where it answers `backgroundWork`. `_session/rewind` stays as it is for the Clients that call it.
 5. **Validation.** Implement it in at least one Client per protocol version before Preview. Cover an edit, a rewind followed by a replay, a fork after a rewind, a cursor after the rewind point, a rewind while foreground work is running, a rewind while background work is running, and a Client that does not advertise the capability. In v1, also cover a rewind at a cursor for a prompt the Agent did not report.
 6. **Stabilization.** `session/rewind` stabilizes with or after session cursors. Decide on the v1 part separately from the v2 part.
 
@@ -284,10 +289,10 @@ One rule for every cursor is simpler than an exception for those anchored `after
 
 - **The work can't continue.** Foreground work adds to the end of the history, and the rewind removes that part. In most cases it also removes the prompt that started the work.
 - **`session/close` already works this way.** It cancels ongoing work as if `session/cancel` had been called.
-- **A separate cancel leaves a gap.** A Client that had to cancel first would wait for the work to end before it sends `session/rewind`. The Agent can start foreground work on its own in that time, so the Agent would need an error for a rewind that arrives while work is running, and the Client would need to try again.
+- **A separate cancel leaves a gap.** A Client that had to cancel first would wait for the work to end before it sends `session/rewind`. The Agent can start foreground work on its own in that time, so the Agent would need an error for a rewind that arrives while work is running, and the Client would need to try again. With the cancel inside the rewind, that time shrinks to the moment between the cancel and the cut. Both adapters fail the request with `-32603` when the runtime starts work on its own in that moment, and the Client can send it again.
 - **The Agent has to stop work anyway.** A rewind stops the background work that the removed history started.
 
-Both adapters refuse today, and their Client stops the turn first. An error for that refusal would need a new code. After `-32602` a Client stops offering the cursor, and no other code tells it to try again when the work has ended.
+The `_session/rewind` extension of both adapters refuses, and its Client stops the turn first. An error for that refusal would need a new code. After `-32602` a Client stops offering the cursor, and no other code tells it to try again when the work has ended.
 
 ### Why doesn't a rewind restore files?
 
@@ -320,3 +325,5 @@ No. The removed history is gone as far as the protocol is concerned, even where 
 - 2026-12-11: Initial draft
 - 2026-12-11: v2 Clients advertise the `rewind` capability too. The initial draft left this open.
 - 2026-12-11: Step 1 of the plan landed. The v1 and v2 unstable schemas have `session/rewind`, the `session_rewound` update, the `rewind` cursor capability, and the `session.rewind` Client capability, behind the `unstable_session_rewind` feature. In v2, `session_rewound` has an `x-state` hint with a new `rewind` action.
+- 2026-12-15: Step 4 of the plan landed. [claude-agent-acp](https://github.com/agentclientprotocol/claude-agent-acp/pull/1848) and [codex-acp](https://github.com/agentclientprotocol/codex-acp/pull/899) serve `session/rewind` in v1 and v2, and keep `_session/rewind`.
+- 2026-12-15: Rules from the adapter implementation. The Agent **MUST** report the end of the background work it stops before the `session_rewound` update, and a stopped child session goes `idle` with `stopReason: "cancelled"`. The Agent **SHOULD** respond only once that work has stopped. A request that fails can still have stopped work.
