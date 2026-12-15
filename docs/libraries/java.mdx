@@ -3,8 +3,26 @@ title: "Java"
 description: "Java library for the Agent Client Protocol"
 ---
 
-The [java-sdk](https://github.com/agentclientprotocol/java-sdk) provides Java models, JSON-RPC plumbing, and side-specific connection helpers for building ACP-compatible agents and clients.
+The [java-sdk](https://github.com/agentclientprotocol/java-sdk) provides implementations of both sides of the Agent
+Client Protocol that you can use to build your own agent or client in Java 17 or later, over stdio, Streamable HTTP or
+WebSocket.
 
-The repository includes runnable examples for client and agent implementations, plus Spring AI integrations, under [`examples/`](https://github.com/agentclientprotocol/java-sdk/tree/main/examples).
+To get started, add the dependency, setting `acp.version` to the latest release on
+[Maven Central](https://central.sonatype.com/artifact/com.agentclientprotocol/acp-core):
 
-For dependency setup and API details, see the repository README and published Javadocs from the project.
+```xml
+<dependency>
+    <groupId>com.agentclientprotocol</groupId>
+    <artifactId>acp-core</artifactId>
+    <version>${acp.version}</version>
+</dependency>
+<!-- plus a JSON module: acp-json-jackson2 or acp-json-jackson3 -->
+```
+
+For an annotation-based agent (`@AcpAgent`, `@Prompt`), add `acp-agent-support`. To serve an agent from a framework, or
+inject a client, use `acp-spring-boot-starter` (Spring Boot), `acp-quarkus` (Quarkus) or `acp-micronaut` (Micronaut).
+
+The repository [README](https://github.com/agentclientprotocol/java-sdk#readme) has a getting-started guide for both
+sides and every module's coordinates. The [ACP Java tutorial](https://github.com/markpollack/acp-java-tutorial) has
+runnable modules from a first client through framework-hosted agents, and the
+[documentation](https://lab.pollack.ai/docs/acp-java-sdk) includes the API reference.
