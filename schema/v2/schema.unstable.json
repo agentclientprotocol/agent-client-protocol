@@ -5955,74 +5955,10 @@
         }
       }
     },
-    "Usage": {
-      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nToken usage for the foreground work that just completed, not cumulative for the session.",
-      "type": "object",
-      "properties": {
-        "totalTokens": {
-          "description": "Sum of all token types for the completed work.",
-          "type": "integer",
-          "format": "uint64",
-          "minimum": 0
-        },
-        "inputTokens": {
-          "description": "Input tokens for the completed work.",
-          "type": "integer",
-          "format": "uint64",
-          "minimum": 0
-        },
-        "outputTokens": {
-          "description": "Output tokens for the completed work.",
-          "type": "integer",
-          "format": "uint64",
-          "minimum": 0
-        },
-        "thoughtTokens": {
-          "description": "Thought/reasoning tokens for the completed work.\n\nOmitted and `null` are equivalent and mean the count is not reported.",
-          "type": ["integer", "null"],
-          "format": "uint64",
-          "minimum": 0,
-          "x-deserialize-default-on-error": true
-        },
-        "cachedReadTokens": {
-          "description": "Cache read tokens for the completed work.\n\nOmitted and `null` are equivalent and mean the count is not reported.",
-          "type": ["integer", "null"],
-          "format": "uint64",
-          "minimum": 0,
-          "x-deserialize-default-on-error": true
-        },
-        "cachedWriteTokens": {
-          "description": "Cache write tokens for the completed work.\n\nOmitted and `null` are equivalent and mean the count is not reported.",
-          "type": ["integer", "null"],
-          "format": "uint64",
-          "minimum": 0,
-          "x-deserialize-default-on-error": true
-        },
-        "_meta": {
-          "description": "The _meta property is reserved by ACP to allow Clients and Agents to attach additional\nmetadata to their interactions. Omitted and `null` are equivalent and mean no metadata.\nImplementations MUST NOT assign meaning to keys they do not recognize.\n\nSee protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/draft/extensibility)",
-          "type": ["object", "null"],
-          "x-deserialize-default-on-error": true,
-          "additionalProperties": true
-        }
-      },
-      "required": ["totalTokens", "inputTokens", "outputTokens"]
-    },
     "IdleStateUpdate": {
       "description": "No foreground work is active. Background activity may continue.\n\nAgents SHOULD include a `stopReason` when the idle transition ends foreground\nwork. An idle update that does not end foreground work need not include one.\nReceivers treat an omitted or `null` `stopReason` as the Agent not reporting one.\nRepeated or resume snapshots may carry the last stop reason for context.\nThey MUST NOT be counted as new completions or cancellations.",
       "type": "object",
       "properties": {
-        "usage": {
-          "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nToken usage for completed foreground work.\n\nOptional. Omitted and `null` are equivalent and mean the Agent is not reporting token\nusage for this state update. A repeated or resume snapshot that carries it MUST NOT\nbe counted as additional usage.",
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Usage"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "x-deserialize-default-on-error": true
-        },
         "background": {
           "description": "Work running independently of foreground work, as a complete snapshot.\n\nOptional. Omitted and `null` are equivalent and mean the Agent is not reporting\nbackground work, not that nothing is running. `[]` means no background work is\nrunning. An Agent that reports background work MUST include it on every state\nupdate for the session.\n\nSee protocol docs: [Background Work](https://agentclientprotocol.com/protocol/v2/draft/prompt-lifecycle#background-work)",
           "type": ["array", "null"],
@@ -7157,6 +7093,23 @@
           ]
         },
         {
+          "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nReports the tokens that a completed model call used.\n\nNo Client capability is required, and Clients MAY ignore this update.",
+          "type": "object",
+          "properties": {
+            "sessionUpdate": {
+              "type": "string",
+              "const": "token_usage"
+            }
+          },
+          "x-state": {},
+          "required": ["sessionUpdate"],
+          "allOf": [
+            {
+              "$ref": "#/$defs/TokenUsage"
+            }
+          ]
+        },
+        {
           "description": "Announces a child session created and owned by this session, or updates\nthat ownership association's metadata.",
           "type": "object",
           "properties": {
@@ -7482,6 +7435,16 @@
                   "sessionUpdate": {
                     "type": "string",
                     "const": "session_rewound"
+                  }
+                },
+                "required": ["sessionUpdate"]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "sessionUpdate": {
+                    "type": "string",
+                    "const": "token_usage"
                   }
                 },
                 "required": ["sessionUpdate"]
@@ -8255,6 +8218,147 @@
       },
       "required": ["amount", "currency"]
     },
+    "CumulativeUsage": {
+      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nThe running total of tokens for a session and its subagents.\n\nIt has the same token count fields as `Usage`. The optional `models` list splits\nthe total by model.\n\nThe total covers the model calls that the Agent knows of for the session and its\nsubagents, counted from a point the Agent chooses. Agents MUST NOT include sessions\nother than this session and its subagents. A value lower than the previous one\nmeans the Agent reset its total.\n\nEach value replaces the previous one as a whole. Clients MUST NOT add up successive\nvalues, add `token_usage` values to them, or add a child session's value to an\nancestor's, which already includes it.\n\nSee the [Token Usage RFD](https://agentclientprotocol.com/rfds/token-usage).",
+      "type": "object",
+      "properties": {
+        "totalTokens": {
+          "description": "All tokens processed: input plus output.\n\nRequired and non-null. An Agent that sends both `inputTokens` and `outputTokens`\nMUST send a `totalTokens` equal to their sum.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "inputTokens": {
+          "description": "All input tokens, including cached input. Part of `totalTokens`.\n\nOptional. Omitted and `null` are equivalent and mean the Agent is not reporting this count.\nAgents SHOULD send it when they know it.",
+          "type": ["integer", "null"],
+          "format": "uint64",
+          "minimum": 0,
+          "x-deserialize-default-on-error": true
+        },
+        "outputTokens": {
+          "description": "All generated tokens, including reasoning. Part of `totalTokens`.\n\nOptional. Omitted and `null` are equivalent and mean the Agent is not reporting this count.\nAgents SHOULD send it when they know it.",
+          "type": ["integer", "null"],
+          "format": "uint64",
+          "minimum": 0,
+          "x-deserialize-default-on-error": true
+        },
+        "thoughtTokens": {
+          "description": "Output tokens spent on thoughts or reasoning. Part of `outputTokens`.\n\nOptional. Omitted and `null` are equivalent and mean the Agent is not reporting this count.",
+          "type": ["integer", "null"],
+          "format": "uint64",
+          "minimum": 0,
+          "x-deserialize-default-on-error": true
+        },
+        "cachedReadTokens": {
+          "description": "Input tokens read from the prompt cache. Part of `inputTokens`.\n\nOptional. Omitted and `null` are equivalent and mean the Agent is not reporting this count.",
+          "type": ["integer", "null"],
+          "format": "uint64",
+          "minimum": 0,
+          "x-deserialize-default-on-error": true
+        },
+        "cachedWriteTokens": {
+          "description": "Input tokens written to the prompt cache. Part of `inputTokens`.\n\nOptional. Omitted and `null` are equivalent and mean the Agent is not reporting this count.",
+          "type": ["integer", "null"],
+          "format": "uint64",
+          "minimum": 0,
+          "x-deserialize-default-on-error": true
+        },
+        "_meta": {
+          "description": "The _meta property is reserved by ACP to allow Clients and Agents to attach additional\nmetadata to their interactions. Omitted and `null` are equivalent and mean no metadata.\nImplementations MUST NOT assign meaning to keys they do not recognize.\n\nSee protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/draft/extensibility)",
+          "type": ["object", "null"],
+          "x-deserialize-default-on-error": true,
+          "additionalProperties": true
+        },
+        "models": {
+          "description": "The total, split by model.\n\nOptional. Omitted and `null` are equivalent and mean the Agent is not reporting the\nsplit. Each model has one entry, and Agents MUST NOT count the same tokens in more\nthan one entry. The entries add up to the total, or to less when the Agent does not\nknow which model used some of the tokens.",
+          "type": ["array", "null"],
+          "items": {
+            "$ref": "#/$defs/ModelUsage"
+          },
+          "x-deserialize-default-on-error": true
+        }
+      },
+      "required": ["totalTokens"]
+    },
+    "ModelUsage": {
+      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nOne model's part of the running total in `cumulativeUsage`.\n\nSee the [Token Usage RFD](https://agentclientprotocol.com/rfds/token-usage).",
+      "type": "object",
+      "properties": {
+        "model": {
+          "description": "The model that processed these tokens.\n\nAgents SHOULD send the identifier used for the calls, such as the provider's model\nID. A display name or an alias is not that identifier.",
+          "type": "string"
+        },
+        "usage": {
+          "description": "This model's part of the total.",
+          "allOf": [
+            {
+              "$ref": "#/$defs/Usage"
+            }
+          ]
+        },
+        "_meta": {
+          "description": "The _meta property is reserved by ACP to allow Clients and Agents to attach additional\nmetadata to their interactions. Omitted and `null` are equivalent and mean no metadata.\nImplementations MUST NOT assign meaning to keys they do not recognize.\n\nSee protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/draft/extensibility)",
+          "type": ["object", "null"],
+          "x-deserialize-default-on-error": true,
+          "additionalProperties": true
+        }
+      },
+      "required": ["model", "usage"]
+    },
+    "Usage": {
+      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nToken counts.\n\n`totalTokens` is the only required count. Every other count is a part of a larger\none. `inputTokens` and `outputTokens` are parts of `totalTokens`, the two cache\ncounts are parts of `inputTokens`, and `thoughtTokens` is a part of `outputTokens`.\nA count includes its parts whether or not the Agent sends them.\n\nTokens of every kind count toward these fields, including image and audio tokens.\n\nSee the [Token Usage RFD](https://agentclientprotocol.com/rfds/token-usage).",
+      "type": "object",
+      "properties": {
+        "totalTokens": {
+          "description": "All tokens processed: input plus output.\n\nRequired and non-null. An Agent that sends both `inputTokens` and `outputTokens`\nMUST send a `totalTokens` equal to their sum.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "inputTokens": {
+          "description": "All input tokens, including cached input. Part of `totalTokens`.\n\nOptional. Omitted and `null` are equivalent and mean the Agent is not reporting this count.\nAgents SHOULD send it when they know it.",
+          "type": ["integer", "null"],
+          "format": "uint64",
+          "minimum": 0,
+          "x-deserialize-default-on-error": true
+        },
+        "outputTokens": {
+          "description": "All generated tokens, including reasoning. Part of `totalTokens`.\n\nOptional. Omitted and `null` are equivalent and mean the Agent is not reporting this count.\nAgents SHOULD send it when they know it.",
+          "type": ["integer", "null"],
+          "format": "uint64",
+          "minimum": 0,
+          "x-deserialize-default-on-error": true
+        },
+        "thoughtTokens": {
+          "description": "Output tokens spent on thoughts or reasoning. Part of `outputTokens`.\n\nOptional. Omitted and `null` are equivalent and mean the Agent is not reporting this count.",
+          "type": ["integer", "null"],
+          "format": "uint64",
+          "minimum": 0,
+          "x-deserialize-default-on-error": true
+        },
+        "cachedReadTokens": {
+          "description": "Input tokens read from the prompt cache. Part of `inputTokens`.\n\nOptional. Omitted and `null` are equivalent and mean the Agent is not reporting this count.",
+          "type": ["integer", "null"],
+          "format": "uint64",
+          "minimum": 0,
+          "x-deserialize-default-on-error": true
+        },
+        "cachedWriteTokens": {
+          "description": "Input tokens written to the prompt cache. Part of `inputTokens`.\n\nOptional. Omitted and `null` are equivalent and mean the Agent is not reporting this count.",
+          "type": ["integer", "null"],
+          "format": "uint64",
+          "minimum": 0,
+          "x-deserialize-default-on-error": true
+        },
+        "_meta": {
+          "description": "The _meta property is reserved by ACP to allow Clients and Agents to attach additional\nmetadata to their interactions. Omitted and `null` are equivalent and mean no metadata.\nImplementations MUST NOT assign meaning to keys they do not recognize.\n\nSee protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/draft/extensibility)",
+          "type": ["object", "null"],
+          "x-deserialize-default-on-error": true,
+          "additionalProperties": true
+        }
+      },
+      "required": ["totalTokens"]
+    },
     "UsageUpdate": {
       "description": "Context window and cost update for a session.\n\nOmitted fields leave the last reported values unchanged. `null` clears the\ncorresponding value. A concrete `_meta` object patches the stored metadata by\ntop-level key.",
       "type": "object",
@@ -8276,6 +8380,18 @@
           "anyOf": [
             {
               "$ref": "#/$defs/Cost"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "x-deserialize-default-on-error": true
+        },
+        "cumulativeUsage": {
+          "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nRunning total of tokens for the session and its subagents.\n\nOmitted leaves the last reported total unchanged. `null` clears it. A value replaces it\nas a whole.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CumulativeUsage"
             },
             {
               "type": "null"
@@ -8924,6 +9040,32 @@
         }
       },
       "required": ["cursorId"]
+    },
+    "TokenUsage": {
+      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nReports the tokens that a completed model call used.\n\nEach update reports new usage. Agents MUST NOT report the same tokens in more than\none update, and MUST NOT include estimates. Agents SHOULD send one update for each\nmodel call. An Agent that only knows the combined usage of several calls MAY report\nthem in one update.\n\nAn Agent reports a model call on the session that made it. A child session's calls\nare sent with the child's `sessionId` and are not repeated on its parent.\n\nThis update is not part of session history. Agents SHOULD NOT send it again\nwhen `session/resume` replays history.\n\nNo Client capability is required, and Clients MAY ignore this update.\n\nSee the [Token Usage RFD](https://agentclientprotocol.com/rfds/token-usage).",
+      "type": "object",
+      "properties": {
+        "usage": {
+          "description": "The token counts that this update reports.",
+          "allOf": [
+            {
+              "$ref": "#/$defs/Usage"
+            }
+          ]
+        },
+        "model": {
+          "description": "The model that processed these tokens. An update that has a `model` covers calls\nto that model only.\n\nOptional. Omitted and `null` are equivalent and mean the Agent is not reporting the\nmodel. Agents SHOULD send it when they know which model processed the tokens.\n\nAgents SHOULD send the identifier used for the call, such as the provider's model\nID. A display name or an alias is not that identifier. Clients use `model` as a\nlabel and do not parse it.",
+          "type": ["string", "null"],
+          "x-deserialize-default-on-error": true
+        },
+        "_meta": {
+          "description": "The _meta property is reserved by ACP to allow Clients and Agents to attach additional\nmetadata to their interactions. Omitted and `null` are equivalent and mean no metadata.\nImplementations MUST NOT assign meaning to keys they do not recognize.\n\nSee protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/draft/extensibility)",
+          "type": ["object", "null"],
+          "x-deserialize-default-on-error": true,
+          "additionalProperties": true
+        }
+      },
+      "required": ["usage"]
     },
     "SubagentSessionCapabilities": {
       "description": "Client-initiated session mutations permitted for a specific subagent session.\n\nA mutation requires an explicit per-child capability. Support for the method\non ordinary sessions does not grant support on a child.\n\nSee protocol docs: [Restricted methods](https://agentclientprotocol.com/protocol/v2/draft/subagents#restricted-methods)",

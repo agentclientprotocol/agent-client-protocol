@@ -257,6 +257,7 @@ Convert a boolean support marker from `true` to `{}` and from `false` to an omit
 | `session.promptSuggestions`           | **Draft only.** `session.promptSuggestions`. Object markers unchanged.                                                                         |
 | -                                     | **Draft only.** `session.commands.skill`. Object marker. An empty `session.commands` object advertises no additional command types.            |
 | `session.cursors`                     | **Draft only.** Marker removed. v2 cursor updates require no Client capability.                                                                |
+| `session.tokenUsage`                  | **Draft only.** Marker removed. v2 `token_usage` updates require no Client capability.                                                         |
 | `session`                             | No stable children in v2. Its v1 children have the behavior described above. The draft schema keeps the group for its **Draft only** children. |
 | `plan`                                | Marker removed. V2 requires no Client capability for `plan_update` or `plan_removed`.                                                          |
 | `subagents`                           | Marker removed. Subagent updates and session-directed messages are part of v2 and require no Client `subagents` marker.                        |
@@ -363,7 +364,7 @@ In v2, acceptance means insertion of the user message into the ACP conversation.
 { "jsonrpc": "2.0", "id": 2, "result": { "messageId": "msg_user_8f7a1" } }
 ```
 
-`messageId` is a required, non-null string identifying the inserted user message. The request gains only the optional `idempotencyKey`. Clients do not generate this ID. The unstable v1 `usage` field on the prompt response has moved: in the unstable v2 schema, end-turn usage is an optional `usage` on the idle `state_update`.
+`messageId` is a required, non-null string identifying the inserted user message. The request gains only the optional `idempotencyKey`. Clients do not generate this ID. The unstable `usage` field is removed. It was on the v1 prompt response, and on the idle `state_update` in the unstable v2 schema. Agents report token usage with the draft `token_usage` session update, and report a session's running total in `cumulativeUsage` on `usage_update`. See the [Token Usage RFD](/rfds/token-usage).
 
 Insertion adds a logical user message with an ID and a position relative to other messages. See [Prompt Accepted](/protocol/v2/prompt-lifecycle#2-prompt-accepted) for adapter examples.
 

@@ -122,35 +122,18 @@ fn unknown_standard_and_custom_updates_preserve_their_payloads() {
 }
 
 #[test]
-fn optional_experimental_usage_does_not_block_idle_transition() {
-    for usage in [
-        None,
-        Some(Value::Null),
-        Some(json!({"totalTokens": 30, "inputTokens": 20, "outputTokens": 10})),
-        Some(json!({"totalTokens": "invalid"})),
-    ] {
-        let mut wire = json!({
-            "sessionUpdate": "state_update",
-            "state": "idle",
-            "stopReason": "end_turn"
-        });
-        if let Some(usage) = &usage {
-            wire["usage"] = usage.clone();
-        }
-        let update = decode_update(&wire);
-        let SessionUpdate::StateUpdate(StateUpdate::Idle(idle)) = update else {
-            panic!("expected idle state");
-        };
-        assert_eq!(idle.stop_reason, Some(StopReason::EndTurn));
-        #[cfg(feature = "unstable_end_turn_token_usage")]
-        {
-            let expected = usage.filter(|value| value["totalTokens"].is_u64());
-            assert_eq!(
-                idle.usage.map(|usage| serde_json::to_value(usage).unwrap()),
-                expected
-            );
-        }
-    }
+fn experimental_token_usage_roundtrips_with_or_without_local_support() {
+    let wire = json!({
+        "sessionUpdate": "token_usage",
+        "model": "model-1",
+        "usage": {"totalTokens": 30, "inputTokens": 20, "outputTokens": 10}
+    });
+    let update = decode_update(&wire);
+    #[cfg(feature = "unstable_token_usage")]
+    assert!(matches!(update, SessionUpdate::TokenUsage(_)));
+    #[cfg(not(feature = "unstable_token_usage"))]
+    assert!(matches!(update, SessionUpdate::Other(_)));
+    assert_eq!(serde_json::to_value(update).unwrap(), wire);
 }
 
 #[cfg(feature = "unstable_llm_providers")]
@@ -192,6 +175,7 @@ fn session_update_fallback_schema_excludes_only_locally_recognized_variants() {
         ),
         ("cursor_update", cfg!(feature = "unstable_session_cursors")),
         ("session_rewound", cfg!(feature = "unstable_session_rewind")),
+        ("token_usage", cfg!(feature = "unstable_token_usage")),
     ] {
         assert_eq!(
             excluded
