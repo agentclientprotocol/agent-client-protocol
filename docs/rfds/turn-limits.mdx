@@ -1,0 +1,182 @@
+---
+title: "Client-set limits for a prompt turn"
+---
+
+Author(s): [alex09x](https://github.com/alex09x)
+
+## Elevator pitch
+
+> What are you proposing to change?
+
+Let a Client limit one prompt turn, and let it see when a turn ended at a limit:
+
+- an optional `limits` object on `session/prompt`, with four optional limits: model requests (`modelRequests`), output tokens (`outputTokens`), cost (`costUsd`) and wall time (`wallTimeMs`),
+- a `limits` capability in which the Agent lists the limits it can enforce,
+- a `limit_reached` stop reason with a `limit` field that names the limit the turn reached.
+
+The Agent should let the model finish with what it has when a limit is near. Every field is optional, and an Agent that supports no limits works as it does today.
+
+## Status quo
+
+> How do things work today and what problems does this cause? Why would we change things?
+
+A Client cannot limit a turn. It can only cancel it with `session/cancel`, or stop the Agent's process.
+
+Agents have limits of their own, and almost all of them have a step limit. Each sets its limits in its own config file, environment variable or `_meta` field, and none of them lets a Client set a limit for one prompt through the protocol.
+
+### What Agents have today
+
+From each project's source and docs. Cursor and GitHub Copilot are not open source and are not in the table.
+
+| Agent                          | Limits                                                                                  | How they are set                                                                                                                                                                                | What an ACP Client sees at the limit |
+| ------------------------------ | --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| Claude Code (claude-agent-acp) | steps (`maxTurns`), money (`maxBudgetUsd`)                                              | Claude Agent SDK options in `_meta.claudeCode.options` on `session/new`, for the whole session                                                                                                  | `max_turn_requests`                  |
+| Codex (codex-acp)              | token budget of a thread goal (`tokenBudget`); time used is tracked                     | config (`goals.max_goal_token_budget`) or the Codex app-server; codex-acp's `_session/goal` extension sets a goal's objective but not its budget, and reports a goal at its budget as `limited` | `end_turn`                           |
+| Gemini CLI                     | steps (`model.maxSessionTurns`)                                                         | settings file                                                                                                                                                                                   | `max_turn_requests`, also on a loop  |
+| Qwen Code                      | steps, tool calls per turn, tokens; wall time (`--max-wall-time`) only in headless runs | settings and CLI flags                                                                                                                                                                          | `max_turn_requests` or `max_tokens`  |
+| OpenCode                       | steps (`steps` on an agent)                                                             | agent config                                                                                                                                                                                    | `end_turn`                           |
+| Goose                          | steps (`GOOSE_MAX_TURNS`, `max_turns` in a recipe)                                      | environment variable, or Goose's own `recipe` request                                                                                                                                           | asks the user whether to continue    |
+| Kimi CLI                       | steps (`loop_control.max_steps_per_turn`)                                               | config file                                                                                                                                                                                     | `max_turn_requests`                  |
+
+Only OpenCode winds down at its limit: on the last step it removes the tools and asks the model to summarize in text. The others stop the turn where it is.
+
+### Problems this causes
+
+- A Client that runs Agents without a person watching, such as a CI job or a task runner, has a time or cost budget for each task. Today it enforces the budget by stopping the Agent's process. The Agent gets no chance to save its work, commit or say how far it got, so the work of the whole turn is lost, even when most of it was done.
+- To use the limits an Agent has, a Client must know that Agent's config file, environment variable or `_meta` field, and set it before the session starts. A Client cannot give one prompt a smaller limit than another.
+- At a limit, some Agents return `max_turn_requests`, some `end_turn`, and Goose asks a question. A Client cannot tell a turn that finished its work from a turn that a limit stopped, so it cannot decide whether to continue in another turn.
+- `max_turn_requests` is defined as "the maximum number of model requests in a single turn is exceeded", but Agents also return it for a detected loop. It does not tell the Client which limit was reached.
+
+## What we propose to do about it
+
+> What are you proposing to improve the situation?
+
+A Client sends limits with the prompt:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 3,
+  "method": "session/prompt",
+  "params": {
+    "sessionId": "sess_123",
+    "prompt": [
+      { "type": "text", "text": "Fix the failing test in crates/store." }
+    ],
+    "limits": {
+      "modelRequests": 40,
+      "wallTimeMs": 1800000
+    }
+  }
+}
+```
+
+The Agent lists the limits it can enforce in its prompt capabilities:
+
+```json
+{
+  "capabilities": {
+    "session": {
+      "prompt": {
+        "limits": {
+          "modelRequests": {},
+          "outputTokens": {},
+          "wallTimeMs": {}
+        }
+      }
+    }
+  }
+}
+```
+
+When the turn reaches a limit, the Agent ends it with `limit_reached` and names the limit:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "method": "session/update",
+  "params": {
+    "sessionId": "sess_123",
+    "update": {
+      "sessionUpdate": "state_update",
+      "state": "idle",
+      "stopReason": "limit_reached",
+      "limit": "wallTimeMs"
+    }
+  }
+}
+```
+
+The rules:
+
+- A Client **MUST** only send a limit the Agent lists in its capabilities. An Agent **MUST** reject a prompt with a limit it does not list, with an `Invalid params` error, so that a Client never believes a limit holds when it does not.
+- An Agent **SHOULD** let the model finish with what it has before the limit, as OpenCode does at its last step. How it does that is up to the Agent.
+- When a turn ends because a limit the Client set was reached, the Agent **MUST** end it with `limit_reached` and the name of the limit in `limit`.
+- An Agent **MUST NOT** use `limit_reached` for a turn whose prompt carried no `limits`. A Client that never sends limits never sees the new stop reason. A limit of the Agent's own keeps its current stop reason.
+- A limit is not a hard stop. An Agent may go a little past a limit, for example to finish a tool call. A Client that needs a hard stop keeps its own timer and cancels the turn.
+
+## Shiny future
+
+> How will things play out once this feature exists?
+
+A task runner sends each task with the time and money it may use. The Agent works, and when the time is nearly up it commits what it has and writes what is left. The turn ends with `limit_reached` and `limit: "wallTimeMs"`, so the task runner knows the task is not done and can send a follow-up prompt or give the task to a person. The same task runner works the same way with every Agent that lists the limit, without knowing any Agent's config.
+
+## Implementation details and plan
+
+> Tell me more about your implementation. What is your detailed implementation plan?
+
+### Schema
+
+- `PromptRequest` gets an optional `limits` field of a new type `PromptLimits`: `modelRequests` (integer, at least 1), `outputTokens` (integer, at least 1), `costUsd` (number, greater than 0) and `wallTimeMs` (integer, at least 1). Each is optional; an absent field means no limit from the Client.
+- `PromptCapabilities` gets an optional `limits` object with one optional empty object per supported limit. Supplying `{}` for a limit means the Agent enforces it.
+- `StopReason` gets a `limit_reached` variant with a required `limit` field, whose value is one of the `PromptLimits` field names.
+
+### Counting
+
+- `modelRequests` counts the model requests the Agent makes for the turn, the same count `max_turn_requests` uses.
+- `outputTokens` counts output tokens of the turn, including reasoning tokens, the same way as the turn's usage data.
+- `costUsd` is the cost the Agent itself computes for the turn. An Agent that cannot compute cost does not list it.
+- `wallTimeMs` counts from the moment the Agent accepts the prompt.
+
+### Differences in v1
+
+The fields and the capability are the same: `limits` on the `session/prompt` request and `agentCapabilities.promptCapabilities.limits`. The Agent returns `limit_reached` and `limit` in the `session/prompt` response instead of an idle `state_update`. A v1 Client that does not send limits never receives the new stop reason, so the closed v1 enum is not a problem for existing Clients.
+
+### Plan
+
+1. Add the types to the unstable schema for v1 and v2, behind a feature named after this RFD.
+2. Implement it in claude-agent-acp, which already has `maxTurns` and `maxBudgetUsd` in the Claude Agent SDK, and in one more Agent with a step limit.
+3. Add the limits to the prompt turn docs, and the stop reason to the stop reasons list.
+
+## Frequently asked questions
+
+> What questions have arisen over the course of authoring this document or during subsequent discussions?
+
+### Why a new stop reason, and not `max_turn_requests` with a `limit` field?
+
+`max_turn_requests` already means "too many model requests", and Agents use it for their own limits and for detected loops. A Client that set no limits gets it today and must keep getting it. A new stop reason sent only for the Client's own limits keeps the two cases apart: the Client knows that its own limit stopped the turn.
+
+### Why per prompt, and not a session option?
+
+A task runner gives each prompt its own budget: a large task first, a short follow-up after it. A session config option would need a change before each prompt. A session-level default can be added later if Agents ask for it.
+
+### Why is `costUsd` in it, when only one Agent can enforce it?
+
+A budget in money is what a task runner usually has. The capability makes it safe to include: an Agent that cannot compute cost does not list it, and a Client falls back to `outputTokens` or `modelRequests`.
+
+### In v2, a prompt can join work in progress. What does a limit apply to?
+
+Open question. We suggest that limits apply to the foreground work the prompt starts, and that a prompt which joins running work is rejected with `Invalid params` when it carries limits.
+
+### Does the Agent report how much of a limit was used?
+
+Not in this RFD. The [token usage RFD](/rfds/token-usage) already reports usage per turn, and a Client can compare it with the limits it sent.
+
+### What alternative approaches did you consider, and why did you settle on this one?
+
+- **Agent-specific `_meta` fields**, as claude-agent-acp accepts today. They work for one Agent at a time, and a Client must know each Agent's names and send them before the session starts.
+- **Only a Client-side timer with `session/cancel`.** It stops the turn, but it gives the Agent no warning, so the model cannot finish with what it has, and the Client still cannot tell which turns were cut short by an Agent's own limit.
+
+## Revision history
+
+- Initial draft.
