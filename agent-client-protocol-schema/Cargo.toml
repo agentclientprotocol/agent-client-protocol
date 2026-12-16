@@ -53,7 +53,8 @@ unstable_quota = []
 unstable_session_archive = []
 unstable_session_cursors = []
 unstable_session_fork = []
-# Rewinding names its position with a session cursor.
+# Only the v2 module exposes rewind. As with other features, opt into that
+# module separately with unstable_protocol_v2.
 unstable_session_rewind = ["unstable_session_cursors"]
 unstable_session_status = []
 unstable_token_usage = []

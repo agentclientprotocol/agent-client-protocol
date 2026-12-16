@@ -5275,7 +5275,7 @@
       }
     },
     "RewindSessionResponse": {
-      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nResponse from rewinding a session.",
+      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nConfirms that `session/rewind` completed.\n\nThe preceding `session_rewound` update identifies the cursor.\nThe result is an empty object unless the Agent includes `_meta`.",
       "type": "object",
       "properties": {
         "_meta": {
@@ -7068,7 +7068,7 @@
           ]
         },
         {
-          "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nThe Agent rewound the session to a session cursor. The Client removes\nevery entity after the cursor's position.\n\nAgents MUST only send this update when the Client advertised\nthe `session.rewind` Client capability.",
+          "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nThe Agent rewound the session. The Client removes the history after\nthe named cursor, even when the Agent initiated the rewind.\n\nAgents MUST NOT send this update unless the Client advertised\n`capabilities.session.rewind`.",
           "type": "object",
           "properties": {
             "sessionUpdate": {
@@ -8648,7 +8648,7 @@
           "x-deserialize-default-on-error": true
         },
         "rewind": {
-          "description": "Permits the Client to rewind the session to this cursor with `session/rewind`.\n\nOmitted and `null` are equivalent and mean unsupported. An object (including `{}`)\nmeans supported.",
+          "description": "The Agent accepts this cursor for `session/rewind`.\n\nOptional. An object, including `{}`, advertises support. Omitting\n`rewind` or setting it to `null` means the Client cannot request a\nrewind at this cursor.",
           "anyOf": [
             {
               "$ref": "#/$defs/CursorRewindCapabilities"
@@ -8680,7 +8680,7 @@
       }
     },
     "CursorRewindCapabilities": {
-      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nCapability to rewind the session to a cursor with `session/rewind`.\n\nSupplying `{}` advertises support. An omitted or `null` `rewind` does not.\nAgents MUST only advertise it to a Client that advertised the\n`session.rewind` Client capability.",
+      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nIndicates that the Client can request `session/rewind` at this cursor.\n\nThe Agent MUST NOT advertise `capabilities.rewind` on a cursor unless\nthe Client advertised `capabilities.session.rewind` during initialization.\nThe Agent can initiate a rewind even if the cursor lacks this capability.\n\nSee [Checking support](https://agentclientprotocol.com/protocol/v2/draft/session-rewind#checking-support).",
       "type": "object",
       "properties": {
         "_meta": {
@@ -9021,11 +9021,11 @@
       "required": ["cursorId"]
     },
     "SessionRewound": {
-      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nReports that the Agent rewound the session to a session cursor.\n\nThe Agent MUST send this update for every rewind, on each connection where\nthe session is active and the Client advertised the `session.rewind` Client\ncapability. That covers a rewind the Client requested with `session/rewind`\nand one the Agent started on its own. For a `session/rewind` request, the\nAgent MUST send it before the response.\n\nA Client that receives it removes every entity after the cursor's position\nfrom its copy of the session.\nThe rewind invalidates the cursor that the update names and every cursor\nanchored to a removed entity. The Agent sends no `cursor_update` for them.\nAfter this update, the Agent MUST NOT send an update for a removed entity.\n\nSee the [Session Rewind RFD](https://agentclientprotocol.com/rfds/session-rewind).",
+      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nReports a rewind to a previously announced cursor (`session_rewound`).\n\nThe Agent MUST send this update for every rewind on each connection where\nthe session is active and the Client advertised `capabilities.session.rewind`.\nThis includes rewinds the Agent initiates. For `session/rewind`, the Agent\nMUST send the update before the success response.\n\nThe Client removes every entity after the cursor. It discards the named\ncursor and every cursor anchored to a removed entity. The Agent sends no\nseparate `cursor_update` for those cursors. After `session_rewound`, the\nAgent MUST NOT send updates for removed entities.\n\nSee [Applying a rewind](https://agentclientprotocol.com/protocol/v2/draft/session-rewind#applying-a-rewind).",
       "type": "object",
       "properties": {
         "cursorId": {
-          "description": "The cursor that names the rewind point. The Agent removed the session's\nhistory after this cursor's position.\n\nThe cursor does not need to advertise `capabilities.rewind` when the Agent\nstarted the rewind on its own.",
+          "description": "The ID of the cursor at the rewind point.\n\nIf the Agent initiated the rewind, the cursor does not need to\nadvertise `capabilities.rewind`.",
           "allOf": [
             {
               "$ref": "#/$defs/CursorId"
@@ -9518,7 +9518,7 @@
                 },
                 {
                   "title": "RewindSessionRequest",
-                  "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nRewinds a session to a session cursor.\n\nThe Agent removes the session's history after the cursor's position. The\nsession keeps its ID, and the next prompt continues from the history that\nremains.\n\nThis method has no Agent capability. The Client MUST only send it with a\ncursor that currently advertises `capabilities.rewind`.",
+                  "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nRemoves the history after a cursor and keeps the same session ID.\n\nThe Client MUST use a cursor that the Agent announced for this session\nand that currently advertises `capabilities.rewind`.\nThe Agent MUST send `session_rewound` before the success response.",
                   "allOf": [
                     {
                       "$ref": "#/$defs/RewindSessionRequest"
@@ -9858,7 +9858,7 @@
           "x-deserialize-default-on-error": true
         },
         "rewind": {
-          "description": "Support for `session_rewound` session updates.\n\nOptional. Omitted and `null` are equivalent and mean the Client does not advertise support.\nSupplying `{}` means the Client handles `session_rewound`.",
+          "description": "The Client handles `session_rewound` updates, including rewinds the\nAgent initiates.\n\nOptional. An object, including `{}`, advertises support. Omitting\n`rewind` or setting it to `null` means unsupported.",
           "anyOf": [
             {
               "$ref": "#/$defs/SessionRewindCapabilities"
@@ -9998,7 +9998,7 @@
       }
     },
     "SessionRewindCapabilities": {
-      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nClient support for `session_rewound` session updates.\n\nSupplying `{}` means the Client removes the rewound history when it receives\n`session_rewound`. Agents MUST only send that update to a Client that\nadvertised this capability. They MUST also only advertise\n`capabilities.rewind` on a cursor to such a Client. An Agent SHOULD NOT\nrewind a session on its own when the Client did not advertise it.\n\nSee the [Session Rewind RFD](https://agentclientprotocol.com/rfds/session-rewind).",
+      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nIndicates that the Client applies `session_rewound` updates, including\nrewinds the Agent initiates.\n\nUnless the Client advertises `capabilities.session.rewind`, the Agent\nMUST NOT send `session_rewound` and MUST NOT advertise `capabilities.rewind`\non a cursor. The Agent SHOULD NOT initiate a rewind in that case.\n\nSee [Checking support](https://agentclientprotocol.com/protocol/v2/draft/session-rewind#checking-support).",
       "type": "object",
       "properties": {
         "_meta": {
@@ -10748,11 +10748,11 @@
       "x-method": "session/fork"
     },
     "RewindSessionRequest": {
-      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nRequest parameters for rewinding a session to a session cursor.\n\nThe Agent removes the session's history after the cursor's position. The\nsession keeps its ID and the history before that position. A rewind starts\nno work and does not restore files.\n\nIf foreground work is running on the session, the Agent MUST cancel it as if\n`session/cancel` had been called, and then rewind. The Agent MUST stop\nbackground work that the removed history started.\n\nThe Agent MUST send a `session_rewound` update before it responds.\n\nThis method has no Agent capability. An Agent that supports it advertises\n`capabilities.rewind` on its cursors.\n\nSee the [Session Rewind RFD](https://agentclientprotocol.com/rfds/session-rewind).",
+      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nRequests a rewind to a cursor in the active session (`session/rewind`).\n\nThe Agent removes the history after the cursor and keeps the same session ID.\nA rewind does not restore files or start new work. The Client can send\n`session/prompt` after the response to continue from the remaining history.\n\nBefore rewinding, the Agent MUST cancel any foreground work as if the\nClient had sent `session/cancel`. If a removed tool call or other entity\nstarted background work, the Agent MUST stop that work.\n\nThe Agent MUST send `session_rewound` before the success response.\nThe Client applies the rewind when it receives the update.\n\nThe Client advertises `capabilities.session.rewind` during initialization.\nThe Agent advertises `capabilities.rewind` on each cursor it accepts.\n\nSee [Session rewind](https://agentclientprotocol.com/protocol/v2/draft/session-rewind).",
       "type": "object",
       "properties": {
         "sessionId": {
-          "description": "The ID of the session to rewind.",
+          "description": "The ID of a session active on this connection.",
           "allOf": [
             {
               "$ref": "#/$defs/SessionId"
@@ -10760,7 +10760,7 @@
           ]
         },
         "cursorId": {
-          "description": "The session cursor to rewind to.\n\nClients MUST only send the ID of a cursor that the Agent announced on this\nsession and that currently advertises `capabilities.rewind`. The Agent\nrejects any other ID with `-32602`.",
+          "description": "The ID of the cursor at the desired position.\n\nClients MUST use a cursor that the Agent announced for this session\nand that currently advertises `capabilities.rewind`. The Agent MUST\nreject any other cursor with `-32602` (Invalid params).",
           "allOf": [
             {
               "$ref": "#/$defs/CursorId"

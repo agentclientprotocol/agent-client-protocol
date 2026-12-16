@@ -50,7 +50,7 @@ macro_rules! request_case {
 }
 
 macro_rules! shared_tests {
-    () => {
+    (supports_rewind = $supports_rewind:expr) => {
         #[test]
         fn session_requests_and_responses_keep_their_payloads() {
             request_case!(ClientRequest, AgentResponse, NewSessionRequest => NewSessionResponse,
@@ -196,26 +196,26 @@ macro_rules! shared_tests {
         }
 
         #[test]
-        fn feature_gated_methods_follow_the_schema_features() {
-            for (feature, method) in [
+        fn method_support_matches_the_protocol_version_and_features() {
+            for (enabled, method) in [
                 (cfg!(feature = "unstable_llm_providers"), "providers/list"),
                 (cfg!(feature = "unstable_llm_providers"), "providers/set"),
                 (cfg!(feature = "unstable_llm_providers"), "providers/disable"),
                 (cfg!(feature = "unstable_quota"), "quota/status"),
                 (cfg!(feature = "unstable_session_fork"), "session/fork"),
-                (cfg!(feature = "unstable_session_rewind"), "session/rewind"),
+                ($supports_rewind, "session/rewind"),
                 (cfg!(feature = "unstable_session_archive"), "session/archive"),
                 (cfg!(feature = "unstable_session_archive"), "session/unarchive"),
                 (cfg!(feature = "unstable_session_status"), "session/status"),
             ] {
-                assert_eq!(ClientRequest::supports_method(method), feature, "{method}");
+                assert_eq!(ClientRequest::supports_method(method), enabled, "{method}");
                 for error in [
                     ClientRequest::from_method_and_params(method, &json!(42)).unwrap_err(),
                     AgentResponse::from_method_and_result(method, json!(42)).unwrap_err(),
                 ] {
                     assert_eq!(
                         matches!(error, MethodDispatchError::InvalidPayload { .. }),
-                        feature,
+                        enabled,
                         "{method}: {error}",
                     );
                 }
@@ -243,7 +243,7 @@ mod v1 {
     use super::*;
     use agent_client_protocol_schema::v1::*;
 
-    shared_tests!();
+    shared_tests!(supports_rewind = false);
 
     #[test]
     fn v1_authentication_and_client_methods() {
@@ -303,7 +303,7 @@ mod v2 {
     use super::*;
     use agent_client_protocol_schema::v2::*;
 
-    shared_tests!();
+    shared_tests!(supports_rewind = cfg!(feature = "unstable_session_rewind"));
 
     #[test]
     fn v2_authentication_and_boxed_cancellation_payloads() {

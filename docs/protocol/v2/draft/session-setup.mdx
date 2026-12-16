@@ -339,7 +339,9 @@ Replay also reports unstable [session cursors](/protocol/v2/draft/prompt-lifecyc
 - When an Agent replays history, it **SHOULD** send a `cursor_update` for each cursor in that history that it still accepts. A replayed update carries the cursor's `capabilities` and `anchor`, like a first update, and follows the replayed entity it is anchored to.
 - Agents **SHOULD** use the same `cursorId` for the same position in every replay.
 - On a full replay, the Client **SHOULD** discard the cursors it held for the session and build them again from the replayed `cursor_update` notifications. A replayed cursor can carry a different anchor than it had before, for example when a `messageId` changed across the replay.
-- A resume without replay announces no cursors for earlier history. The cursors the Client already holds stay usable.
+- A resume without replay announces no cursors for earlier history. Cursors the Client already holds stay usable until the Agent invalidates them.
+
+After a [rewind](/protocol/v2/draft/session-rewind), the Agent replays only the remaining history and its cursors. It does not replay `session_rewound`.
 
 When all requested replay entries have been reported to the Client, the Agent
 **MUST** send [`replay_complete`](#replay-complete), synchronize current state

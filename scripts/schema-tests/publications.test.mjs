@@ -105,6 +105,23 @@ for (const version of ["v1", "v2"]) {
         assert.equal(protocolVersion(value), false);
     });
 
+    test(`${label}: validate session_rewound against the published SessionUpdate`, () => {
+      const validateUpdate = at("/$defs/SessionUpdate");
+      const sessionUpdate = "session_rewound";
+      // v1 rejects unknown updates. Baseline v2 accepts session_rewound as
+      // an unknown update. The v2 draft recognizes it and requires cursorId.
+      const acceptsAsUnknown = version === "v2" && file === "schema.json";
+      assert.equal(
+        validateUpdate({ sessionUpdate, cursorId: "cur_1" }),
+        version === "v2",
+      );
+      assert.equal(validateUpdate({ sessionUpdate }), acceptsAsUnknown);
+      assert.equal(
+        validateUpdate({ sessionUpdate, cursorId: null }),
+        acceptsAsUnknown,
+      );
+    });
+
     test(`${label}: validate complete JSON-RPC examples in its guides`, (t) => {
       const guide = `docs/protocol/${version}/${file === "schema.unstable.json" ? "draft/" : ""}`;
       const dir = new URL(`../../${guide}`, import.meta.url);
