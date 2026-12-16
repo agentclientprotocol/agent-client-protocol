@@ -41,6 +41,7 @@ Agents send `session/update` notifications to report streamed content, tool acti
 | `replay_complete`           | Marks the [end of a history replay](/protocol/v2/draft/session-setup#replay-complete) requested by `session/resume`.                                                     |
 | `prompt_suggestions_update` | **Draft only.** Replaces the session's current list of [prompt suggestions](#prompt-suggestions-unstable). Requires the Client's `session.promptSuggestions` capability. |
 | `cursor_update`             | **Draft only.** Announces a [session cursor](#session-cursors-unstable) or changes the methods that accept it.                                                           |
+| `session_rewound`           | **Draft only.** Reports a [rewind](/protocol/v2/draft/session-rewind#applying-a-rewind). Requires the Client's `session.rewind` capability.                              |
 | `token_usage`               | **Draft only.** The [token usage](#token-usage-unstable) of a completed model call.                                                                                      |
 
 This is the complete set of standard variants defined in the current draft [`SessionUpdate` schema](/protocol/v2/draft/schema#sessionupdate), which describes each payload in detail. Draft-only variants are unstable and may change or be removed. The walkthrough below illustrates common uses of these updates.
@@ -983,10 +984,10 @@ means unsupported, and `{}` advertises support. `capabilities: null` and
 `capabilities: {}` both mean that no method accepts the cursor. Clients ignore
 capabilities they don't recognize.
 
-| Capability | Meaning                                                                                 |
-| ---------- | --------------------------------------------------------------------------------------- |
-| `fork`     | [`session/fork`](/protocol/v2/draft/session-fork) accepts the cursor in its `cursorId`. |
-| `rewind`   | [`session/rewind`](/rfds/session-rewind) accepts the cursor in its `cursorId`.          |
+| Capability | Meaning                                                                                                                                                           |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `fork`     | The Client can pass `cursorId` to [`session/fork`](/protocol/v2/draft/session-fork#forking-at-a-cursor) to copy the history before the cursor into a new session. |
+| `rewind`   | The Client can pass `cursorId` to [`session/rewind`](/protocol/v2/draft/session-rewind) to remove the history after the cursor from this session.                 |
 
 `anchor` names an entity the Client holds by its `type` and ID:
 
@@ -1023,8 +1024,6 @@ A method that accepts a cursor takes its `cursorId`:
 - Clients **MUST** pass the `cursorId`. They **MUST NOT** pass the anchor's entity ID in its place.
 - The Agent **MUST** reject the request with `-32602` (Invalid params) when it did not issue the `cursorId` for that session, when it no longer accepts the cursor, or when the cursor does not support that method. It **MUST NOT** act at a different position, and it **MUST NOT** handle the request as if the `cursorId` had been omitted.
 
-`session/fork` is the first method that accepts a cursor. See [Forking at a cursor](/protocol/v2/draft/session-fork#forking-at-a-cursor).
-
 A cursor belongs to its session, not to a connection or a Client. It stays valid
 until the Agent invalidates it. The end of a connection, `session/close`, and `session/resume` do not
 invalidate a cursor. Agents **SHOULD** accept a cursor for as long as they retain
@@ -1032,6 +1031,12 @@ the history at its position, and Clients **MAY** store cursors with their copy o
 the session. The Agent can stop accepting a cursor at any time. It **SHOULD** then
 send a `cursor_update` that clears the cursor's `capabilities`, if the session is
 active on a connection.
+
+A fork leaves the source session's cursors intact. A
+[rewind](/protocol/v2/draft/session-rewind#applying-a-rewind) invalidates the
+cursor named in `session_rewound` and every cursor anchored to a removed entity.
+The Client discards those cursors when it receives `session_rewound`. The Agent
+sends no separate `cursor_update` for them.
 
 #### Session usage updates
 

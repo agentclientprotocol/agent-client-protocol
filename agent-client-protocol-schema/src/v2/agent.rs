@@ -1767,22 +1767,23 @@ impl ForkSessionResponse {
 ///
 /// This capability is not part of the spec yet, and may be removed or changed at any point.
 ///
-/// Request parameters for rewinding a session to a session cursor.
+/// Requests a rewind to a cursor in the active session (`session/rewind`).
 ///
-/// The Agent removes the session's history after the cursor's position. The
-/// session keeps its ID and the history before that position. A rewind starts
-/// no work and does not restore files.
+/// The Agent removes the history after the cursor and keeps the same session ID.
+/// A rewind does not restore files or start new work. The Client can send
+/// `session/prompt` after the response to continue from the remaining history.
 ///
-/// If foreground work is running on the session, the Agent MUST cancel it as if
-/// `session/cancel` had been called, and then rewind. The Agent MUST stop
-/// background work that the removed history started.
+/// Before rewinding, the Agent MUST cancel any foreground work as if the
+/// Client had sent `session/cancel`. If a removed tool call or other entity
+/// started background work, the Agent MUST stop that work.
 ///
-/// The Agent MUST send a `session_rewound` update before it responds.
+/// The Agent MUST send `session_rewound` before the success response.
+/// The Client applies the rewind when it receives the update.
 ///
-/// This method has no Agent capability. An Agent that supports it advertises
-/// `capabilities.rewind` on its cursors.
+/// The Client advertises `capabilities.session.rewind` during initialization.
+/// The Agent advertises `capabilities.rewind` on each cursor it accepts.
 ///
-/// See the [Session Rewind RFD](https://agentclientprotocol.com/rfds/session-rewind).
+/// See [Session rewind](https://agentclientprotocol.com/protocol/v2/draft/session-rewind).
 #[cfg(feature = "unstable_session_rewind")]
 #[serde_as]
 #[skip_serializing_none]
@@ -1792,13 +1793,13 @@ impl ForkSessionResponse {
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
 pub struct RewindSessionRequest {
-    /// The ID of the session to rewind.
+    /// The ID of a session active on this connection.
     pub session_id: SessionId,
-    /// The session cursor to rewind to.
+    /// The ID of the cursor at the desired position.
     ///
-    /// Clients MUST only send the ID of a cursor that the Agent announced on this
-    /// session and that currently advertises `capabilities.rewind`. The Agent
-    /// rejects any other ID with `-32602`.
+    /// Clients MUST use a cursor that the Agent announced for this session
+    /// and that currently advertises `capabilities.rewind`. The Agent MUST
+    /// reject any other cursor with `-32602` (Invalid params).
     pub cursor_id: CursorId,
     /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
     /// metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
@@ -1814,7 +1815,7 @@ pub struct RewindSessionRequest {
 
 #[cfg(feature = "unstable_session_rewind")]
 impl RewindSessionRequest {
-    /// Builds [`RewindSessionRequest`] with the required request fields set. Optional fields start unset or empty.
+    /// Creates a request to rewind `session_id` to `cursor_id`.
     #[must_use]
     pub fn new(session_id: impl Into<SessionId>, cursor_id: impl Into<CursorId>) -> Self {
         Self {
@@ -1842,7 +1843,10 @@ crate::serde_util::default_on_null! {
     ///
     /// This capability is not part of the spec yet, and may be removed or changed at any point.
     ///
-    /// Response from rewinding a session.
+    /// Confirms that `session/rewind` completed.
+    ///
+    /// The preceding `session_rewound` update identifies the cursor.
+    /// The result is an empty object unless the Agent includes `_meta`.
     #[serde_as]
     #[skip_serializing_none]
     #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -1866,7 +1870,7 @@ crate::serde_util::default_on_null! {
 
 #[cfg(feature = "unstable_session_rewind")]
 impl RewindSessionResponse {
-    /// Builds [`RewindSessionResponse`] with the required response fields set. Optional fields start unset or empty.
+    /// Creates a successful rewind response without metadata.
     #[must_use]
     pub fn new() -> Self {
         Self::default()
@@ -7742,7 +7746,7 @@ pub struct AgentMethodNames {
     /// Method for forking an existing session.
     #[cfg(feature = "unstable_session_fork")]
     pub session_fork: &'static str,
-    /// Method for rewinding a session to a session cursor.
+    /// Rewinds a session to a cursor (`session/rewind`).
     #[cfg(feature = "unstable_session_rewind")]
     pub session_rewind: &'static str,
     /// Method for archiving a session.
@@ -7843,7 +7847,7 @@ pub(crate) const SESSION_DELETE_METHOD_NAME: &str = "session/delete";
 /// Method name for forking an existing session.
 #[cfg(feature = "unstable_session_fork")]
 pub(crate) const SESSION_FORK_METHOD_NAME: &str = "session/fork";
-/// Method name for rewinding a session to a session cursor.
+/// Method name for rewinding a session to a cursor.
 #[cfg(feature = "unstable_session_rewind")]
 pub(crate) const SESSION_REWIND_METHOD_NAME: &str = "session/rewind";
 /// Method name for archiving a session.
@@ -8008,14 +8012,11 @@ pub enum ClientRequest {
     ///
     /// This capability is not part of the spec yet, and may be removed or changed at any point.
     ///
-    /// Rewinds a session to a session cursor.
+    /// Removes the history after a cursor and keeps the same session ID.
     ///
-    /// The Agent removes the session's history after the cursor's position. The
-    /// session keeps its ID, and the next prompt continues from the history that
-    /// remains.
-    ///
-    /// This method has no Agent capability. The Client MUST only send it with a
-    /// cursor that currently advertises `capabilities.rewind`.
+    /// The Client MUST use a cursor that the Agent announced for this session
+    /// and that currently advertises `capabilities.rewind`.
+    /// The Agent MUST send `session_rewound` before the success response.
     #[cfg(feature = "unstable_session_rewind")]
     RewindSessionRequest(Box<RewindSessionRequest>),
     #[cfg(feature = "unstable_session_archive")]

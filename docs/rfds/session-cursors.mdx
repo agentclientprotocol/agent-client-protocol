@@ -17,7 +17,7 @@ This RFD adds session cursors to ACP v1 and v2, with some [differences in v1](#d
 
 - A cursor names one position in one session. The Agent identifies it with a `cursorId`, an opaque string.
 - The Agent announces cursors with a new `cursor_update` session update. Its `capabilities` say which methods accept the cursor. Its `anchor` places the position before or after an entity the Client holds, such as a message or a tool call.
-- A method that acts at a position takes a `cursorId` as a parameter. This RFD does not change any method. The RFD for each such method adopts cursors, starting with [session fork](./session-fork.mdx#forking-at-a-cursor).
+- Clients can pass a `cursorId` to [`session/fork`](./session-fork.mdx#forking-at-a-cursor) in both versions. [`session/rewind`](./session-rewind.mdx#why-only-v2) is available only on connections that negotiate `protocolVersion: 2`.
 
 ## Status quo
 
@@ -176,13 +176,14 @@ This RFD defines how a position is named and the rules above. It does not change
 
 An Agent advertises a capability on a cursor only where it can meet that method's rules. An Agent that can't keep a `cursorId` usable after a restart can still offer the cursor for `session/fork` without offering it for replay.
 
-The [session fork RFD](./session-fork.mdx#forking-at-a-cursor) is the first to do this, with a `fork` capability and a `cursorId` parameter on `session/fork`. The [session rewind RFD](./session-rewind.mdx#rewinding-at-a-cursor) proposes the same for `session/rewind`, with a `rewind` capability.
+Two methods accept a `cursorId`. A cursor can support either method or both.
 
-The methods this RFD has in view use a position as a point in the history. `session/fork` copies the history before the position, and a rewind would remove the history after it.
+| Method                                                         | Protocol  | Cursor capability | Effect                                                       |
+| -------------------------------------------------------------- | --------- | ----------------- | ------------------------------------------------------------ |
+| [`session/fork`](./session-fork.mdx#forking-at-a-cursor)       | v1 and v2 | `fork`            | Copy the history before the position into a new session.     |
+| [`session/rewind`](./session-rewind.mdx#rewinding-at-a-cursor) | v2 only   | `rewind`          | Remove the history after the position from the same session. |
 
 Partial replay may need something different: a point in what the Client has received. Entities before that point can still change after it, for example when a tool call finishes. Whether a cursor can name such a point is an [open question](#open-questions) for the RFD that adds partial replay.
-
-`capabilities` keeps the uses apart. A cursor advertises only the capabilities of the methods it works for.
 
 ### Lifetime
 
@@ -191,13 +192,14 @@ A cursor stays valid until the Agent invalidates it. The end of a connection, `s
 - Agents **SHOULD** accept a cursor for as long as they retain the history at its position, including across connections and Agent restarts.
 - Clients **MAY** store cursors with their copy of the session and pass them on a later connection.
 
-An Agent can stop accepting a cursor at any time, for example when it removes, compacts, or no longer retains the history at the position. A Client learns this in one of three ways:
+An Agent can stop accepting a cursor at any time, for example when it compacts the history at that position. The Client can learn that a cursor is no longer valid in several ways.
 
 - The Agent sends a `cursor_update` that clears the cursor's `capabilities`. Agents **SHOULD** do this when they stop accepting a cursor while the session is active on a connection.
 - A full replay does not announce the cursor. See [Replay](#replay).
 - A request with the `cursorId` fails with `-32602`. The Client **SHOULD** then stop offering the cursor.
+- In v2, [`session_rewound`](./session-rewind.mdx#the-session_rewound-update) invalidates the named cursor and every cursor anchored to a removed entity. The Agent sends no separate `cursor_update` for those cursors.
 
-A method that removes history can define that it invalidates every cursor after the cut, so the Agent doesn't send one update per cursor.
+A fork leaves the source session's cursors intact.
 
 A `cursorId` is not a `session/list` pagination cursor. A [pagination cursor](/protocol/v2/session-list#pagination) continues one listing, and Clients must not persist it. A `cursorId` names a position in stored history, and Clients can persist it.
 
@@ -213,21 +215,23 @@ Cursors are part of the history that v1 `session/load` and v2 `session/resume` w
 
 ### Client and Agent capabilities
 
-- **v2.** No capability is needed. The v2 `SessionUpdate` union is open, so a Client that doesn't know `cursor_update` ignores it.
+- **v2.** No Client capability is required for `cursor_update`. To [request or receive rewinds](./session-rewind.mdx#client-and-agent-capabilities), the Client advertises `capabilities.session.rewind`.
 - **v1.** The v1 `SessionUpdate` union is closed, and an older Client can fail on an unknown variant. v1 adds an optional `cursors` object at `clientCapabilities.session.cursors`. Supplying `{}` means the Client handles `cursor_update`. Omitting it or setting it to `null` means it does not. Agents **MUST** only send `cursor_update` to a v1 Client that advertises it, in live delivery and in replay.
-- **Agents.** There is no Agent capability for cursors in `initialize`. An Agent that supports them announces them. An Agent that doesn't never sends a `cursor_update`, so the Client has no `cursorId` to pass. A method that also works without a `cursorId` still requires its own capability, such as `session.fork` for `session/fork`.
+- **Agents.** There is no Agent capability for cursors in `initialize`. Agents announce cursors with `cursor_update`. [`session/fork`](./session-fork.mdx#forking-at-a-cursor) still requires its own Agent capability, `agentCapabilities.sessionCapabilities.fork` in v1 and `capabilities.session.fork` in v2.
 
 ### Differences in v1
 
-Cursors have the same shape in v1 and v2. v1 differs in five ways:
+Both versions use `cursorId`, `anchor`, and `capabilities`. The following differences matter for v1 implementations.
 
-1. **Client capability.** A v1 Client opts in with `clientCapabilities.session.cursors`. v2 needs no capability. See [Client and Agent capabilities](#client-and-agent-capabilities).
+1. **Client capability.** A v1 Client opts in to `cursor_update` with `clientCapabilities.session.cursors`. See [Client and Agent capabilities](#client-and-agent-capabilities).
 2. **A live prompt may have no user message to anchor to.** v1 does not require the Agent to report the user's prompt as a session update, and the `session/prompt` response carries no `messageId`. The Client then holds no user message for that prompt, and the Agent can't anchor `before` it. The Agent anchors the same position `after` the last message, tool call, or compaction before the prompt. The first prompt of a session has nothing before it, so that position has no cursor.
 3. **User message anchors appear after `session/load`.** A load replays user messages as `user_message_chunk` updates. When they carry a `messageId`, the Agent anchors `before` or `after` them as in v2. The same position can therefore have a different anchor live and after a load.
 4. **Message IDs need not survive a load.** v1 does not require a `messageId` to stay the same across `session/load`. A Client uses the cursors of the latest load and does not match their anchors to entities it held before.
-5. **Not every method adopts cursors.** `session/fork` does, and the [session rewind RFD](./session-rewind.mdx#differences-in-v1) proposes it for `session/rewind`. Partial replay builds on `replayFrom`, which v1 does not have. An RFD that adopts cursors says whether it applies to v1.
+5. **Only `session/fork` accepts a session cursor.** [Session rewind](./session-rewind.mdx#why-only-v2) depends on every accepted prompt having a user message with an ID.
 
-For a Client, item 2 means that the cursor for editing a prompt it sent on this connection is the one anchored `after` the entity that precedes that prompt in its timeline. To edit the first prompt, the Client starts a new session.
+Suppose the Agent never echoes live prompts. The user cancels a prompt before the Agent replies, then sends another. The cursors before those prompts can both be anchored `after` the same reply. Cursor IDs are opaque and updates can arrive late, so the Client cannot tell which cursor precedes which prompt.
+
+The Agent still knows which position each `cursorId` identifies. A [fork at that cursor](./session-fork.mdx#forking-at-a-cursor) leaves the source session intact. If the Agent supports `session/load`, the Client can load the new session to see exactly what the Agent copied.
 
 The v1 and v2 parts of this RFD can stabilize separately, as the [Message ID RFD](./message-id.mdx) did. The v1 part stays unstable until Clients and Agents have tried the anchoring in item 2.
 
@@ -241,7 +245,7 @@ Each method that acts at a position adopts the same cursors in its own RFD, with
 
 - **Fork at a position.** The [session fork RFD](./session-fork.mdx#forking-at-a-cursor) adds a `fork` capability and a `cursorId` on `session/fork`.
 - **Partial replay.** v2 `session/resume` already has `replayFrom` for the position to replay from. If cursors suit replay, one could fit there as a new variant, `{ "type": "cursor", "cursorId": "..." }`, with a capability of its own. An Agent could then announce a cursor for the current end of the session, anchored `after` the last entity, and a Client could store the latest one to catch up after it reconnects. See [Open questions](#open-questions).
-- **Rewind and edit in place.** The [session rewind RFD](./session-rewind.mdx) proposes `session/rewind`, with a `cursorId` for the cut and a `rewind` capability. The `session_rewound` update that reports the cut names it by the same `cursorId`.
+- **Rewind and edit in place (v2 only).** The Client can request [`session/rewind`](./session-rewind.mdx) at a cursor that advertises `rewind`. The Agent reports the rewind with `session_rewound` and the same `cursorId`.
 - **Several Clients on one session.** Cursors belong to the session, so every Client receives the same cursors and can use them.
 
 Each of these defines what its method does at the position. None of them needs another way to name one.
@@ -330,7 +334,7 @@ This means a v1 Agent that announces cursors also sends message IDs. v1 already 
 
 ### Why not make cursors v2-only?
 
-Most Clients still use v1, and forking at a position is the feature they ask for. The shape is the same in both versions, so v1 costs one Client capability and the differences listed in [Differences in v1](#differences-in-v1). The v1 part can stay unstable, or be dropped, without changing v2.
+An Agent can [fork at a cursor](./session-fork.mdx#forking-at-a-cursor) without changing the source session. A [rewind](./session-rewind.mdx#why-only-v2) would require the Client to decide which local prompts to remove, which it cannot reliably do when several prompts share an anchor.
 
 ### Why is the anchor fixed when `capabilities` can change?
 
@@ -346,7 +350,7 @@ A capability in `initialize` says that an Agent supports a feature. It can't say
 
 ### Why does this RFD not change any method?
 
-Each method that acts at a position has its own RFD, and its parameters and behavior belong there. Cursors are then defined once, and each method adopts them when its own design is ready. The [session fork RFD](./session-fork.mdx#forking-at-a-cursor) already does, and the [session rewind RFD](./session-rewind.mdx) proposes the same for `session/rewind`. Partial replay still needs its own design.
+The [RFD for each method](#what-each-method-defines) specifies which versions accept cursors and what happens at the chosen position. Partial replay still needs its own design.
 
 ### What alternative approaches did you consider, and why did you settle on this one?
 
@@ -355,11 +359,12 @@ A fork-specific `forkPoint` update was considered in [PR #629](https://github.co
 ### Open questions
 
 - **Partial replay.** Can a cursor name the point a replay starts from? That point is a place in what the Client received, not in the history, and neither claude-agent-acp nor codex-acp can replay from a position today. The RFD that adds partial replay has to say what the Agent replays after the cursor, how changes to earlier entities reach the Client, and what the Client does with entities it already holds after the cursor.
-- **v1 anchoring for live prompts.** Is a cursor anchored `after` the previous entity workable for v1 Clients? See [Differences in v1](#differences-in-v1). If it is not, cursors need v2.
+- **v1 anchoring for live prompts.** How can Clients best present fork points when several cursors are anchored [after the same entity](#differences-in-v1)?
 - **Error detail.** Should an invalid `cursorId` get its own error code or a `data` field, so a Client can tell it from other `-32602` errors?
 
 ## Revision history
 
+- 2026-12-16: Kept `session/fork` at a cursor in both versions. [Session rewind](./session-rewind.mdx#why-only-v2) is v2-only because several live prompts can share an anchor.
 - 2026-12-11: Linked the [session rewind RFD](./session-rewind.mdx), which proposes `session/rewind` at a cursor. It leaves file restore as an open question.
 - 2026-11-20: The v1 `session_message` anchor no longer needs `unstable_subagents`. Subagent Sessions moved to Completed and the feature flag was removed.
 - 2026-11-19: Removed the statement about a malformed `capabilities` value. How an SDK handles a malformed value is not part of the protocol.

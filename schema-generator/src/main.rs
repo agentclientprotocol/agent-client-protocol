@@ -46,20 +46,17 @@ const PROTOCOL_VERSION_DIR: &str = if cfg!(feature = "unstable_protocol_v2") {
     "v1"
 };
 
-/// Rewrites stable doc links to the draft pages when generating the unstable schema.
+/// Points protocol links in the unstable schema and its reference page at the draft.
 ///
-/// Source doc comments link to the stable versioned pages
-/// (`https://agentclientprotocol.com/protocol/v2/...`). The unstable schema documents draft
-/// features, so its links point at the matching `draft/` pages instead.
+/// Rustdoc links directly to the draft when a feature has no stable page.
+/// Normalize those links first so every path gets exactly one `draft/`.
 fn publication_doc_links(text: &str) -> String {
-    if cfg!(feature = "unstable") {
-        text.replace(
-            &format!("{PROTOCOL_DOC_BASE}/{PROTOCOL_VERSION_DIR}/"),
-            &format!("{PROTOCOL_DOC_BASE}/{PROTOCOL_VERSION_DIR}/draft/"),
-        )
-    } else {
-        text.to_string()
+    if !cfg!(feature = "unstable") || !text.contains(PROTOCOL_DOC_BASE) {
+        return text.to_owned();
     }
+    let base = format!("{PROTOCOL_DOC_BASE}/{PROTOCOL_VERSION_DIR}/");
+    let draft = format!("{base}draft/");
+    text.replace(&draft, &base).replace(&base, &draft)
 }
 
 /// All messages that an agent can send to a client.
@@ -975,6 +972,34 @@ mod schema_annotation_tests {
                         variant.pointer("/properties/sessionUpdate/const")
                             == Some(&Value::from("cursor_update"))
                     })
+            );
+        }
+    }
+
+    #[test]
+    fn only_the_v2_draft_defines_session_rewind() {
+        let schema = root_schema_value();
+        let defs = &schema["$defs"];
+        let is_v2_draft = cfg!(all(feature = "unstable_protocol_v2", feature = "unstable"));
+        let methods = serde_json::to_value(super::AGENT_METHOD_NAMES).unwrap();
+        assert_eq!(
+            methods["session_rewind"].as_str(),
+            is_v2_draft.then_some("session/rewind")
+        );
+        for name in [
+            "RewindSessionRequest",
+            "RewindSessionResponse",
+            "SessionRewound",
+            "SessionRewindCapabilities",
+            "CursorRewindCapabilities",
+        ] {
+            assert_eq!(defs.get(name).is_some(), is_v2_draft, "{name}");
+        }
+        for name in ["ClientSessionCapabilities", "CursorCapabilities"] {
+            assert_eq!(
+                defs[name]["properties"].get("rewind").is_some(),
+                is_v2_draft,
+                "{name}"
             );
         }
     }

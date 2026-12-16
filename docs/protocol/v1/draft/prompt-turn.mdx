@@ -629,10 +629,8 @@ means unsupported, and `{}` advertises support. `capabilities: null` and
 `capabilities: {}` both mean that no method accepts the cursor. Clients ignore
 capabilities they don't recognize.
 
-| Capability | Meaning                                                                                 |
-| ---------- | --------------------------------------------------------------------------------------- |
-| `fork`     | [`session/fork`](/protocol/v1/draft/session-fork) accepts the cursor in its `cursorId`. |
-| `rewind`   | [`session/rewind`](/rfds/session-rewind) accepts the cursor in its `cursorId`.          |
+When a cursor advertises `capabilities.fork`, the Client can pass its `cursorId`
+to [`session/fork`](/protocol/v1/draft/session-fork#forking-at-a-cursor).
 
 `anchor` names an entity the Client holds by its `type` and ID:
 
@@ -657,13 +655,22 @@ makes the whole update invalid. Unknown `type` and `position` values are preserv
 Message IDs are optional, but an anchor to a message needs one. An Agent that
 announces cursors **MUST** send a `messageId` on every message it anchors to.
 
-The Agent is not required to report the user's prompt as a session update, and
-the `session/prompt` response carries no `messageId`. The Client then holds no user
-message for that prompt, and the Agent can't anchor `before` it. The Agent anchors
-the same position `after` the last message, tool call, or compaction before the
-prompt. The first prompt of a session has nothing before it, so that position has
-no cursor. After `session/load`, replayed user messages that carry a `messageId`
-can be anchored `before` or `after`.
+The `session/prompt` response carries no `messageId`, and the Agent can omit
+live user messages from `session/update`. Without a user message to anchor to,
+the Agent marks the position before a prompt with an `after` anchor on the
+preceding message, tool call, or compaction. There is no such anchor before
+the first prompt. On `session/load`, the Agent can anchor a cursor `before` or
+`after` a replayed user message that has a `messageId`.
+
+Suppose the user cancels a prompt before the Agent produces output, then sends
+another. If the Agent reports neither user message, both cursors can be anchored
+`after` the same reply. Cursor IDs are opaque and updates can arrive late, so
+the Client cannot tell which cursor precedes which prompt.
+
+A [fork](/protocol/v1/draft/session-fork#the-new-session) copies the history
+before the selected cursor into a new session. The source session stays intact.
+If the Agent supports `session/load`, the Client can load the new session to
+see what the Agent copied.
 
 A Client can't place a cursor in three cases:
 
@@ -679,8 +686,6 @@ A method that accepts a cursor takes its `cursorId`:
 - Clients **MUST** only pass a cursor that the Agent announced on that session and that currently advertises the capability for the method.
 - Clients **MUST** pass the `cursorId`. They **MUST NOT** pass the anchor's entity ID in its place.
 - The Agent **MUST** reject the request with `-32602` (Invalid params) when it did not issue the `cursorId` for that session, when it no longer accepts the cursor, or when the cursor does not support that method. It **MUST NOT** act at a different position, and it **MUST NOT** handle the request as if the `cursorId` had been omitted.
-
-`session/fork` is the first method that accepts a cursor. See [Forking at a cursor](/protocol/v1/draft/session-fork#forking-at-a-cursor).
 
 A cursor belongs to its session, not to a connection or a Client. It stays valid
 until the Agent invalidates it. The end of a connection, `session/close`, `session/load`, and `session/resume` do not

@@ -202,11 +202,11 @@ pub enum SessionUpdate {
     ///
     /// This capability is not part of the spec yet, and may be removed or changed at any point.
     ///
-    /// The Agent rewound the session to a session cursor. The Client removes
-    /// every entity after the cursor's position.
+    /// The Agent rewound the session. The Client removes the history after
+    /// the named cursor, even when the Agent initiated the rewind.
     ///
-    /// Agents MUST only send this update when the Client advertised
-    /// the `session.rewind` Client capability.
+    /// Agents MUST NOT send this update unless the Client advertised
+    /// `capabilities.session.rewind`.
     #[cfg(feature = "unstable_session_rewind")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-state" = {"session": [{"action": "rewind", "target": "cursor", "id": "cursorId"}]})))]
     SessionRewound(SessionRewound),
@@ -1112,10 +1112,11 @@ pub struct CursorCapabilities {
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
     pub fork: Option<CursorForkCapabilities>,
-    /// Permits the Client to rewind the session to this cursor with `session/rewind`.
+    /// The Agent accepts this cursor for `session/rewind`.
     ///
-    /// Omitted and `null` are equivalent and mean unsupported. An object (including `{}`)
-    /// means supported.
+    /// Optional. An object, including `{}`, advertises support. Omitting
+    /// `rewind` or setting it to `null` means the Client cannot request a
+    /// rewind at this cursor.
     #[cfg(feature = "unstable_session_rewind")]
     #[serde_as(deserialize_as = "DefaultOnError")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
@@ -1149,7 +1150,8 @@ impl CursorCapabilities {
         self
     }
 
-    /// Permits or stops permitting `session/rewind` at this cursor.
+    /// Sets whether the Agent accepts this cursor for `session/rewind`.
+    /// Pass `None` to clear the field.
     #[cfg(feature = "unstable_session_rewind")]
     #[must_use]
     pub fn rewind(mut self, rewind: impl IntoOption<CursorRewindCapabilities>) -> Self {
@@ -1225,11 +1227,13 @@ impl CursorForkCapabilities {
 ///
 /// This capability is not part of the spec yet, and may be removed or changed at any point.
 ///
-/// Capability to rewind the session to a cursor with `session/rewind`.
+/// Indicates that the Client can request `session/rewind` at this cursor.
 ///
-/// Supplying `{}` advertises support. An omitted or `null` `rewind` does not.
-/// Agents MUST only advertise it to a Client that advertised the
-/// `session.rewind` Client capability.
+/// The Agent MUST NOT advertise `capabilities.rewind` on a cursor unless
+/// the Client advertised `capabilities.session.rewind` during initialization.
+/// The Agent can initiate a rewind even if the cursor lacks this capability.
+///
+/// See [Checking support](https://agentclientprotocol.com/protocol/v2/draft/session-rewind#checking-support).
 #[cfg(feature = "unstable_session_rewind")]
 #[serde_as]
 #[skip_serializing_none]
@@ -1251,7 +1255,7 @@ pub struct CursorRewindCapabilities {
 
 #[cfg(feature = "unstable_session_rewind")]
 impl CursorRewindCapabilities {
-    /// Builds an empty capability object advertising rewind support.
+    /// Creates a capability that permits rewind requests at this cursor.
     #[must_use]
     pub fn new() -> Self {
         Self::default()
@@ -1586,21 +1590,19 @@ fn other_cursor_anchor_schema(schema: &mut Schema) {
 ///
 /// This capability is not part of the spec yet, and may be removed or changed at any point.
 ///
-/// Reports that the Agent rewound the session to a session cursor.
+/// Reports a rewind to a previously announced cursor (`session_rewound`).
 ///
-/// The Agent MUST send this update for every rewind, on each connection where
-/// the session is active and the Client advertised the `session.rewind` Client
-/// capability. That covers a rewind the Client requested with `session/rewind`
-/// and one the Agent started on its own. For a `session/rewind` request, the
-/// Agent MUST send it before the response.
+/// The Agent MUST send this update for every rewind on each connection where
+/// the session is active and the Client advertised `capabilities.session.rewind`.
+/// This includes rewinds the Agent initiates. For `session/rewind`, the Agent
+/// MUST send the update before the success response.
 ///
-/// A Client that receives it removes every entity after the cursor's position
-/// from its copy of the session.
-/// The rewind invalidates the cursor that the update names and every cursor
-/// anchored to a removed entity. The Agent sends no `cursor_update` for them.
-/// After this update, the Agent MUST NOT send an update for a removed entity.
+/// The Client removes every entity after the cursor. It discards the named
+/// cursor and every cursor anchored to a removed entity. The Agent sends no
+/// separate `cursor_update` for those cursors. After `session_rewound`, the
+/// Agent MUST NOT send updates for removed entities.
 ///
-/// See the [Session Rewind RFD](https://agentclientprotocol.com/rfds/session-rewind).
+/// See [Applying a rewind](https://agentclientprotocol.com/protocol/v2/draft/session-rewind#applying-a-rewind).
 #[cfg(feature = "unstable_session_rewind")]
 #[serde_as]
 #[skip_serializing_none]
@@ -1609,11 +1611,10 @@ fn other_cursor_anchor_schema(schema: &mut Schema) {
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
 pub struct SessionRewound {
-    /// The cursor that names the rewind point. The Agent removed the session's
-    /// history after this cursor's position.
+    /// The ID of the cursor at the rewind point.
     ///
-    /// The cursor does not need to advertise `capabilities.rewind` when the Agent
-    /// started the rewind on its own.
+    /// If the Agent initiated the rewind, the cursor does not need to
+    /// advertise `capabilities.rewind`.
     pub cursor_id: CursorId,
     /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
     /// metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
@@ -1629,7 +1630,7 @@ pub struct SessionRewound {
 
 #[cfg(feature = "unstable_session_rewind")]
 impl SessionRewound {
-    /// Builds a rewind report that names the cursor the session was rewound to.
+    /// Creates an update for a rewind to `cursor_id`.
     #[must_use]
     pub fn new(cursor_id: impl Into<CursorId>) -> Self {
         Self {
@@ -5255,10 +5256,11 @@ pub struct ClientSessionCapabilities {
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
     pub commands: Option<CommandsCapabilities>,
-    /// Support for `session_rewound` session updates.
+    /// The Client handles `session_rewound` updates, including rewinds the
+    /// Agent initiates.
     ///
-    /// Optional. Omitted and `null` are equivalent and mean the Client does not advertise support.
-    /// Supplying `{}` means the Client handles `session_rewound`.
+    /// Optional. An object, including `{}`, advertises support. Omitting
+    /// `rewind` or setting it to `null` means unsupported.
     #[cfg(feature = "unstable_session_rewind")]
     #[serde_as(deserialize_as = "DefaultOnError")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
@@ -5307,7 +5309,16 @@ impl ClientSessionCapabilities {
         self
     }
 
-    /// Advertises support for `session_rewound` session updates.
+    /// Sets whether the Client handles [`SessionUpdate::SessionRewound`].
+    ///
+    /// ```
+    /// use agent_client_protocol_schema::v2::{
+    ///     ClientCapabilities, ClientSessionCapabilities, SessionRewindCapabilities,
+    /// };
+    ///
+    /// let session = ClientSessionCapabilities::new().rewind(SessionRewindCapabilities::new());
+    /// let capabilities = ClientCapabilities::new().session(session);
+    /// ```
     #[cfg(feature = "unstable_session_rewind")]
     #[must_use]
     pub fn rewind(mut self, rewind: impl IntoOption<SessionRewindCapabilities>) -> Self {
@@ -5331,15 +5342,14 @@ impl ClientSessionCapabilities {
 ///
 /// This capability is not part of the spec yet, and may be removed or changed at any point.
 ///
-/// Client support for `session_rewound` session updates.
+/// Indicates that the Client applies `session_rewound` updates, including
+/// rewinds the Agent initiates.
 ///
-/// Supplying `{}` means the Client removes the rewound history when it receives
-/// `session_rewound`. Agents MUST only send that update to a Client that
-/// advertised this capability. They MUST also only advertise
-/// `capabilities.rewind` on a cursor to such a Client. An Agent SHOULD NOT
-/// rewind a session on its own when the Client did not advertise it.
+/// Unless the Client advertises `capabilities.session.rewind`, the Agent
+/// MUST NOT send `session_rewound` and MUST NOT advertise `capabilities.rewind`
+/// on a cursor. The Agent SHOULD NOT initiate a rewind in that case.
 ///
-/// See the [Session Rewind RFD](https://agentclientprotocol.com/rfds/session-rewind).
+/// See [Checking support](https://agentclientprotocol.com/protocol/v2/draft/session-rewind#checking-support).
 #[cfg(feature = "unstable_session_rewind")]
 #[serde_as]
 #[skip_serializing_none]
@@ -5361,7 +5371,7 @@ pub struct SessionRewindCapabilities {
 
 #[cfg(feature = "unstable_session_rewind")]
 impl SessionRewindCapabilities {
-    /// Advertises support for `session_rewound` session updates.
+    /// Creates a capability that advertises support for `session_rewound` updates.
     #[must_use]
     pub fn new() -> Self {
         Self::default()
