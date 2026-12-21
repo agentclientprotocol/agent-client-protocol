@@ -75,18 +75,34 @@ A [child session](/protocol/v2/subagents#announcing-a-child-session) is also cre
 
 ### Session-directed messages
 
-The Agent **MAY** report outgoing and incoming messages between sessions,
-separately from user-facing responses and tool calls. The outer
-`params.sessionId` identifies the transcript being updated. Every
-`session_message` or `session_message_chunk` requires `messageId`, scoped to
-that transcript. Optional `senderSessionId` and `recipientSessionId` on
-`session_message` identify the participants. Chunks carry only content, as
-`agent_message_chunk` does. Include them on the first `session_message` when
-available, before the first chunk of a streamed message. Later updates may
-omit them or add missing identities.
+The Agent **MAY** report messages between sessions separately from
+user-facing responses and tool calls.
 
-For example, an incoming message in the child can name its participants, then
-stream its content:
+A message can appear in both sessions' transcripts. The outer `params.sessionId`
+identifies which transcript to update. Each view has its own `messageId`,
+required on both `session_message` and `session_message_chunk`.
+
+Only `session_message` carries the optional participant IDs and references.
+The Agent keeps participant IDs consistent with the transcript and earlier
+updates to the same message. When both IDs are known, they name different
+sessions and `params.sessionId` matches one of them.
+
+| View     | `params.sessionId` matches | Other view's `messageId` |
+| -------- | -------------------------- | ------------------------ |
+| Outgoing | `senderSessionId`          | `recipientMessageId`     |
+| Incoming | `recipientSessionId`       | `senderMessageId`        |
+
+The Agent reports only the views it observes. It links them only when it
+knows they represent the same message. If both views carry references, the
+Agent **MUST** set each to the other view's `messageId`. Clients treat views
+with conflicting references as unlinked and **MUST NOT** infer a link from
+matching `messageId` values alone.
+
+Include known participant IDs in the first `session_message`, before any chunks.
+A later `session_message` can supply missing IDs or references.
+
+Here the child's `received_message_1` links to the parent's `sent_message_1`.
+The parent's entry can link back with `recipientMessageId: "received_message_1"`.
 
 ```json
 {
@@ -98,7 +114,8 @@ stream its content:
       "sessionUpdate": "session_message",
       "messageId": "received_message_1",
       "senderSessionId": "parent_session",
-      "recipientSessionId": "child_session"
+      "recipientSessionId": "child_session",
+      "senderMessageId": "sent_message_1"
     }
   }
 }
@@ -119,37 +136,28 @@ stream its content:
 }
 ```
 
-Chunks append normal message content for the same IDs. A chunk for a `messageId` the Client hasn't seen creates the session-directed message, then appends to it. A `session_message`
-upsert may replace the whole `content` array or patch message metadata by
-top-level key, as described in
-[Metadata Patches](/protocol/v2/extensibility#metadata-patches).
-Omission leaves either field unchanged. `null` clears it. `content: []` also
-clears accumulated content. Chunk `_meta` is scoped to that chunk and does not
-patch message metadata.
+Each `session_message_chunk` appends one `ContentBlock` to the message.
+If the Client hasn't seen the `messageId`, the first chunk creates the message.
+Chunk `_meta` applies only to that chunk. A `session_message` can replace the
+entire `content` array or [update `_meta` by top-level key](/protocol/v2/extensibility#metadata-patches).
 
-Clients can render "To …" with a recipient link or "From …" with a sender link.
-Without sufficient participant metadata, use a generic inter-session
-presentation and add links when the metadata arrives. Participant IDs follow the same patch rule as `content`: omission leaves a known value unchanged and `null` clears it.
-The two views have independent message IDs. Optional `senderMessageId` on the
-incoming view and `recipientMessageId` on the outgoing view name the other
-view's `messageId`, so a Client can go from either view to the other. They
-follow the participant-ID rules and can arrive in a later `session_message`. Clients
-**MUST NOT** link views by equal IDs alone. The Agent reports each side only
-when observed. Clients **MUST NOT** synthesize an incoming entry from an outgoing
-one or forward the content themselves. Neither view acknowledges completed
-recipient processing.
+In `session_message`, omitting a participant ID, a reference, `content`, or
+`_meta` leaves its value unchanged. `null` clears it. An empty `content` array
+also clears the message content.
 
-A message from a parent to a subagent, including the first one that starts its
-work, is a session-directed message. Agents **SHOULD** report it as an
-incoming `session_message` in the child's transcript, with `senderSessionId`
-set to the parent, and **SHOULD NOT** report it as a `user_message`. Clients
-can then render it as a message from the parent session rather than from the
-user. See [Messages from a parent to a child](/protocol/v2/subagents#messages-from-a-parent-to-a-child).
+Clients can show "To …" or "From …" with a link to the other session.
+If its ID is unknown, they can show the message and add the link later.
+Clients **MUST NOT** forward the message or create an incoming entry from
+an outgoing one. Neither view confirms that the recipient has finished
+processing the message.
 
-When the Agent has no evidence of who sent a message the child received, it
-omits `senderSessionId` and **MUST NOT** assume the parent. It links two views
-only when it can establish that they are the same message, and leaves them
-unlinked otherwise.
+Agents **SHOULD** report [messages from a parent to a child](/protocol/v2/subagents#messages-from-a-parent-to-a-child)
+as incoming `session_message` entries in the child's transcript with
+`senderSessionId` set to the parent. This includes the message that starts
+the child's work. Agents **SHOULD NOT** report these messages as `user_message`.
+
+If the Agent has no evidence of who sent a message to a child, it omits
+`senderSessionId` and **MUST NOT** assume the parent sent it.
 
 ## Foreground and background work
 
