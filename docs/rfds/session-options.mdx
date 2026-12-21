@@ -10,7 +10,7 @@ Author(s): [@benbrandt](https://github.com/benbrandt)
 
 Add a `session/options` method that returns the config options a session would start with, without creating or resuming a session. Clients call it to fill a "new session" screen (model picker, other config options) before the user sends a first prompt. With a `sessionId`, Clients can also show what an existing session would have before resuming it.
 
-Agents that support `session/options` also accept initial config option values on session setup requests. Clients send back the values the user picked, and the session starts with them.
+Agents that support `session/options` also accept initial values in `configOptions` on session setup requests. The setup response tells the Client which values the session uses.
 
 Both parts are advertised with a single capability.
 
@@ -82,7 +82,7 @@ The request takes the same workspace parameters as `session/new`, plus an option
 - `cwd` is required and **MUST** be an absolute path.
 - `additionalDirectories` lists workspace roots alongside `cwd`. If a Client includes this field, it **MUST** send an array of absolute paths. Omit the field or send `[]` to use `cwd` as the only workspace root.
 - `sessionId` is optional. Omitted and `null` are equivalent and mean a new session.
-- There is no `mcpServers` parameter. See [Why doesn't `session/options` take MCP servers?](#why-doesnt-sessionoptions-take-mcp-servers)
+- There is no `mcpServers` parameter. See [Why doesn't `session/options` take MCP servers?](#why-doesn%E2%80%99t-session%2Foptions-take-mcp-servers)
 
 When `sessionId` is present, the Agent returns what restoring that session with the same `cwd` and `additionalDirectories` would return (`session/load` or `session/resume` in v1, `session/resume` in v2). The same `cwd` rules as those methods apply. If the session does not exist, the Agent **MUST** return `-32002` (Resource not found).
 
@@ -129,35 +129,34 @@ If a Client includes `configOptions` in a session setup request, it **MUST** sen
   "method": "session/new",
   "params": {
     "cwd": "/home/user/project",
+    "additionalDirectories": ["/home/user/shared-lib"],
     "mcpServers": [],
-    "configOptions": [
-      { "configId": "model", "type": "id", "value": "model-2" },
-      { "configId": "reasoning", "type": "id", "value": "high" }
-    ]
+    "configOptions": [{ "configId": "model", "type": "id", "value": "model-2" }]
   }
 }
 ```
 
-The Agent applies the entries in list order, as if the Client had called `session/set_config_option` for each entry after the session was set up. Each entry is checked against the option set as it stands at that point, so an earlier entry (such as the model) can change which values a later entry (such as the reasoning level) allows.
+Clients **SHOULD** send entries in the order the Agent listed them in the `session/options` response or a previous setup response. Selecting a model can change which reasoning levels are available.
 
-Clients **SHOULD** send entries in the order the Agent lists the options in `configOptions`, whether they read it from the `session/options` response or from an earlier setup response.
+#### Checking initial values
 
-For resumed or loaded sessions, the entries apply on top of the session's restored configuration.
+The Agent **MUST** reject the entire setup request with `-32602` (Invalid params) for a malformed entry or a duplicate `configId`. An entry is malformed if it does not match the schema. For example, it might lack a `configId` or contain a string where its `type` requires a boolean.
 
-On `session/fork`, the entries apply on top of the configuration the fork would start with without them. To show the options before a fork, Clients call `session/options` with the `sessionId` of the source session.
+In v2, the Agent **MUST** also reject the request with `-32602` if it does not support an entry's value `type`, even when the `configId` is unknown.
 
-Notifications:
+If the request passes these checks, the Agent applies the entries in order. It **MUST** ignore an entry if the `configId` is unknown, the option expects a different value type, or the option does not accept the value at that point. An ignored entry leaves the current value unchanged.
 
-- The Agent **SHOULD NOT** send `config_option_update` notifications for these entries. The setup response contains the resulting values.
-- Until the `session/new` or `session/fork` response, the Client does not know the session. The Agent **SHOULD NOT** send other `session/update` notifications caused by applying the entries before that response, such as a mode change or a notice that a value fell back. It sends them after the response.
-- In v2, a `session/resume` can reach a session that is active on other connections. See [Version differences](#version-differences).
+For example, an Agent that supports `boolean` values ignores a boolean for an option that changed to `select`. It also ignores a model the provider no longer offers, even if the option still lists it.
 
-Error handling:
+When loading or resuming a session, the Agent applies the entries to the restored configuration. On `session/fork`, it applies them to the new session's starting configuration. To see the available options before a fork, Clients call `session/options` with the source session's `sessionId`.
 
-- An entry that does not match the schema (for example, a missing `configId` or a `value` that does not match its `type`) **MUST** fail the request with `-32602` (Invalid params).
-- Two entries with the same `configId` **MUST** fail the request with `-32602`.
-- A well-formed entry whose `configId` is unknown, whose `type` does not match the option's type (for example, a `boolean` entry for a `select` option), or whose value is not allowed at the point it is applied, **MUST** be ignored. Options can change type between `session/options` and session setup, so this is stale state, not a Client bug. The option keeps its default value, or the value the Agent resolved from earlier entries. A value the option lists but the Agent's runtime refuses when it is applied, such as a model the provider no longer serves, is not allowed either. The Agent ignores it and does not fail the request, since the session already exists.
-- The `configOptions` in the response **MUST** contain the values the session actually has after all entries are applied. Clients compare them with what they sent to find entries the Agent ignored.
+#### Setup response and notifications
+
+In the setup response, the Agent **MUST** return the session's current option values in `configOptions`. Clients can match options by `configId` and compare each `currentValue` with the `value` they requested.
+
+- The Agent **SHOULD NOT** send `config_option_update` notifications for these entries.
+- The Client learns the session ID from the `session/new` or `session/fork` response. The Agent **SHOULD NOT** send other `session/update` notifications caused by these entries before that response.
+- In v2, a resumed session can also be active on other connections. See [Version differences](#version-differences).
 
 ### Version differences
 
@@ -174,8 +173,7 @@ Error handling:
 #### v2
 
 - The capability is `capabilities.session.options`. Supplying `{}` means supported. Omission or `null` means unsupported.
-- `configOptions` is accepted on `session/new`, `session/resume`, and, when the Agent supports it, `session/fork`. Entries **MUST** include the `type` discriminator, as on v2 `session/set_config_option`.
-- An entry with a value `type` the Agent does not support **MUST** fail the request with `-32602`, as on v2 `session/set_config_option`.
+- Clients can send `configOptions` on `session/new`, `session/resume`, and, when supported, `session/fork`. Clients **MUST** include `type` in each entry, as on `session/set_config_option`.
 - For `session/resume`, the Agent applies the entries before it replays history for `replayFrom` and before it responds.
 - A `session/resume` can reach a session that is active on other connections. The entries change its configuration, so the Agent **SHOULD** send `config_option_update` on those connections, as for any other configuration change. The requesting connection gets the values in the response.
 
