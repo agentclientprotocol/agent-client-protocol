@@ -258,33 +258,40 @@ Either side can send [`$/cancel_request`](/protocol/v2/cancellation) to cancel a
 
 ## Retrying requests
 
-When a response is lost, for example because the connection ended, the sender cannot tell whether the request took effect. Each method has one of four retry classes:
+A request can take effect even if the sender never receives a response. The method's retry class tells the sender whether and how to retry.
 
 | Class       | Meaning                                                                                                                          | Retry rule                                                                                               |
 | ----------- | -------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| Idempotent  | Sending the request again with the same parameters has no effect beyond the first. This includes read-only requests.             | The sender **MAY** send it again as is. The response reports current state.                              |
+| Idempotent  | The receiver **MUST** ensure that repeating a request has the same intended effect on protocol state as sending it once.         | The sender **MAY** retry with the same parameters.                                                       |
 | Keyed       | The request accepts an `idempotencyKey`. The Agent recognizes retries while it retains the key.                                  | The Client **MAY** retry with the same key. A missing or forgotten key makes the retry a new operation.  |
 | Duplicating | Each request creates something new, and an extra one does little harm.                                                           | The Client **MAY** send it again. If the first request also took effect, what it created is left unused. |
 | Not retried | Notifications, which have no response to lose, and messages that only have meaning on one connection or for one pending request. | The sender doesn't send it again. It recovers through `session/resume` or a new connection.              |
 
+The method's requirements apply to every attempt. For example, the Client **MUST NOT** retry `tool_call/cancel` unless the tool call still advertises `capabilities.cancel`.
+
+The receiver handles an idempotent retry using the current state. Even if the first attempt succeeded, a retry can prompt the user again, return a different result, or fail.
+
+Read-only requests are idempotent even when their results change. For example, a second `session/list` can include sessions created since the first request.
+
 Requests the Client sends:
 
-| Method                                | Class       | Sending it again with the same parameters                                                                                                                                                                      |
-| ------------------------------------- | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `initialize`                          | Not retried | The Client can repeat it before its first other request, and the latest successful one applies. It is not sent again after that. See [Version negotiation](/protocol/v2/initialization#version-negotiation).   |
-| `auth/login`                          | Idempotent  | Leads to the same authenticated state. The Agent may show the user a second login flow.                                                                                                                        |
-| `auth/logout`                         | Idempotent  | Succeeds when the authenticated state has already ended.                                                                                                                                                       |
-| `auth/status`                         | Idempotent  | Read-only.                                                                                                                                                                                                     |
-| `session/new`                         | Duplicating | Creates a second session. If the first response was lost, the Client never learned that session's ID. The Agent [can discard](/protocol/v2/session-setup#session-lifecycle) a session that was never prompted. |
-| `session/resume`                      | Idempotent  | Synchronizes the session again. The request's MCP servers and workspace roots replace the previous ones, which are the same on a retry.                                                                        |
-| `session/prompt`                      | Keyed       | A missing or forgotten key can mean a second insertion, even immediately after reconnecting. See [Retrying a prompt](/protocol/v2/prompt-lifecycle#retrying-a-prompt).                                         |
-| `session/set_config_option`           | Idempotent  | Sets the same value and returns the complete current options. A retry sent after a later change to the same option overwrites that change, so Clients retry before sending further changes.                    |
-| `session/list`                        | Idempotent  | Read-only.                                                                                                                                                                                                     |
-| `session/close`                       | Idempotent  | Succeeds.                                                                                                                                                                                                      |
-| `session/delete`                      | Idempotent  | Succeeds. A Client treats `-32002` as a successful delete.                                                                                                                                                     |
-| `session/set_title`                   | Idempotent  | Sets the same value again.                                                                                                                                                                                     |
-| `session/options`                     | Idempotent  | Read-only.                                                                                                                                                                                                     |
-| `tool_call/cancel`, `terminal/cancel` | Idempotent  | Has no second effect. Once the tool call is final or the terminal has exited, the retry gets `-32602`, and the `tool_call_update` or `terminal_update` reports what happened.                                  |
+| Method                      | Class       | Sending it again with the same parameters                                                                                                                                                                      |
+| --------------------------- | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `initialize`                | Not retried | The Client can repeat it before its first other request, and the latest successful one applies. It is not sent again after that. See [Version negotiation](/protocol/v2/initialization#version-negotiation).   |
+| `auth/login`                | Idempotent  | The Agent **MAY** ask the user to sign in again. A successful retry leaves the user signed in.                                                                                                                 |
+| `auth/logout`               | Idempotent  | If the user is already signed out, the Agent **SHOULD** return an empty result.                                                                                                                                |
+| `auth/status`               | Idempotent  | Read-only.                                                                                                                                                                                                     |
+| `session/new`               | Duplicating | Creates a second session. If the first response was lost, the Client never learned that session's ID. The Agent [can discard](/protocol/v2/session-setup#session-lifecycle) a session that was never prompted. |
+| `session/resume`            | Idempotent  | Synchronizes the session again. The request's MCP servers and workspace roots replace the previous ones, which are the same on a retry.                                                                        |
+| `session/prompt`            | Keyed       | A missing or forgotten key can mean a second insertion, even immediately after reconnecting. See [Retrying a prompt](/protocol/v2/prompt-lifecycle#retrying-a-prompt).                                         |
+| `session/set_config_option` | Idempotent  | A retry can overwrite a newer value for the same option. On success, the Agent **MUST** return the complete list of options and their current values.                                                          |
+| `session/list`              | Idempotent  | Read-only.                                                                                                                                                                                                     |
+| `session/close`             | Idempotent  | If the session is already closed, the Agent **SHOULD** return an empty result. Clients **SHOULD** treat `-32002` as success.                                                                                   |
+| `session/delete`            | Idempotent  | If the session no longer exists, the Agent **SHOULD** return an empty result. Clients **SHOULD** treat `-32002` as success.                                                                                    |
+| `session/set_title`         | Idempotent  | A retry can overwrite a newer title. On success, the Agent returns the title it stored.                                                                                                                        |
+| `session/options`           | Idempotent  | Read-only.                                                                                                                                                                                                     |
+| `tool_call/cancel`          | Idempotent  | If the tool call ends before the retry arrives, the Agent returns `-32602`. The Client can read the final status in [`tool_call_update`](/protocol/v2/tool-calls#cancelling-tool-calls).                       |
+| `terminal/cancel`           | Idempotent  | If the terminal exits before the retry arrives, the Agent returns `-32602`. The Client can read `exitStatus` in [`terminal_update`](/protocol/v2/tool-calls#cancelling-terminals).                             |
 
 Requests the Agent sends:
 
