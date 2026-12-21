@@ -1037,14 +1037,18 @@ Sets the current value for a session configuration option.
 
 #### <span class="font-mono">SetSessionConfigOptionRequest</span>
 
-Request parameters for setting a session configuration option.
+Parameters for `session/set_config_option`.
 
-Agents MUST support this method for any session the Client created or resumed
-where they advertise config options. For a child session, the child's
-capabilities decide whether the Client can send it, and none defined today
-permits it.
-Agents MUST reject an unknown `configId` or invalid value with `-32602` and leave the
-configuration unchanged.
+The Agent MUST support this method when it advertises config options for a
+session the Client created or resumed. Config options for child sessions are
+read-only. No child session capability currently permits this method.
+
+The Agent MUST NOT reject the request solely because foreground work is active.
+The Agent decides whether the change applies to work in progress or only to
+future work.
+
+If the `configId` is unknown or the value is invalid, the Agent MUST return
+`-32602` (Invalid params) and leave the configuration unchanged.
 
 See protocol docs: [Session Config Options](https://agentclientprotocol.com/protocol/v2/session-config-options#setting-a-config-option)
 
