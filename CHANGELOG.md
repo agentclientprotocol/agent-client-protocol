@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [1.26.1](https://github.com/agentclientprotocol/agent-client-protocol/compare/v1.26.0...v1.26.1) - 2026-12-21
+
+### Other
+
+- clarify replay ordering and live updates in ACP v2 ([#3155](https://github.com/agentclientprotocol/agent-client-protocol/pull/3155))
+- clarify validation of initial session config options in v2 ([#3152](https://github.com/agentclientprotocol/agent-client-protocol/pull/3152))
+
 ## [1.26.0](https://github.com/agentclientprotocol/agent-client-protocol/compare/v1.25.0...v1.26.0) - 2026-12-16
 
 ### Added

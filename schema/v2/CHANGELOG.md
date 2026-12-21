@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.0.0-beta.9](https://github.com/agentclientprotocol/agent-client-protocol/compare/schema-v2.0.0-beta.8...schema-v2.0.0-beta.9) - 2026-12-21
+
+### Other
+
+- clarify replay ordering and live updates in ACP v2 ([#3155](https://github.com/agentclientprotocol/agent-client-protocol/pull/3155))
+- clarify validation of initial session config options in v2 ([#3152](https://github.com/agentclientprotocol/agent-client-protocol/pull/3152))
+
 ## [2.0.0-beta.8](https://github.com/agentclientprotocol/agent-client-protocol/compare/schema-v2.0.0-beta.7...schema-v2.0.0-beta.8) - 2026-12-16
 
 ### Added
