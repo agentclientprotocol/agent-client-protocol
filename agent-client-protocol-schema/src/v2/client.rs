@@ -170,10 +170,14 @@ pub enum SessionUpdate {
     /// A content block appended to a context compaction's retained summary.
     #[cfg_attr(feature = "schemars", schemars(extend("x-state" = {"session": [{"action": "append", "target": "compaction", "id": "compactionId", "field": "summary", "value": "content"}]})))]
     CompactionSummaryChunk(CompactionSummaryChunk),
-    /// The history replay requested by `session/resume` is complete for this session.
+    /// Marks the end of this session's history replay.
     ///
-    /// Every update for the session between the `session/resume` request and
-    /// this update is replayed history. Every update after it is not.
+    /// Once the Agent receives `session/resume` with a `replayFrom` cursor,
+    /// it MUST hold live updates for this session until it sends `replay_complete`.
+    ///
+    /// If the session is already active on the connection, the Client can
+    /// still receive a live update while waiting for the marker. The Agent
+    /// sent that update before it received the request.
     #[cfg_attr(feature = "schemars", schemars(extend("x-state" = {})))]
     ReplayComplete(ReplayComplete),
     /// **UNSTABLE**
