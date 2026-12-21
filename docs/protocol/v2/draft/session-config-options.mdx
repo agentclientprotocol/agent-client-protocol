@@ -482,7 +482,9 @@ This notification also contains the complete configuration state. Common reasons
 
 ## Options before a session exists
 
-Clients call `session/options` to get the config options a session would start with, without creating or resuming it. A Client can use it to show a model selector and other options before the user sends the first prompt. It then sends the values the user picked in `configOptions` on the session setup request, and the session starts with them. With a `sessionId`, `session/options` returns the options an existing session would have, so a Client can show them before it resumes the session.
+Clients can call `session/options` to show a model picker or other options before creating a session. To show options before resuming an existing session, include its `sessionId`.
+
+The Client sends the user's choices as [initial values](#initial-values) in the setup request. The setup response tells the Client which values the session uses.
 
 See the [Session options RFD](/rfds/session-options) for the design.
 
@@ -590,9 +592,9 @@ The response is a snapshot. The options a session actually starts with are the o
 
 ### Initial values
 
-Clients set initial option values in `configOptions` on a `session/new`, `session/resume`, or `session/fork` request. If a Client includes `configOptions`, it **MUST** send an array. Omit the field or send `[]` when there are no values to set.
+Clients send initial values in `configOptions` on `session/new`, `session/resume`, or `session/fork`. If a Client includes `configOptions`, it **MUST** send an array. Omit the field or send `[]` to keep the session's starting values.
 
-Each entry has the parameters of `session/set_config_option` without `sessionId`: a `configId`, a `type`, and a `value`. Clients **MUST** include `type` in each entry.
+Each entry uses the same fields as [`session/set_config_option`](#setting-a-config-option) except `sessionId`. Clients **MUST** include `type` in each entry to describe the value. For the `select` option above, the Client sends `type: "id"` and the ID of the selected model.
 
 ```json
 {
@@ -601,32 +603,36 @@ Each entry has the parameters of `session/set_config_option` without `sessionId`
   "method": "session/new",
   "params": {
     "cwd": "/home/user/project",
-    "configOptions": [
-      { "configId": "model", "type": "id", "value": "model-2" },
-      { "configId": "reasoning", "type": "id", "value": "high" }
-    ]
+    "additionalDirectories": ["/home/user/shared-lib"],
+    "configOptions": [{ "configId": "model", "type": "id", "value": "model-2" }]
   }
 }
 ```
 
-The Agent applies the entries in list order, as if the Client had called `session/set_config_option` for each entry after the session was set up. It checks each entry against the options as they are at that point, so an earlier entry, such as the model, can change which values a later entry, such as the reasoning level, allows.
+Clients **SHOULD** send entries in the order the Agent listed them in the `session/options` response or a previous setup response. Selecting a model can change which reasoning levels are available.
 
-Clients **SHOULD** send entries in the order the Agent lists the options in `configOptions`, whether they read it from the `session/options` response or from an earlier setup response.
+#### How the Agent handles initial values
 
-On `session/resume`, the entries apply on top of the session's restored configuration. The Agent applies them before it replays history for `replayFrom` and before it responds.
+The Agent **MUST** reject the entire setup request with `-32602` (Invalid params) for a malformed entry, a duplicate `configId`, or a value `type` it does not support. These checks apply even when the `configId` is unknown. An entry is malformed if it does not match the [schema](/protocol/v2/draft/schema#initialsessionconfigoption).
 
-On `session/fork`, the entries apply on top of the configuration the fork would start with without them. To show the options before a fork, Clients call `session/options` with the `sessionId` of the source session.
+If the request passes these checks, the Agent considers each entry in order. It **MUST** ignore an entry if the `configId` is unknown, the option expects a different value type, or the option does not accept the value at that point. Otherwise, it applies the value as it would for `session/set_config_option`.
 
-Options can change between `session/options` and session setup, so an entry can name an option or a value that is no longer available. The Agent **MUST** ignore an entry whose `configId` is unknown, whose `type` does not match the option's type, or whose value is not allowed when it is applied. This includes a value the option lists but the Agent cannot apply, such as a model that is no longer available. The option keeps its default value, or the value the Agent resolved from earlier entries.
-The Agent **MUST** return the values the session actually has in `configOptions` in the setup response. Clients compare them with what they sent to find entries the Agent ignored.
+Suppose the Agent supports only `id` and `boolean` values. Its provider stops offering `model-2` after the Client calls `session/options`. Each row shows a separate setup request for the `model` option.
 
-The Agent **MUST** reject the request with `-32602` (Invalid params) if:
+| `type`      | `value`     | Result               | Reason                                |
+| ----------- | ----------- | -------------------- | ------------------------------------- |
+| `"id"`      | `"model-2"` | Ignore the entry     | The model is no longer available.     |
+| `"boolean"` | `true`      | Ignore the entry     | A `select` option expects an `id`.    |
+| `"boolean"` | `"true"`    | Reject with `-32602` | `"true"` is a string.                 |
+| `"_custom"` | `"model-2"` | Reject with `-32602` | The Agent does not support `_custom`. |
 
-- an entry does not match the schema, for example a missing `configId` or a `value` that does not match its `type`
-- an entry has a value `type` the Agent does not support
-- two entries have the same `configId`
+On `session/resume`, the Agent applies the entries to the restored configuration before it replays history for `replayFrom` and before it responds.
 
-The setup response contains the resulting values, so the Agent limits the notifications it sends:
+On `session/fork`, the Agent applies the entries to the new session's starting configuration. To see the available options before a fork, Clients call `session/options` with the source session's `sessionId`.
+
+#### Setup response and notifications
+
+In the setup response, the Agent **MUST** return the session's current option values in `configOptions`. Clients can match options by `configId` and compare each `currentValue` with the `value` they requested.
 
 - The Agent **SHOULD NOT** send `config_option_update` notifications for these entries on the requesting connection.
 - The Client learns the session ID from the `session/new` or `session/fork` response. The Agent **SHOULD NOT** send other `session/update` notifications caused by applying the entries before that response, such as a message that the Agent used a different value. It sends them after the response. See [Initial session state](/protocol/v2/draft/session-setup#initial-session-state).

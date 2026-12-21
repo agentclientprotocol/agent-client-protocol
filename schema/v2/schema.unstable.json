@@ -10194,7 +10194,7 @@
           ]
         },
         "configOptions": {
-          "description": "Initial values for the new session's configuration options.\n\nClients MUST NOT send `configOptions` unless the Agent advertises `session.options`.\nWhen they include the field, they MUST send an array. Omit it or send `[]` to use\nthe Agent's defaults for the new session.\n\nThe Agent applies the entries in order, as if the Client had called\n`session/set_config_option` once per entry after setup.\n\nThe Agent MUST reject the request with `-32602` (Invalid params) if an entry does not\nmatch the schema or two entries have the same `configId`. It MUST ignore an entry if\nthe `configId` is unknown, the `type` does not match the option, or the option does\nnot accept the value at that point.\n\nThe Agent MUST return the values the session actually has in `configOptions` in the\nresponse. It SHOULD NOT send `config_option_update` notifications for these entries.\nIt SHOULD NOT send other `session/update` notifications caused by these entries\nbefore it responds.",
+          "description": "Initial values for the new session's configuration options.\n\nClients MUST NOT send `configOptions` unless the Agent advertises `session.options`.\nIf a Client includes this field, it MUST send an array. Omit the field or\nsend `[]` to use the Agent's defaults.\n\nThe Agent MUST reject the request with `-32602` (Invalid params) for a\nmalformed entry, a duplicate `configId`, or a value `type` it does not support.\nThese checks apply even when the `configId` is unknown.\n\nIf the request passes these checks, the Agent applies the entries in order.\nIt MUST ignore an entry if the `configId` is unknown, the option expects a\ndifferent value type, or the option does not accept the value at that point.\n\nThe Agent MUST return the session's current option values in `configOptions`.\nIt SHOULD NOT send `config_option_update` notifications for these entries.\nIt SHOULD NOT send other `session/update` notifications caused by these\nentries before it responds.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/InitialSessionConfigOption"
@@ -10479,7 +10479,7 @@
       ]
     },
     "InitialSessionConfigOption": {
-      "description": "An initial value for a config option, sent in `configOptions` on a session setup request.\n\nAn entry has the parameters of `session/set_config_option` without `sessionId`. The Agent\nMUST ignore an entry with an unknown `configId`, a `type` that does not match the option,\nor a value that is not allowed. Unlike `session/set_config_option`, it does not reject the\nrequest.\n\nSee protocol docs: [Initial values](https://agentclientprotocol.com/protocol/v2/draft/session-config-options#initial-values)",
+      "description": "One entry in the `configOptions` array of a session setup request.\n\nThe entry uses the same fields as `session/set_config_option` except `sessionId`.\nThe Agent MUST reject the request with `-32602` (Invalid params) if it does\nnot support the value `type`, even when the `configId` is unknown.\n\nFor a valid request, the Agent MUST ignore an entry if the `configId` is unknown,\nthe option expects a different value type, or the option does not accept the\nvalue when the Agent processes the entry. For example, a `select` option expects\nan ID. An Agent that supports `boolean` values ignores a boolean for that option.\n\nSee protocol docs: [Initial values](https://agentclientprotocol.com/protocol/v2/draft/session-config-options#initial-values)",
       "type": "object",
       "properties": {
         "configId": {
@@ -10535,15 +10535,15 @@
         },
         {
           "title": "other",
-          "description": "Custom or future session configuration option value payload.\n\nValues beginning with `_` are reserved for implementation-specific\nextensions. Unknown values that do not begin with `_` are reserved for\nfuture ACP variants.\n\nAgents MUST reject a `session/set_config_option` request with a value type\nthey do not support with `-32602`.",
+          "description": "A value with a custom or future `type`.\n\nIf the Agent does not support this `type`, it MUST reject the request with\n`-32602` (Invalid params). This applies to both session setup and\n`session/set_config_option`.",
           "type": "object",
           "properties": {
             "type": {
-              "description": "Custom or future session configuration option value type.\n\nValues beginning with `_` are reserved for implementation-specific\nextensions. Unknown values that do not begin with `_` are reserved for\nfuture ACP variants.",
+              "description": "The name of the value type. Names that start with `_` are reserved for\nextensions. ACP reserves all other unknown names for future value types.",
               "type": "string"
             },
             "value": {
-              "description": "Raw value payload for the custom or future value type."
+              "description": "The JSON value for this type."
             }
           },
           "required": ["type", "value"],
@@ -10729,7 +10729,7 @@
           ]
         },
         "configOptions": {
-          "description": "Initial values for the forked session's configuration options.\n\nClients MUST NOT send `configOptions` unless the Agent advertises `session.options`.\nWhen they include the field, they MUST send an array. Omit it or send `[]` to use\nthe configuration the fork would otherwise start with.\n\nThe Agent applies the entries in order to the fork's starting configuration, as if\nthe Client had called `session/set_config_option` once per entry after setup.\n\nThe Agent MUST reject the request with `-32602` (Invalid params) if an entry does not\nmatch the schema or two entries have the same `configId`. It MUST ignore an entry if\nthe `configId` is unknown, the `type` does not match the option, or the option does\nnot accept the value at that point.\n\nThe Agent MUST return the values the session actually has in `configOptions` in the\nresponse. It SHOULD NOT send `config_option_update` notifications for these entries.\nIt SHOULD NOT send other `session/update` notifications caused by these entries\nbefore it responds.",
+          "description": "Initial values for the forked session's configuration options.\n\nClients MUST NOT send `configOptions` unless the Agent advertises `session.options`.\nIf a Client includes this field, it MUST send an array. Omit the field or\nsend `[]` to keep the fork's starting configuration.\n\nThe Agent MUST reject the request with `-32602` (Invalid params) for a\nmalformed entry, a duplicate `configId`, or a value `type` it does not support.\nThese checks apply even when the `configId` is unknown.\n\nIf the request passes these checks, the Agent applies the entries in order\nto the fork's starting configuration.\nIt MUST ignore an entry if the `configId` is unknown, the option expects a\ndifferent value type, or the option does not accept the value at that point.\n\nThe Agent MUST return the session's current option values in `configOptions`.\nIt SHOULD NOT send `config_option_update` notifications for these entries.\nIt SHOULD NOT send other `session/update` notifications caused by these\nentries before it responds.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/InitialSessionConfigOption"
@@ -10975,7 +10975,7 @@
           ]
         },
         "configOptions": {
-          "description": "Initial values for the resumed session's configuration options.\n\nClients MUST NOT send `configOptions` unless the Agent advertises `session.options`.\nWhen they include the field, they MUST send an array. Omit it or send `[]` to use\nthe session's restored values.\n\nThe Agent applies the entries in order, as if the Client had called\n`session/set_config_option` once per entry after setup. It applies the entries\nbefore it replays history for `replayFrom` and before it responds.\n\nThe Agent MUST reject the request with `-32602` (Invalid params) if an entry does not\nmatch the schema or two entries have the same `configId`. It MUST ignore an entry if\nthe `configId` is unknown, the `type` does not match the option, or the option does\nnot accept the value at that point.\n\nThe Agent MUST return the values the session actually has in `configOptions` in the\nresponse. It SHOULD NOT send `config_option_update` notifications for these entries on\nthe requesting connection. If the session is active on other connections, the Agent\nSHOULD send `config_option_update` on those connections.",
+          "description": "Initial values for the resumed session's configuration options.\n\nClients MUST NOT send `configOptions` unless the Agent advertises `session.options`.\nIf a Client includes this field, it MUST send an array. Omit the field or\nsend `[]` to keep the session's restored values.\n\nThe Agent MUST reject the request with `-32602` (Invalid params) for a\nmalformed entry, a duplicate `configId`, or a value `type` it does not support.\nThese checks apply even when the `configId` is unknown.\n\nIf the request passes these checks, the Agent applies the entries in order.\nIt MUST ignore an entry if the `configId` is unknown, the option expects a\ndifferent value type, or the option does not accept the value at that point.\n\nThe Agent applies the entries to the restored configuration before it replays\nhistory for `replayFrom` and before it responds.\n\nThe Agent MUST return the session's current option values in `configOptions`.\nIt SHOULD NOT send `config_option_update` notifications for these entries on\nthe requesting connection. If the session is active on other connections,\nthe Agent SHOULD send `config_option_update` on those connections.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/InitialSessionConfigOption"
@@ -11203,15 +11203,15 @@
         },
         {
           "title": "other",
-          "description": "Custom or future session configuration option value payload.\n\nValues beginning with `_` are reserved for implementation-specific\nextensions. Unknown values that do not begin with `_` are reserved for\nfuture ACP variants.\n\nAgents MUST reject a `session/set_config_option` request with a value type\nthey do not support with `-32602`.",
+          "description": "A value with a custom or future `type`.\n\nIf the Agent does not support this `type`, it MUST reject the request with\n`-32602` (Invalid params). This applies to both session setup and\n`session/set_config_option`.",
           "type": "object",
           "properties": {
             "type": {
-              "description": "Custom or future session configuration option value type.\n\nValues beginning with `_` are reserved for implementation-specific\nextensions. Unknown values that do not begin with `_` are reserved for\nfuture ACP variants.",
+              "description": "The name of the value type. Names that start with `_` are reserved for\nextensions. ACP reserves all other unknown names for future value types.",
               "type": "string"
             },
             "value": {
-              "description": "Raw value payload for the custom or future value type."
+              "description": "The JSON value for this type."
             }
           },
           "required": ["type", "value"],

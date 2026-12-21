@@ -599,7 +599,9 @@ Content delivered at system level carries more weight with the model than user t
 
 ## Initial config option values
 
-Agents that advertise `session.options` accept a `configOptions` list on `session/new`, `session/resume`, and, when supported, `session/fork`. The Agent applies the entries in order, as if the Client had called `session/set_config_option` for each one after setup, and returns the resulting values in the response. Clients can get the options and allowed values before setup with `session/options`. See [Options before a session exists](/protocol/v2/draft/session-config-options#options-before-a-session-exists).
+When the Agent advertises `session.options`, the Client can call [`session/options`](/protocol/v2/draft/session-config-options#options-before-a-session-exists) to see which options and values are available before setup.
+
+The Client sends [initial values](/protocol/v2/draft/session-config-options#initial-values) in `configOptions` on `session/new` or `session/resume`. If the Agent supports `session/fork`, the Client can also set initial values on the fork. The Agent applies the entries in order. The [setup response](#initial-session-state) shows which values the session uses.
 
 ## Session ID
 
