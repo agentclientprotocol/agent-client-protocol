@@ -5220,11 +5220,11 @@
       "x-method": "session/delete"
     },
     "ForkSessionResponse": {
-      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nResponse from forking an existing session.\n\nThe new session is active once the Agent responds. The response carries none\nof the copied history. A Client that shows it calls `session/resume` with `replayFrom` for the new session.",
+      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nResult of `session/fork`. The new session is active on this connection.\n\nThe response does not include the copied history. To replay it, the Client\ncalls `session/resume` with the new session's ID and `replayFrom` set to\n`{ \"type\": \"start\" }`.",
       "type": "object",
       "properties": {
         "sessionId": {
-          "description": "Unique identifier for the newly created forked session.",
+          "description": "The ID of the new session.",
           "allOf": [
             {
               "$ref": "#/$defs/SessionId"
@@ -9509,7 +9509,7 @@
                 },
                 {
                   "title": "ForkSessionRequest",
-                  "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nForks an existing session to create a new independent session.\n\nThis method is only available if the Agent advertises the `session.fork` capability.\n\nThe new session's history is the source session's history before the fork\npoint. The source session does not change.\n\nAs with `session/new`, the forked session is active once the Agent responds,\nset up with the request's `cwd`, `additionalDirectories`, and `mcpServers`.\nThe Client can prompt it without calling `session/resume` first. The response\ncarries none of the copied history. A Client that shows it calls\n`session/resume` with `replayFrom` for the new session.",
+                  "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nCreates an independent session from the history before the\n[fork point](https://agentclientprotocol.com/protocol/v2/draft/session-fork#the-fork-point).\n\nClients can call `session/fork` only if the Agent advertises\n`session.fork`.\n\nThe new session uses the request's `cwd`, `additionalDirectories`, and\n`mcpServers`. Once the Agent responds, the Client can send `session/prompt`\nwithout calling `session/resume` first.",
                   "allOf": [
                     {
                       "$ref": "#/$defs/ForkSessionRequest"
@@ -10671,7 +10671,7 @@
       "x-method": "session/delete"
     },
     "ForkSessionRequest": {
-      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nRequest parameters for forking an existing session.\n\nCreates a new session from the history of an existing one. The source session\ndoes not change.\n\nOnly available if the Agent supports the `session.fork` capability.",
+      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nParameters for [forking a session](https://agentclientprotocol.com/protocol/v2/draft/session-fork)\nwith an Agent that advertises `session.fork`.\n\nThe Agent MUST copy all of the source session's history before the fork\npoint and nothing after it. The Agent MUST NOT change the source session\nor invalidate its cursors as part of the fork.\n\nFor requests on the new session, the Agent MUST NOT accept a `cursorId`\nit issued only for the source session. If the same `cursorId` appears\nin both sessions, it identifies a separate cursor in each.",
       "type": "object",
       "properties": {
         "sessionId": {
@@ -10683,7 +10683,7 @@
           ]
         },
         "cursorId": {
-          "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nThe session cursor to fork at. The new session's history is the source\nsession's history before the cursor.\n\nOptional. Omitted and `null` are equivalent. Without it, the Agent chooses\nthe position to fork at. The Agent MUST NOT reject the request only\nbecause it has no `cursorId`, and SHOULD fork at the latest position it\ncan. Clients SHOULD send it when they hold a cursor that advertises\n`capabilities.fork` for the position they want.\n\nClients MUST only send the ID of a cursor that the Agent announced on the\nsource session and that currently advertises `capabilities.fork`. The Agent\nrejects any other ID with `-32602`.",
+          "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nThe ID of the cursor that marks the fork point. If the Agent accepts\na `cursorId`, it MUST fork at the cursor's original position, even if\nthe source session now contains later messages.\n\nOptional. Omitted and `null` are equivalent. The Agent MUST NOT reject\na request solely because it has no `cursorId`. Without a `cursorId`, the\nAgent chooses the fork point and SHOULD fork at the latest position it can.\n\nClients SHOULD send a `cursorId` when they have a cursor that advertises\n`capabilities.fork` for the position they want.\nClients MUST only send the ID of a cursor that the Agent announced on the\nsource session and that currently advertises `capabilities.fork`. The Agent\nrejects any other ID with `-32602` (Invalid params).",
           "anyOf": [
             {
               "$ref": "#/$defs/CursorId"
