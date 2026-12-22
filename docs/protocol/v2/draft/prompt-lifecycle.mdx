@@ -41,6 +41,8 @@ Agents send `session/update` notifications to report streamed content, tool acti
 | `replay_complete`           | Marks the [end of a history replay](/protocol/v2/draft/session-setup#replay-complete) requested by `session/resume`.                                                     |
 | `prompt_suggestions_update` | **Draft only.** Replaces the session's current list of [prompt suggestions](#prompt-suggestions-unstable). Requires the Client's `session.promptSuggestions` capability. |
 | `cursor_update`             | **Draft only.** Announces a [session cursor](#session-cursors-unstable) or changes the methods that accept it.                                                           |
+| `session_rewound`           | **Draft only.** Reports a [rewind](/protocol/v2/draft/session-rewind#applying-a-rewind). Requires the Client's `session.rewind` capability.                              |
+| `token_usage`               | **Draft only.** The [token usage](#token-usage-unstable) of a completed model call.                                                                                      |
 
 This is the complete set of standard variants defined in the current draft [`SessionUpdate` schema](/protocol/v2/draft/schema#sessionupdate), which describes each payload in detail. Draft-only variants are unstable and may change or be removed. The walkthrough below illustrates common uses of these updates.
 
@@ -79,18 +81,34 @@ Unstable [session cursors](#session-cursors-unstable) are also created and updat
 
 ### Session-directed messages
 
-The Agent **MAY** report outgoing and incoming messages between sessions,
-separately from user-facing responses and tool calls. The outer
-`params.sessionId` identifies the transcript being updated. Every
-`session_message` or `session_message_chunk` requires `messageId`, scoped to
-that transcript. Optional `senderSessionId` and `recipientSessionId` on
-`session_message` identify the participants. Chunks carry only content, as
-`agent_message_chunk` does. Include them on the first `session_message` when
-available, before the first chunk of a streamed message. Later updates may
-omit them or add missing identities.
+The Agent **MAY** report messages between sessions separately from
+user-facing responses and tool calls.
 
-For example, an incoming message in the child can name its participants, then
-stream its content:
+A message can appear in both sessions' transcripts. The outer `params.sessionId`
+identifies which transcript to update. Each view has its own `messageId`,
+required on both `session_message` and `session_message_chunk`.
+
+Only `session_message` carries the optional participant IDs and references.
+The Agent keeps participant IDs consistent with the transcript and earlier
+updates to the same message. When both IDs are known, they name different
+sessions and `params.sessionId` matches one of them.
+
+| View     | `params.sessionId` matches | Other view's `messageId` |
+| -------- | -------------------------- | ------------------------ |
+| Outgoing | `senderSessionId`          | `recipientMessageId`     |
+| Incoming | `recipientSessionId`       | `senderMessageId`        |
+
+The Agent reports only the views it observes. It links them only when it
+knows they represent the same message. If both views carry references, the
+Agent **MUST** set each to the other view's `messageId`. Clients treat views
+with conflicting references as unlinked and **MUST NOT** infer a link from
+matching `messageId` values alone.
+
+Include known participant IDs in the first `session_message`, before any chunks.
+A later `session_message` can supply missing IDs or references.
+
+Here the child's `received_message_1` links to the parent's `sent_message_1`.
+The parent's entry can link back with `recipientMessageId: "received_message_1"`.
 
 ```json
 {
@@ -102,7 +120,8 @@ stream its content:
       "sessionUpdate": "session_message",
       "messageId": "received_message_1",
       "senderSessionId": "parent_session",
-      "recipientSessionId": "child_session"
+      "recipientSessionId": "child_session",
+      "senderMessageId": "sent_message_1"
     }
   }
 }
@@ -123,37 +142,28 @@ stream its content:
 }
 ```
 
-Chunks append normal message content for the same IDs. A chunk for a `messageId` the Client hasn't seen creates the session-directed message, then appends to it. A `session_message`
-upsert may replace the whole `content` array or patch message metadata by
-top-level key, as described in
-[Metadata Patches](/protocol/v2/draft/extensibility#metadata-patches).
-Omission leaves either field unchanged. `null` clears it. `content: []` also
-clears accumulated content. Chunk `_meta` is scoped to that chunk and does not
-patch message metadata.
+Each `session_message_chunk` appends one `ContentBlock` to the message.
+If the Client hasn't seen the `messageId`, the first chunk creates the message.
+Chunk `_meta` applies only to that chunk. A `session_message` can replace the
+entire `content` array or [update `_meta` by top-level key](/protocol/v2/draft/extensibility#metadata-patches).
 
-Clients can render "To …" with a recipient link or "From …" with a sender link.
-Without sufficient participant metadata, use a generic inter-session
-presentation and add links when the metadata arrives. Participant IDs follow the same patch rule as `content`: omission leaves a known value unchanged and `null` clears it.
-The two views have independent message IDs. Optional `senderMessageId` on the
-incoming view and `recipientMessageId` on the outgoing view name the other
-view's `messageId`, so a Client can go from either view to the other. They
-follow the participant-ID rules and can arrive in a later `session_message`. Clients
-**MUST NOT** link views by equal IDs alone. The Agent reports each side only
-when observed. Clients **MUST NOT** synthesize an incoming entry from an outgoing
-one or forward the content themselves. Neither view acknowledges completed
-recipient processing.
+In `session_message`, omitting a participant ID, a reference, `content`, or
+`_meta` leaves its value unchanged. `null` clears it. An empty `content` array
+also clears the message content.
 
-A message from a parent to a subagent, including the first one that starts its
-work, is a session-directed message. Agents **SHOULD** report it as an
-incoming `session_message` in the child's transcript, with `senderSessionId`
-set to the parent, and **SHOULD NOT** report it as a `user_message`. Clients
-can then render it as a message from the parent session rather than from the
-user. See [Messages from a parent to a child](/protocol/v2/draft/subagents#messages-from-a-parent-to-a-child).
+Clients can show "To …" or "From …" with a link to the other session.
+If its ID is unknown, they can show the message and add the link later.
+Clients **MUST NOT** forward the message or create an incoming entry from
+an outgoing one. Neither view confirms that the recipient has finished
+processing the message.
 
-When the Agent has no evidence of who sent a message the child received, it
-omits `senderSessionId` and **MUST NOT** assume the parent. It links two views
-only when it can establish that they are the same message, and leaves them
-unlinked otherwise.
+Agents **SHOULD** report [messages from a parent to a child](/protocol/v2/draft/subagents#messages-from-a-parent-to-a-child)
+as incoming `session_message` entries in the child's transcript with
+`senderSessionId` set to the parent. This includes the message that starts
+the child's work. Agents **SHOULD NOT** report these messages as `user_message`.
+
+If the Agent has no evidence of who sent a message to a child, it omits
+`senderSessionId` and **MUST NOT** assume the parent sent it.
 
 ## Foreground and background work
 
@@ -199,7 +209,7 @@ Work without a process stays on the tool call that started it. When the Agent kn
 
 Background work is work the user can reason about: something the user or the model started, which the user may want to stop or leave to finish. The Agent **SHOULD NOT** list housekeeping it starts on its own, such as memory consolidation. If housekeeping needs to be visible, the Agent represents it as a tool call and lists it like any other work.
 
-`running`, `requires_action`, `idle`, and `unknown` state updates carry an optional `background` list of the work currently running independently of foreground work:
+A `state_update` can include a `background` list when the state is `running`, `requires_action`, `idle`, or `unknown`. In this example, the session is `idle` while work continues in the background.
 
 ```json
 {
@@ -217,9 +227,12 @@ Background work is work the user can reason about: something the user or the mod
 - **It is a snapshot.** A concrete list replaces the previous one, and `[]` means no background work is running.
 - **Omitted or `null` means not reported**, not that nothing is running. An Agent that reports background work **MUST** include `background` on every `state_update` for the session. If a later snapshot omits it, the Client treats background work as unknown until a list is reported again.
 - **The Agent re-sends the state when the list changes.** When background work starts or ends, the Agent **SHOULD** send a repeated `state_update` with the current state and the updated list. A repeated snapshot is not a [state transition](#state-transitions), and a repeated `idle` is not a new completion.
-- **Items are announced before they are listed and finalized before they are removed.** The Agent **MUST** send a `terminal_update` for a terminal, a `tool_call_update` for a tool call, or a `subagent_update` for a child, before the first snapshot that lists it. When a terminal exits or a tool call ends, the Agent **MUST** send its `exitStatus` or final status before the snapshot that removes it.
+- **First appearance.** Before the first snapshot that lists an item, the Agent **MUST** send a `terminal_update` for a terminal, a `tool_call_update` for a tool call, or a `subagent_update` for a child session.
+- **Ongoing work.** The Agent **MUST** keep a listed terminal or tool call in each new `background` list until the work ends or moves to the foreground. This includes `pending` and `paused` tool calls.
+- **Moving to the foreground.** While foreground work waits for a terminal, tool call, or child session, the Agent leaves that item out of `background`. If the work continues independently after the wait, the Agent lists it again.
+- **Completion.** When a listed terminal exits or a listed tool call ends, the Agent **MUST** report the outcome before the snapshot that removes the item. For a terminal, the Agent sends a `terminal_update` with `exitStatus`. For a tool call, the Agent sends a `tool_call_update` with the [final status](/protocol/v2/draft/tool-calls#status).
 - **Known follow-up work is reported with the removal.** When finished background work starts new foreground work and the Agent knows this when it removes the item, the Agent **SHOULD** report `running` in the same snapshot that removes the item, or earlier. If the previous foreground work is being [cancelled](#cancellation), the follow-up waits for `idle` with `stopReason: "cancelled"`. An Agent that only learns of the follow-up later, for example because the underlying agent decides after the work ends, reports `running` when that work starts. Clients cover that gap with the grace period described below.
-- **Only background work is listed, and only once.** A terminal or tool call that foreground work is waiting on is foreground work and is not listed. Process-backed work is listed as its terminal, and the Agent **MUST NOT** also list a tool call whose only live work is a listed terminal.
+- **Each piece of work is listed once.** The Agent lists a background process as a terminal. If that process is the only remaining work for a tool call, the Agent **MUST NOT** also list the call.
 - **Unknown items still count.** An item with an unknown `type` does not invalidate the list. It still means background work is running.
 - **A background child is listed while it has anything running.** A detached child is listed while its state is not `idle`, or while its own `background` list is non-empty or not reported. An `idle` child with no background work of its own is not listed, even though it remains associated.
 
@@ -982,10 +995,10 @@ means unsupported, and `{}` advertises support. `capabilities: null` and
 `capabilities: {}` both mean that no method accepts the cursor. Clients ignore
 capabilities they don't recognize.
 
-| Capability | Meaning                                                                                 |
-| ---------- | --------------------------------------------------------------------------------------- |
-| `fork`     | [`session/fork`](/protocol/v2/draft/session-fork) accepts the cursor in its `cursorId`. |
-| `rewind`   | [`session/rewind`](/rfds/session-rewind) accepts the cursor in its `cursorId`.          |
+| Capability | Meaning                                                                                                                                                           |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `fork`     | The Client can pass `cursorId` to [`session/fork`](/protocol/v2/draft/session-fork#forking-at-a-cursor) to copy the history before the cursor into a new session. |
+| `rewind`   | The Client can pass `cursorId` to [`session/rewind`](/protocol/v2/draft/session-rewind) to remove the history after the cursor from this session.                 |
 
 `anchor` names an entity the Client holds by its `type` and ID:
 
@@ -1022,8 +1035,6 @@ A method that accepts a cursor takes its `cursorId`:
 - Clients **MUST** pass the `cursorId`. They **MUST NOT** pass the anchor's entity ID in its place.
 - The Agent **MUST** reject the request with `-32602` (Invalid params) when it did not issue the `cursorId` for that session, when it no longer accepts the cursor, or when the cursor does not support that method. It **MUST NOT** act at a different position, and it **MUST NOT** handle the request as if the `cursorId` had been omitted.
 
-`session/fork` is the first method that accepts a cursor. See [Forking at a cursor](/protocol/v2/draft/session-fork#forking-at-a-cursor).
-
 A cursor belongs to its session, not to a connection or a Client. It stays valid
 until the Agent invalidates it. The end of a connection, `session/close`, and `session/resume` do not
 invalidate a cursor. Agents **SHOULD** accept a cursor for as long as they retain
@@ -1031,6 +1042,13 @@ the history at its position, and Clients **MAY** store cursors with their copy o
 the session. The Agent can stop accepting a cursor at any time. It **SHOULD** then
 send a `cursor_update` that clears the cursor's `capabilities`, if the session is
 active on a connection.
+
+The Agent **MUST NOT** invalidate the source session's cursors as part of a
+[fork](/protocol/v2/draft/session-fork#the-fork-point). A
+[rewind](/protocol/v2/draft/session-rewind#applying-a-rewind) invalidates the
+cursor named in `session_rewound` and every cursor anchored to a removed entity.
+The Client discards those cursors when it receives `session_rewound`. The Agent
+sends no separate `cursor_update` for them.
 
 #### Session usage updates
 
@@ -1063,6 +1081,159 @@ Top-level `_meta` on `usage_update` is a [metadata patch](/protocol/v2/draft/ext
 
 When a session has [child sessions](/protocol/v2/draft/subagents#usage-and-cost), its `cost` includes the costs of its descendants.
 
+#### Token usage (unstable)
+
+Reporting token usage is optional. An Agent that reports it sends a `token_usage` update when a model call completes, with the tokens that the call used. It reports the session's running total in [`cumulativeUsage`](#cumulative-token-usage-unstable). The [Token Usage RFD](/rfds/token-usage) explains the design.
+
+No Client capability is required. Clients that do not implement `token_usage` **MAY** ignore it under the [negotiation rules](/protocol/v2/draft/extensibility#experimental-features-and-negotiation).
+
+```json
+{
+  "jsonrpc": "2.0",
+  "method": "session/update",
+  "params": {
+    "sessionId": "sess_abc123def456",
+    "update": {
+      "sessionUpdate": "token_usage",
+      "model": "model-1",
+      "usage": {
+        "totalTokens": 21000,
+        "inputTokens": 18000,
+        "outputTokens": 3000,
+        "cachedReadTokens": 12000
+      }
+    }
+  }
+}
+```
+
+`usage` is required and non-null. It holds the token counts:
+
+| Field               | Counts                                       | Part of        |
+| ------------------- | -------------------------------------------- | -------------- |
+| `totalTokens`       | All tokens processed: input plus output      |                |
+| `inputTokens`       | All input tokens, including cached input     | `totalTokens`  |
+| `outputTokens`      | All generated tokens, including reasoning    | `totalTokens`  |
+| `cachedReadTokens`  | Input tokens read from the prompt cache      | `inputTokens`  |
+| `cachedWriteTokens` | Input tokens written to the prompt cache     | `inputTokens`  |
+| `thoughtTokens`     | Output tokens spent on thoughts or reasoning | `outputTokens` |
+
+`totalTokens` is required and non-null. Every other count is optional and nullable. Omission and `null` both mean the Agent is not reporting that count.
+
+Each optional count is a part of a larger one, as the last column shows. A count includes its parts whether or not the Agent sends them. For example, `inputTokens` includes cached input even when the Agent sends neither cache count.
+
+Tokens of every kind count toward these fields, including image and audio tokens.
+
+- Agents **SHOULD** send `inputTokens` and `outputTokens` when they know them.
+- An Agent that sends both **MUST** send a `totalTokens` equal to `inputTokens + outputTokens`.
+
+`model` is an optional, nullable string. It names the model that processed the tokens. Omission and `null` both mean the Agent is not reporting the model.
+
+- An update that has a `model` covers calls to that model only. An Agent that reports calls to several models sends one update for each model.
+- Agents **SHOULD** send `model` when they know which model processed the tokens.
+- Agents **SHOULD** send the identifier used for the call, such as the provider's model ID. A display name, or an alias such as `default`, is not that identifier.
+- Clients use `model` as a label and do not parse it. It does not have to match a value of the `model` [session config option](/protocol/v2/draft/session-config-options).
+
+Each update reports new usage. Usually that is the usage of one completed model call.
+
+- Agents **MUST NOT** report the same tokens in more than one update. An Agent that only has a running total sends the change since its last update.
+- Agents **SHOULD** send one update for each model call. An Agent that only knows the combined usage of several calls **MAY** report them in one update.
+- Agents **MUST NOT** include estimates, such as output tokens counted from streamed characters.
+
+The Agent reports each model call on the session that made it:
+
+- A [child session's](/protocol/v2/draft/subagents#token-usage-unstable) calls are sent with the child's `sessionId` and are not repeated on its parent.
+- When the Agent does not announce a subagent as a child session, it **SHOULD** report that subagent's calls on the closest ancestor session that the Client can see.
+- Agents **SHOULD** report the internal calls they know of, such as context compaction or title generation, on the session they were made for.
+
+The Agent can send `token_usage` whenever a model call completes, including while the session is `idle`. The updates for foreground work that ended are sent [before its idle update](#4-report-completion), like every other update for that work.
+
+`token_usage` is not part of session history. Each update reports new usage, so Agents **SHOULD NOT** send it again when `session/resume` [replays history](/protocol/v2/draft/session-setup#replay-contents).
+
+Clients use these updates to show what foreground work or a child session is using. A Client can add its own estimate of the content streamed since the last update, for example to show a live count of output tokens. The Client **SHOULD** present the result as an estimate.
+
+#### Cumulative token usage (unstable)
+
+The optional `cumulativeUsage` field on [`usage_update`](#session-usage-updates) reports the running total of tokens for a session and its subagents:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "method": "session/update",
+  "params": {
+    "sessionId": "sess_abc123def456",
+    "update": {
+      "sessionUpdate": "usage_update",
+      "used": 53000,
+      "size": 200000,
+      "cumulativeUsage": {
+        "totalTokens": 480000,
+        "inputTokens": 430000,
+        "outputTokens": 50000,
+        "cachedReadTokens": 390000
+      }
+    }
+  }
+}
+```
+
+`cumulativeUsage` has the same token count fields as the `usage` of a [`token_usage`](#token-usage-unstable) update. No Client capability is required.
+
+`cumulativeUsage` counts the tokens processed over time. It is unrelated to `used`, which is the number of tokens currently in the context window and can drop after compaction.
+
+An Agent that sends `token_usage` **SHOULD** also report `cumulativeUsage` on the `usage_update` notifications it sends. Agents **SHOULD** send it at least when foreground work ends, so that the total a Client shows includes that work.
+
+These rules define what the total covers and how it changes:
+
+- **What it covers.** The total covers the model calls that the Agent knows of for the session and its subagents, counted from a point the Agent chooses. That includes internal calls. It also includes subagents, whether or not the Agent announces them as [child sessions](/protocol/v2/draft/subagents#token-usage-unstable). The Agent **MUST NOT** include sessions other than this session and its subagents. `cost` on the same update covers the same sessions.
+- **Each value replaces the last.** Clients **MUST NOT** add up successive `cumulativeUsage` values, add `token_usage` values to them, or add a child's `cumulativeUsage` to an ancestor's, which already includes it.
+- **Resets.** Values only grow until the Agent resets its running total, for example because it cannot restore its count after the session is resumed. A value lower than the previous one means a reset, not negative usage.
+- **A patch field.** `cumulativeUsage` follows the same rules as `used`, `size`, and `cost`. Omitting it leaves the last reported value unchanged, and `null` clears it. A value replaces the previous one as a whole. Its fields are not merged with the previous value.
+
+An Agent that keeps the total by model can split it in `models`:
+
+```json
+{
+  "cumulativeUsage": {
+    "totalTokens": 480000,
+    "inputTokens": 430000,
+    "outputTokens": 50000,
+    "cachedReadTokens": 390000,
+    "models": [
+      {
+        "model": "model-1",
+        "usage": {
+          "totalTokens": 400000,
+          "inputTokens": 360000,
+          "outputTokens": 40000,
+          "cachedReadTokens": 330000
+        }
+      },
+      {
+        "model": "model-2",
+        "usage": {
+          "totalTokens": 80000,
+          "inputTokens": 70000,
+          "outputTokens": 10000,
+          "cachedReadTokens": 60000
+        }
+      }
+    ]
+  }
+}
+```
+
+`models` is an optional, nullable list. Omission and `null` both mean the Agent is not reporting the split.
+
+- Each entry has a required `model` and a required `usage`, the same two fields as a `token_usage` update. `usage` is that model's part of the total.
+- Each model has one entry, and Agents **MUST NOT** count the same tokens in more than one entry.
+- The entries add up to the total, or to less when the Agent does not know which model used some of the tokens.
+
+Clients show a session's total from `cumulativeUsage`, as the Agent reports it:
+
+- Clients **SHOULD NOT** add up `token_usage` updates to get a session's total. That sum covers only the updates the Client received, and it misses the calls that the Agent could not report one by one.
+- Clients **SHOULD NOT** subtract one `cumulativeUsage` value from another to get the usage of a period of foreground work. The total includes subagents and background work that are not part of that work, and it can reset.
+
 ### 4. Report completion
 
 When foreground work ends, the Agent **MUST** report `idle` with a `state_update` notification and **SHOULD** include the corresponding [stop reason](#stop-reasons):
@@ -1085,39 +1256,6 @@ When foreground work ends, the Agent **MUST** report `idle` with a `state_update
 The Agent **MUST** send any pending updates for the foreground work that ended before sending its idle update. Background activity may continue to emit updates afterward.
 
 Agents **MAY** stop foreground work at any point by sending an idle `state_update` session update. They **SHOULD** include the corresponding [stop reason](#stop-reasons).
-
-#### End-turn token usage (unstable)
-
-The Agent **MAY** include `usage` on an idle `state_update` to report token usage
-for completed foreground work. It is not part of the `session/prompt` response
-and is distinct from the current context-window and cumulative cost information
-in [`usage_update`](#session-usage-updates).
-
-```json
-{
-  "jsonrpc": "2.0",
-  "method": "session/update",
-  "params": {
-    "sessionId": "sess_abc123def456",
-    "update": {
-      "sessionUpdate": "state_update",
-      "state": "idle",
-      "stopReason": "end_turn",
-      "usage": {
-        "totalTokens": 150,
-        "inputTokens": 100,
-        "outputTokens": 50
-      }
-    }
-  }
-}
-```
-
-`usage` is optional and nullable. Omission and `null` both mean no usage was
-reported. No capability is required. Clients without this experimental field
-ignore it. Sending usage does not establish that the Client
-displays it. See [Experimental Features and
-Negotiation](/protocol/v2/draft/extensibility#experimental-features-and-negotiation).
 
 ### 5. Tool invocation and status reporting
 
@@ -1448,6 +1586,8 @@ may carry a previous stop reason without creating another completion.
 | A local command finishes while other foreground work continues | Remain active with no idle boundary for the individual command                                                                          |
 | Cancellation while blocked                                     | `requires_action` → cancellation cleanup → `idle(cancelled)`. After completion, late answers **SHOULD NOT** resume that work            |
 | A listed tool call finishes after foreground cancellation      | `session/cancel` → `idle(cancelled)` with the call still listed → `tool_call_update(completed)` → `idle` with `background: []`          |
+| A test process exits in the background                         | `idle` with only the terminal listed → `terminal_update` with `exitStatus` → `idle` with `background: []`                               |
+| Foreground work starts waiting for a background test process   | `idle` with only the terminal listed → `running` with `background: []`. The process is still running, so it has no `exitStatus` yet.    |
 | A new prompt B arrives while foreground work A is stopping     | `session/cancel` → receive B → final updates for A → `idle(cancelled)` → `running` for B. B may already have its `messageId`.           |
 | Repeated snapshot                                              | `running, running` or `idle, idle` has one logical state, not two work intervals or completions                                         |
 | Same state with updated information                            | Apply the updated information without another state transition or completion                                                            |

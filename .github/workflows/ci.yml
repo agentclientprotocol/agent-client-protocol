@@ -33,7 +33,7 @@ jobs:
           echo "version=$msrv" >> "$GITHUB_OUTPUT"
 
       - name: Setup Rust
-        uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30
+        uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410
         with:
           toolchain: ${{ steps.msrv.outputs.version }}
 
@@ -56,7 +56,7 @@ jobs:
           cache: "npm"
 
       - name: Setup Rust
-        uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30
+        uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410
         with:
           toolchain: nightly,stable
           components: rustfmt,clippy
@@ -101,7 +101,7 @@ jobs:
           cargo test -p schema-generator --features unstable_protocol_v2
 
       # Some schema tests check behavior that only applies when an unstable
-      # feature such as `unstable_end_turn_token_usage` is off.
+      # feature such as `unstable_token_usage` is off.
       - name: Run schema tests without every unstable feature
         run: |
           cargo test -p agent-client-protocol-schema --features unstable_protocol_v2
@@ -162,12 +162,12 @@ jobs:
           persist-credentials: false
 
       - name: Setup Rust
-        uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30
+        uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410
         with:
           toolchain: stable
 
       - name: Install cargo-hack
-        uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960
+        uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c
         with:
           tool: cargo-hack
 

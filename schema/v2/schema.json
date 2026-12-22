@@ -2769,6 +2769,15 @@
                   ]
                 },
                 {
+                  "title": "SessionOptionsResponse",
+                  "description": "Successful result returned for a `session/options` request.",
+                  "allOf": [
+                    {
+                      "$ref": "#/$defs/SessionOptionsResponse"
+                    }
+                  ]
+                },
+                {
                   "title": "SetSessionTitleResponse",
                   "description": "Successful result returned for a `session/set_title` request.",
                   "allOf": [
@@ -3066,6 +3075,18 @@
           ],
           "x-deserialize-default-on-error": true
         },
+        "options": {
+          "description": "Whether the Agent supports `session/options`.\n\nOptional. Omitted or `null` both mean the Agent does not advertise support.\nSupplying `{}` means the Agent supports `session/options` and accepts initial\nconfig option values on session setup requests.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SessionOptionsCapabilities"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "x-deserialize-default-on-error": true
+        },
         "title": {
           "description": "Whether the Agent supports `session/set_title`.\n\nOptional. Omitted and `null` are equivalent and mean the Agent does not advertise support.\nSupplying `{}` means Clients can set session titles.\n\nAgents report titles through `session/list` and `session_info_update` whether or not\nthey advertise this capability.",
           "anyOf": [
@@ -3304,6 +3325,18 @@
     },
     "SessionSystemPromptOverrideCapabilities": {
       "description": "Capabilities for the `override` system prompt mode.\n\nSupplying `{}` means the Agent supports replacing its built-in default\ninstructions with the Client-provided system prompt.",
+      "type": "object",
+      "properties": {
+        "_meta": {
+          "description": "The _meta property is reserved by ACP to allow Clients and Agents to attach additional\nmetadata to their interactions. Omitted and `null` are equivalent and mean no metadata.\nImplementations MUST NOT assign meaning to keys they do not recognize.\n\nSee protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)",
+          "type": ["object", "null"],
+          "x-deserialize-default-on-error": true,
+          "additionalProperties": true
+        }
+      }
+    },
+    "SessionOptionsCapabilities": {
+      "description": "Capabilities for the `session/options` method.\n\nSupplying `{}` means the Agent supports `session/options` and accepts initial config\noption values on session setup requests.\n\nSee protocol docs: [Checking support](https://agentclientprotocol.com/protocol/v2/session-config-options#checking-support)",
       "type": "object",
       "properties": {
         "_meta": {
@@ -4281,6 +4314,38 @@
       "x-side": "agent",
       "x-method": "session/delete"
     },
+    "SessionOptionsResponse": {
+      "description": "Response from `session/options`.\n\nThe response is a snapshot. The options a session actually starts with are the ones\nin the session setup response.\n\nSee protocol docs: [Querying options](https://agentclientprotocol.com/protocol/v2/session-config-options#querying-options)",
+      "type": "object",
+      "properties": {
+        "configOptions": {
+          "description": "The config options the session would start with. They follow the same rules as\n`configOptions` in the `session/new` response.\n\nOptional. Omitted or empty means no config options are advertised.\nSenders MUST use an array, not `null`.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SessionConfigOption"
+          },
+          "x-deserialize-default-on-error": true,
+          "x-deserialize-skip-invalid-items": true
+        },
+        "availableCommands": {
+          "description": "Commands the Agent knows the session would have.\n\nOptional. Omitted or empty means no commands are advertised.\nSenders MUST use an array, not `null`.\n\nThe list is advisory. Agents MAY return a partial list. Clients MUST use the\ncommands from the `session/new` or `session/resume` response and later\n`available_commands_update` notifications for the session itself.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AvailableCommand"
+          },
+          "x-deserialize-default-on-error": true,
+          "x-deserialize-skip-invalid-items": true
+        },
+        "_meta": {
+          "description": "The _meta property is reserved by ACP to allow Clients and Agents to attach additional\nmetadata to their interactions. Omitted and `null` are equivalent and mean no metadata.\nImplementations MUST NOT assign meaning to keys they do not recognize.\n\nSee protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)",
+          "type": ["object", "null"],
+          "x-deserialize-default-on-error": true,
+          "additionalProperties": true
+        }
+      },
+      "x-side": "agent",
+      "x-method": "session/options"
+    },
     "SetSessionTitleResponse": {
       "description": "Response from setting the title of a session.\n\nSee protocol docs: [Setting a title](https://agentclientprotocol.com/protocol/v2/session-titles#setting-a-title)",
       "type": "object",
@@ -5254,7 +5319,7 @@
           ]
         },
         {
-          "description": "The history replay requested by `session/resume` is complete for this session.\n\nEvery update for the session between the `session/resume` request and\nthis update is replayed history. Every update after it is not.",
+          "description": "Marks the end of this session's history replay.\n\nOnce the Agent receives `session/resume` with a `replayFrom` cursor,\nit MUST hold live updates for this session until it sends `replay_complete`.\n\nIf the session is already active on the connection, the Client can\nstill receive a live update while waiting for the marker. The Agent\nsent that update before it received the request.",
           "type": "object",
           "properties": {
             "sessionUpdate": {
@@ -5726,7 +5791,7 @@
       "required": ["messageId"]
     },
     "BackgroundWork": {
-      "description": "One piece of work running independently of the session's foreground work.\n\nItems reference entities the Client already tracks. The Agent MUST announce each item\nbefore the first snapshot that lists it, and MUST report a terminal's `exitStatus` or a\ntool call's final status before the snapshot that removes it. Each piece of work is\nlisted once: process-backed work is listed as its terminal, and the Agent MUST NOT\nalso list a tool call whose only live work is a listed terminal.\n\nSee protocol docs: [Background Work](https://agentclientprotocol.com/protocol/v2/prompt-lifecycle#background-work)",
+      "description": "An item in the `background` list of a `state_update` snapshot.\nEach item identifies work that continues independently of foreground work.\n\nThe Agent MUST announce each item before the first snapshot that lists it.\nThe Agent MUST keep a listed terminal or tool call in each new `background`\nlist until the work ends or moves to the foreground.\n\nWhile foreground work waits for an item, the Agent leaves that item out of\n`background`. If the work continues independently after the wait, the Agent\nlists it again.\n\nWhen a listed terminal exits or a listed tool call ends, the Agent MUST\nreport the terminal's `exitStatus` or the tool call's final status before\nthe snapshot that removes the item.\n\nThe Agent lists a background process as a terminal. If that process is the\nonly remaining work for a tool call, the Agent MUST NOT also list the call.\n\nSee protocol docs: [Background Work](https://agentclientprotocol.com/protocol/v2/prompt-lifecycle#background-work)",
       "anyOf": [
         {
           "description": "A process that keeps running after its tool call returned control to the model.\nLive until its `terminal_update` reports `exitStatus`.",
@@ -5745,7 +5810,7 @@
           ]
         },
         {
-          "description": "Work started by a tool call that continues without a process of its own, such as\na watcher, a workflow, or a scheduled wakeup. `pending` and `paused` tool calls\nstay listed.",
+          "description": "Work without a process of its own, such as a watcher, a workflow, or\na scheduled wakeup. A background tool call stays listed even when its\nstatus is `pending` or `paused`.",
           "type": "object",
           "properties": {
             "type": {
@@ -7348,7 +7413,7 @@
       }
     },
     "AuthStatusUpdateNotification": {
-      "description": "Notification the Agent sends when its authentication status changes.\n\nCarries the same fields as the `auth/status` response. Each notification is a\ncomplete snapshot that replaces the status the Client holds. It applies to the\nwhole connection, not to one session.\n\nAgents that advertise the `auth.status` capability MAY send it at any time after\n`initialize`, and SHOULD only send it when the reported status differs from the\nlast one sent on the connection.\n\nSee protocol docs: [Status updates](https://agentclientprotocol.com/protocol/v2/authentication#status-updates)",
+      "description": "Notification the Agent sends when its authentication status changes.\n\nEach notification has the same fields as an `auth/status` result. It is a\ncomplete snapshot that replaces the status the Client holds for the\nwhole connection.\n\nAgents that advertise `auth.status` MAY send `auth/status_update` at any\ntime after `initialize`.\n\nAfter the first snapshot, the Agent SHOULD send an update only if the new\nsnapshot differs from the previous one. The previous snapshot is the\n`auth/status` result or `auth/status_update` notification the Agent sent\nmost recently on the same connection.\n\nSee protocol docs: [Status updates](https://agentclientprotocol.com/protocol/v2/authentication#status-updates)",
       "type": "object",
       "properties": {
         "state": {
@@ -7477,8 +7542,17 @@
                   ]
                 },
                 {
+                  "title": "SessionOptionsRequest",
+                  "description": "Returns the config options a session would start with, without creating or resuming a session.\n\nThis method is only available if the Agent advertises the `session.options` capability.",
+                  "allOf": [
+                    {
+                      "$ref": "#/$defs/SessionOptionsRequest"
+                    }
+                  ]
+                },
+                {
                   "title": "SetSessionTitleRequest",
-                  "description": "Sets the title of a session.\n\nThis method is only available if the Agent advertises the `session.title` capability.\n\nThe session does not need to be active on the connection. The Agent stores the title\nand returns the title it stored, which can differ from the requested one.",
+                  "description": "Sets the title of a session.\n\nThis method is only available if the Agent advertises the `session.title` capability.\n\nThe Client can use an ID from `session/list` without resuming the\nsession first. The Agent returns the title it stored, which can differ\nfrom the requested title.",
                   "allOf": [
                     {
                       "$ref": "#/$defs/SetSessionTitleRequest"
@@ -7822,6 +7896,14 @@
             }
           ]
         },
+        "configOptions": {
+          "description": "Initial values for the new session's configuration options.\n\nClients MUST NOT send `configOptions` unless the Agent advertises `session.options`.\nIf a Client includes this field, it MUST send an array. Omit the field or\nsend `[]` to use the Agent's defaults.\n\nThe Agent MUST reject the request with `-32602` (Invalid params) for a\nmalformed entry, a duplicate `configId`, or a value `type` it does not support.\nThese checks apply even when the `configId` is unknown.\n\nIf the request passes these checks, the Agent applies the entries in order.\nIt MUST ignore an entry if the `configId` is unknown, the option expects a\ndifferent value type, or the option does not accept the value at that point.\n\nThe Agent MUST return the session's current option values in `configOptions`.\nIt SHOULD NOT send `config_option_update` notifications for these entries.\nIt SHOULD NOT send other `session/update` notifications caused by these\nentries before it responds.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/InitialSessionConfigOption"
+          },
+          "x-deserialize-default-on-null": true
+        },
         "_meta": {
           "description": "The _meta property is reserved by ACP to allow Clients and Agents to attach additional\nmetadata to their interactions. Omitted and `null` are equivalent and mean no metadata.\nImplementations MUST NOT assign meaning to keys they do not recognize.\n\nSee protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)",
           "type": ["object", "null"],
@@ -8048,6 +8130,103 @@
         }
       ]
     },
+    "InitialSessionConfigOption": {
+      "description": "One entry in the `configOptions` array of a session setup request.\n\nThe entry uses the same fields as `session/set_config_option` except `sessionId`.\nThe Agent MUST reject the request with `-32602` (Invalid params) if it does\nnot support the value `type`, even when the `configId` is unknown.\n\nFor a valid request, the Agent MUST ignore an entry if the `configId` is unknown,\nthe option expects a different value type, or the option does not accept the\nvalue when the Agent processes the entry. For example, a `select` option expects\nan ID. An Agent that supports `boolean` values ignores a boolean for that option.\n\nSee protocol docs: [Initial values](https://agentclientprotocol.com/protocol/v2/session-config-options#initial-values)",
+      "type": "object",
+      "properties": {
+        "configId": {
+          "description": "The ID of the configuration option to set.",
+          "allOf": [
+            {
+              "$ref": "#/$defs/SessionConfigId"
+            }
+          ]
+        },
+        "_meta": {
+          "description": "The _meta property is reserved by ACP to allow Clients and Agents to attach additional\nmetadata to their interactions. Omitted and `null` are equivalent and mean no metadata.\nImplementations MUST NOT assign meaning to keys they do not recognize.\n\nSee protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)",
+          "type": ["object", "null"],
+          "x-deserialize-default-on-error": true,
+          "additionalProperties": true
+        }
+      },
+      "required": ["configId"],
+      "anyOf": [
+        {
+          "description": "A `SessionConfigValueId` string value (`type: \"id\"`).",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "id"
+            },
+            "value": {
+              "description": "The value ID.",
+              "allOf": [
+                {
+                  "$ref": "#/$defs/SessionConfigValueId"
+                }
+              ]
+            }
+          },
+          "required": ["type", "value"]
+        },
+        {
+          "description": "A boolean value (`type: \"boolean\"`).",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "boolean"
+            },
+            "value": {
+              "description": "The boolean value.",
+              "type": "boolean"
+            }
+          },
+          "required": ["type", "value"]
+        },
+        {
+          "title": "other",
+          "description": "A value with a custom or future `type`.\n\nIf the Agent does not support this `type`, it MUST reject the request with\n`-32602` (Invalid params). This applies to both session setup and\n`session/set_config_option`.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "description": "The name of the value type. Names that start with `_` are reserved for\nextensions. ACP reserves all other unknown names for future value types.",
+              "type": "string"
+            },
+            "value": {
+              "description": "The JSON value for this type."
+            }
+          },
+          "required": ["type", "value"],
+          "not": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "id"
+                  }
+                },
+                "required": ["type"]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "boolean"
+                  }
+                },
+                "required": ["type"]
+              }
+            ]
+          },
+          "additionalProperties": true
+        }
+      ]
+    },
     "ListSessionsRequest": {
       "description": "Request parameters for listing existing sessions.",
       "type": "object",
@@ -8107,8 +8286,50 @@
       "x-side": "agent",
       "x-method": "session/delete"
     },
+    "SessionOptionsRequest": {
+      "description": "Request parameters for `session/options`, which returns the config options a session\nwould start with, without creating or resuming it.\n\nOnly available if the Agent supports the `session.options` capability.\n\nWhen it answers `session/options`, the Agent MUST NOT create or resume a session, send\n`session/update` notifications, add an entry to `session/list`, or change an existing\nsession. It SHOULD NOT connect to MCP servers. It MAY start a process to learn its\noptions, and the same rules apply to that process.\n\nSee protocol docs: [Querying options](https://agentclientprotocol.com/protocol/v2/session-config-options#querying-options)",
+      "type": "object",
+      "properties": {
+        "cwd": {
+          "description": "The working directory the session would use. Must be an absolute path.",
+          "allOf": [
+            {
+              "$ref": "#/$defs/AbsolutePath"
+            }
+          ]
+        },
+        "additionalDirectories": {
+          "description": "Additional workspace roots the session would use alongside `cwd`.\n\nIf a Client includes `additionalDirectories`, it MUST send an array of absolute\npaths. Omit the field or send `[]` to use `cwd` as the only workspace root.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AbsolutePath"
+          },
+          "x-deserialize-default-on-null": true
+        },
+        "sessionId": {
+          "description": "The ID of an existing session.\n\nOptional. Omitted and `null` are equivalent and mean a new session.\nFor an existing session, the Agent returns the options that `session/resume`\nwould return for the same `cwd` and `additionalDirectories`. The same `cwd`\nrules apply.\n\nThe Agent MUST NOT reject the request solely because the session isn't\nactive on this connection. If the session does not exist, the Agent MUST\nrespond with `-32002` (Resource not found).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SessionId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "_meta": {
+          "description": "The _meta property is reserved by ACP to allow Clients and Agents to attach additional\nmetadata to their interactions. Omitted and `null` are equivalent and mean no metadata.\nImplementations MUST NOT assign meaning to keys they do not recognize.\n\nSee protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)",
+          "type": ["object", "null"],
+          "x-deserialize-default-on-error": true,
+          "additionalProperties": true
+        }
+      },
+      "required": ["cwd"],
+      "x-side": "agent",
+      "x-method": "session/options"
+    },
     "SetSessionTitleRequest": {
-      "description": "Request parameters for setting the title of a session.\n\nOnly available if the Agent supports the `session.title` capability.\n\nThe session does not need to be active on the connection, so Clients can rename sessions\nthey found through `session/list`. A session that does not exist gets `-32002`.\n\nThe Agent responds once it has stored the title. After that, the Agent SHOULD NOT\nreplace the title with one it generates.\n\nSee protocol docs: [Setting a title](https://agentclientprotocol.com/protocol/v2/session-titles#setting-a-title)",
+      "description": "Request parameters for setting the title of a session.\n\nOnly available if the Agent supports the `session.title` capability.\n\nThe Agent MUST NOT reject the request solely because the session isn't\nactive on this connection. If the session does not exist, the Agent MUST\nrespond with `-32002` (Resource not found) and copy `params.sessionId` to\n`data.sessionId`.\n\nThe Agent returns success only after storing the title. It SHOULD NOT\nreplace the stored title with one it generates.\n\nSee protocol docs: [Setting a title](https://agentclientprotocol.com/protocol/v2/session-titles#setting-a-title)",
       "type": "object",
       "properties": {
         "sessionId": {
@@ -8191,6 +8412,14 @@
               "type": "null"
             }
           ]
+        },
+        "configOptions": {
+          "description": "Initial values for the resumed session's configuration options.\n\nClients MUST NOT send `configOptions` unless the Agent advertises `session.options`.\nIf a Client includes this field, it MUST send an array. Omit the field or\nsend `[]` to keep the session's restored values.\n\nThe Agent MUST reject the request with `-32602` (Invalid params) for a\nmalformed entry, a duplicate `configId`, or a value `type` it does not support.\nThese checks apply even when the `configId` is unknown.\n\nIf the request passes these checks, the Agent applies the entries in order.\nIt MUST ignore an entry if the `configId` is unknown, the option expects a\ndifferent value type, or the option does not accept the value at that point.\n\nThe Agent applies the entries to the restored configuration before it replays\nhistory for `replayFrom` and before it responds.\n\nThe Agent MUST return the session's current option values in `configOptions`.\nIt SHOULD NOT send `config_option_update` notifications for these entries on\nthe requesting connection. If the session is active on other connections,\nthe Agent SHOULD send `config_option_update` on those connections.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/InitialSessionConfigOption"
+          },
+          "x-deserialize-default-on-null": true
         },
         "_meta": {
           "description": "The _meta property is reserved by ACP to allow Clients and Agents to attach additional\nmetadata to their interactions. Omitted and `null` are equivalent and mean no metadata.\nImplementations MUST NOT assign meaning to keys they do not recognize.\n\nSee protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/extensibility)",
@@ -8349,7 +8578,7 @@
       "x-method": "terminal/cancel"
     },
     "SetSessionConfigOptionRequest": {
-      "description": "Request parameters for setting a session configuration option.\n\nAgents MUST support this method for any session the Client created or resumed\nwhere they advertise config options. For a child session, the child's\ncapabilities decide whether the Client can send it, and none defined today\npermits it.\nAgents MUST reject an unknown `configId` or invalid value with `-32602` and leave the\nconfiguration unchanged.\n\nSee protocol docs: [Session Config Options](https://agentclientprotocol.com/protocol/v2/session-config-options#setting-a-config-option)",
+      "description": "Parameters for `session/set_config_option`.\n\nThe Agent MUST support this method when it advertises config options for a\nsession the Client created or resumed. Config options for child sessions are\nread-only. No child session capability currently permits this method.\n\nThe Agent MUST NOT reject the request solely because foreground work is active.\nThe Agent decides whether the change applies to work in progress or only to\nfuture work.\n\nIf the `configId` is unknown or the value is invalid, the Agent MUST return\n`-32602` (Invalid params) and leave the configuration unchanged.\n\nSee protocol docs: [Session Config Options](https://agentclientprotocol.com/protocol/v2/session-config-options#setting-a-config-option)",
       "type": "object",
       "properties": {
         "sessionId": {
@@ -8413,15 +8642,15 @@
         },
         {
           "title": "other",
-          "description": "Custom or future session configuration option value payload.\n\nValues beginning with `_` are reserved for implementation-specific\nextensions. Unknown values that do not begin with `_` are reserved for\nfuture ACP variants.\n\nAgents MUST reject a `session/set_config_option` request with a value type\nthey do not support with `-32602`.",
+          "description": "A value with a custom or future `type`.\n\nIf the Agent does not support this `type`, it MUST reject the request with\n`-32602` (Invalid params). This applies to both session setup and\n`session/set_config_option`.",
           "type": "object",
           "properties": {
             "type": {
-              "description": "Custom or future session configuration option value type.\n\nValues beginning with `_` are reserved for implementation-specific\nextensions. Unknown values that do not begin with `_` are reserved for\nfuture ACP variants.",
+              "description": "The name of the value type. Names that start with `_` are reserved for\nextensions. ACP reserves all other unknown names for future value types.",
               "type": "string"
             },
             "value": {
-              "description": "Raw value payload for the custom or future value type."
+              "description": "The JSON value for this type."
             }
           },
           "required": ["type", "value"],
@@ -9002,6 +9231,10 @@
         "request": "#/$defs/NewSessionRequest",
         "result": "#/$defs/NewSessionResponse"
       },
+      "session/options": {
+        "request": "#/$defs/SessionOptionsRequest",
+        "result": "#/$defs/SessionOptionsResponse"
+      },
       "session/prompt": {
         "request": "#/$defs/PromptRequest",
         "result": "#/$defs/PromptResponse"
@@ -9248,6 +9481,17 @@
                     },
                     "params": {
                       "$ref": "#/$defs/NewSessionRequest"
+                    }
+                  },
+                  "required": ["params"]
+                },
+                {
+                  "properties": {
+                    "method": {
+                      "const": "session/options"
+                    },
+                    "params": {
+                      "$ref": "#/$defs/SessionOptionsRequest"
                     }
                   },
                   "required": ["params"]

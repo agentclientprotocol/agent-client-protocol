@@ -16,8 +16,8 @@ use serde_with::{DefaultOnError, DefaultOnNull, VecSkipError, serde_as, skip_ser
 use crate::{IntoOption, ProtocolVersion};
 
 #[cfg(all(
-    feature = "unstable_session_cursors",
-    any(feature = "unstable_session_fork", feature = "unstable_session_rewind")
+    feature = "unstable_session_fork",
+    feature = "unstable_session_cursors"
 ))]
 use super::CursorId;
 
@@ -579,13 +579,17 @@ impl AuthStatusResponse {
 
 /// Notification the Agent sends when its authentication status changes.
 ///
-/// Carries the same fields as the `auth/status` response. Each notification is a
-/// complete snapshot that replaces the status the Client holds. It applies to the
-/// whole connection, not to one session.
+/// Each notification has the same fields as an `auth/status` result. It is a
+/// complete snapshot that replaces the status the Client holds for the
+/// whole connection.
 ///
-/// Agents that advertise the `auth.status` capability MAY send it at any time after
-/// `initialize`, and SHOULD only send it when the reported status differs from the
-/// last one sent on the connection.
+/// Agents that advertise `auth.status` MAY send `auth/status_update` at any
+/// time after `initialize`.
+///
+/// After the first snapshot, the Agent SHOULD send an update only if the new
+/// snapshot differs from the previous one. The previous snapshot is the
+/// `auth/status` result or `auth/status_update` notification the Agent sent
+/// most recently on the same connection.
 ///
 /// See protocol docs: [Status updates](https://agentclientprotocol.com/protocol/v1/authentication#status-updates)
 #[serde_as]
@@ -1252,27 +1256,24 @@ pub struct NewSessionRequest {
     /// advertises `sessionCapabilities.systemPrompt`.
     #[serde(default)]
     pub system_prompt: Option<SystemPrompt>,
-    /// **UNSTABLE**
-    ///
-    /// This capability is not part of the spec yet, and may be removed or changed at any point.
-    ///
     /// Initial values for the new session's configuration options.
     ///
-    /// Clients MUST send `configOptions` only when the Agent advertises
+    /// Clients MUST NOT send `configOptions` unless the Agent advertises
     /// `sessionCapabilities.options`. When they include the field, they MUST send an
     /// array. Omit it or send `[]` to use the Agent's defaults for the new session.
     ///
     /// The Agent applies the entries in order, as if the Client had called
     /// `session/set_config_option` once per entry after setup.
     ///
-    /// The Agent returns `-32602` (Invalid params) for a malformed entry or a duplicate
-    /// `configId`. It MUST ignore an entry if the `configId` is unknown, the `type` does
-    /// not match the option, or the option does not accept the value at that point.
+    /// The Agent MUST reject the request with `-32602` (Invalid params) if an entry does not
+    /// match the schema or two entries have the same `configId`. It MUST ignore an entry if
+    /// the `configId` is unknown, the `type` does not match the option, or the option does
+    /// not accept the value at that point.
     ///
-    /// The response reports the resulting values in `configOptions`. The Agent SHOULD NOT
-    /// send `config_option_update` notifications for these entries. It SHOULD NOT send
-    /// other `session/update` notifications caused by these entries before it responds.
-    #[cfg(feature = "unstable_session_options")]
+    /// The Agent MUST return the values the session actually has in `configOptions` in the
+    /// response. It SHOULD NOT send `config_option_update` notifications for these entries.
+    /// It SHOULD NOT send other `session/update` notifications caused by these entries
+    /// before it responds.
     #[serde_as(deserialize_as = "DefaultOnNull")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-null" = true)))]
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -1298,7 +1299,6 @@ impl NewSessionRequest {
             additional_directories: vec![],
             mcp_servers: vec![],
             system_prompt: None,
-            #[cfg(feature = "unstable_session_options")]
             config_options: vec![],
             meta: None,
         }
@@ -1325,13 +1325,8 @@ impl NewSessionRequest {
         self
     }
 
-    /// **UNSTABLE**
-    ///
-    /// This capability is not part of the spec yet, and may be removed or changed at any point.
-    ///
     /// Sets the [initial option values](#structfield.config_options) for the new session.
     /// Pass an empty vector to use the Agent's defaults for the new session.
-    #[cfg(feature = "unstable_session_options")]
     #[must_use]
     pub fn config_options(mut self, config_options: Vec<InitialSessionConfigOption>) -> Self {
         self.config_options = config_options;
@@ -1474,26 +1469,22 @@ pub struct LoadSessionRequest {
     /// when the session was created.
     #[serde(default)]
     pub system_prompt: Option<SystemPrompt>,
-    /// **UNSTABLE**
-    ///
-    /// This capability is not part of the spec yet, and may be removed or changed at any point.
-    ///
     /// Initial values for the loaded session's configuration options.
     ///
-    /// Clients MUST send `configOptions` only when the Agent advertises
+    /// Clients MUST NOT send `configOptions` unless the Agent advertises
     /// `sessionCapabilities.options`. When they include the field, they MUST send an
     /// array. Omit it or send `[]` to use the session's restored values.
     ///
     /// The Agent applies the entries in order, as if the Client had called
     /// `session/set_config_option` once per entry after setup.
     ///
-    /// The Agent returns `-32602` (Invalid params) for a malformed entry or a duplicate
-    /// `configId`. It MUST ignore an entry if the `configId` is unknown, the `type` does
-    /// not match the option, or the option does not accept the value at that point.
+    /// The Agent MUST reject the request with `-32602` (Invalid params) if an entry does not
+    /// match the schema or two entries have the same `configId`. It MUST ignore an entry if
+    /// the `configId` is unknown, the `type` does not match the option, or the option does
+    /// not accept the value at that point.
     ///
-    /// The response reports the resulting values in `configOptions`. The Agent SHOULD NOT
-    /// send `config_option_update` notifications for these entries.
-    #[cfg(feature = "unstable_session_options")]
+    /// The Agent MUST return the values the session actually has in `configOptions` in the
+    /// response. It SHOULD NOT send `config_option_update` notifications for these entries.
     #[serde_as(deserialize_as = "DefaultOnNull")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-null" = true)))]
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -1520,7 +1511,6 @@ impl LoadSessionRequest {
             additional_directories: vec![],
             session_id: session_id.into(),
             system_prompt: None,
-            #[cfg(feature = "unstable_session_options")]
             config_options: vec![],
             meta: None,
         }
@@ -1547,13 +1537,8 @@ impl LoadSessionRequest {
         self
     }
 
-    /// **UNSTABLE**
-    ///
-    /// This capability is not part of the spec yet, and may be removed or changed at any point.
-    ///
     /// Sets the [initial option values](#structfield.config_options) for the loaded
     /// session. Pass an empty vector to use the session's restored values.
-    #[cfg(feature = "unstable_session_options")]
     #[must_use]
     pub fn config_options(mut self, config_options: Vec<InitialSessionConfigOption>) -> Self {
         self.config_options = config_options;
@@ -1651,12 +1636,15 @@ impl LoadSessionResponse {
 ///
 /// This capability is not part of the spec yet, and may be removed or changed at any point.
 ///
-/// Request parameters for forking an existing session.
+/// Parameters for [forking a session](https://agentclientprotocol.com/protocol/v1/draft/session-fork)
+/// with an Agent that advertises `sessionCapabilities.fork`.
 ///
-/// Creates a new session from the history of an existing one. The source session
-/// does not change.
+/// The new session starts with all of the source session's history before the
+/// fork point and nothing after it.
 ///
-/// Only available if the Agent supports the `sessionCapabilities.fork` capability.
+/// Forking leaves the source session and its cursors unchanged. The new
+/// session does not inherit those cursors. If the same `cursorId` appears
+/// in both sessions, it identifies a separate cursor in each.
 #[cfg(feature = "unstable_session_fork")]
 #[serde_as]
 #[skip_serializing_none]
@@ -1666,24 +1654,27 @@ impl LoadSessionResponse {
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
 pub struct ForkSessionRequest {
-    /// The ID of the session to fork.
+    /// The ID of the source session.
     pub session_id: SessionId,
     /// **UNSTABLE**
     ///
     /// This capability is not part of the spec yet, and may be removed or changed at any point.
     ///
-    /// The session cursor to fork at. The new session's history is the source
-    /// session's history before the cursor.
+    /// The ID of the cursor that marks the fork point. The fork point stays
+    /// fixed as the source session continues.
     ///
-    /// Optional. Omitted and `null` are equivalent. Without it, the Agent chooses
-    /// the position to fork at. The Agent MUST NOT reject the request only
-    /// because it has no `cursorId`, and SHOULD fork at the latest position it
-    /// can. Clients SHOULD send it when they hold a cursor that advertises
+    /// Optional. Omitted and `null` are equivalent. The Agent MUST NOT reject
+    /// a request solely because it has no `cursorId`.
+    ///
+    /// Without a `cursorId`, the Agent chooses the fork point and SHOULD use
+    /// the latest available position. When no work is running, this is the
+    /// end of the history the Agent holds for the source session.
+    ///
+    /// Clients SHOULD send a `cursorId` when they have a cursor that advertises
     /// `capabilities.fork` for the position they want.
-    ///
     /// Clients MUST only send the ID of a cursor that the Agent announced on the
     /// source session and that currently advertises `capabilities.fork`. The Agent
-    /// rejects any other ID with `-32602`.
+    /// rejects any other ID with `-32602` (Invalid params).
     #[cfg(feature = "unstable_session_cursors")]
     #[serde(default)]
     pub cursor_id: Option<CursorId>,
@@ -1712,13 +1703,9 @@ pub struct ForkSessionRequest {
     /// for the source session.
     #[serde(default)]
     pub system_prompt: Option<SystemPrompt>,
-    /// **UNSTABLE**
-    ///
-    /// This capability is not part of the spec yet, and may be removed or changed at any point.
-    ///
     /// Initial values for the forked session's configuration options.
     ///
-    /// Clients MUST send `configOptions` only when the Agent advertises
+    /// Clients MUST NOT send `configOptions` unless the Agent advertises
     /// `sessionCapabilities.options`. When they include the field, they MUST send an
     /// array. Omit it or send `[]` to use the configuration the fork would otherwise start
     /// with.
@@ -1726,14 +1713,15 @@ pub struct ForkSessionRequest {
     /// The Agent applies the entries in order to the fork's starting configuration, as if
     /// the Client had called `session/set_config_option` once per entry after setup.
     ///
-    /// The Agent returns `-32602` (Invalid params) for a malformed entry or a duplicate
-    /// `configId`. It MUST ignore an entry if the `configId` is unknown, the `type` does
-    /// not match the option, or the option does not accept the value at that point.
+    /// The Agent MUST reject the request with `-32602` (Invalid params) if an entry does not
+    /// match the schema or two entries have the same `configId`. It MUST ignore an entry if
+    /// the `configId` is unknown, the `type` does not match the option, or the option does
+    /// not accept the value at that point.
     ///
-    /// The response reports the resulting values in `configOptions`. The Agent SHOULD NOT
-    /// send `config_option_update` notifications for these entries. It SHOULD NOT send
-    /// other `session/update` notifications caused by these entries before it responds.
-    #[cfg(feature = "unstable_session_options")]
+    /// The Agent MUST return the values the session actually has in `configOptions` in the
+    /// response. It SHOULD NOT send `config_option_update` notifications for these entries.
+    /// It SHOULD NOT send other `session/update` notifications caused by these entries
+    /// before it responds.
     #[serde_as(deserialize_as = "DefaultOnNull")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-null" = true)))]
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -1763,7 +1751,6 @@ impl ForkSessionRequest {
             additional_directories: vec![],
             mcp_servers: vec![],
             system_prompt: None,
-            #[cfg(feature = "unstable_session_options")]
             config_options: vec![],
             meta: None,
         }
@@ -1773,13 +1760,13 @@ impl ForkSessionRequest {
     ///
     /// This capability is not part of the spec yet, and may be removed or changed at any point.
     ///
-    /// The session cursor to fork at. Without it, the Agent chooses the position
-    /// to fork at.
+    /// Sets the [cursor ID](#structfield.cursor_id) for the fork point.
+    /// Leave it unset to let the Agent choose the position.
     ///
-    /// Clients SHOULD send it when they hold a cursor that advertises
-    /// `capabilities.fork` for the position they want. Clients MUST only send the
-    /// ID of a cursor that the Agent announced on the source session and that
-    /// currently advertises `capabilities.fork`.
+    /// Clients SHOULD send a `cursorId` when they have a cursor that advertises
+    /// `capabilities.fork` for the position they want.
+    /// Clients MUST only send the ID of a cursor that the Agent announced on the
+    /// source session and that currently advertises `capabilities.fork`.
     #[cfg(feature = "unstable_session_cursors")]
     #[must_use]
     pub fn cursor_id(mut self, cursor_id: impl IntoOption<CursorId>) -> Self {
@@ -1808,14 +1795,9 @@ impl ForkSessionRequest {
         self
     }
 
-    /// **UNSTABLE**
-    ///
-    /// This capability is not part of the spec yet, and may be removed or changed at any point.
-    ///
     /// Sets the [initial option values](#structfield.config_options) for the forked
     /// session. Pass an empty vector to use the configuration the fork would otherwise
     /// start with.
-    #[cfg(feature = "unstable_session_options")]
     #[must_use]
     pub fn config_options(mut self, config_options: Vec<InitialSessionConfigOption>) -> Self {
         self.config_options = config_options;
@@ -1838,10 +1820,11 @@ impl ForkSessionRequest {
 ///
 /// This capability is not part of the spec yet, and may be removed or changed at any point.
 ///
-/// Response from forking an existing session.
+/// Result of `session/fork`. The new session is active on this connection.
 ///
-/// The new session is active once the Agent responds. The response carries none
-/// of the copied history. A Client that shows it calls `session/load` for the new session.
+/// The response does not include the copied history. If the Agent supports
+/// `loadSession`, the Client can call `session/load` with the new session's ID
+/// to replay that history.
 #[cfg(feature = "unstable_session_fork")]
 #[serde_as]
 #[skip_serializing_none]
@@ -1851,7 +1834,7 @@ impl ForkSessionRequest {
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
 pub struct ForkSessionResponse {
-    /// Unique identifier for the newly created forked session.
+    /// The ID of the new session.
     pub session_id: SessionId,
     /// Initial mode state if supported by the Agent
     ///
@@ -1921,129 +1904,6 @@ impl ForkSessionResponse {
     }
 }
 
-// Rewind session
-
-/// **UNSTABLE**
-///
-/// This capability is not part of the spec yet, and may be removed or changed at any point.
-///
-/// Request parameters for rewinding a session to a session cursor.
-///
-/// The Agent removes the session's history after the cursor's position. The
-/// session keeps its ID and the history before that position. A rewind starts
-/// no work and does not restore files.
-///
-/// If a `session/prompt` request is pending on the session, the Agent MUST cancel
-/// that prompt turn as if `session/cancel` had been called, and then rewind. The
-/// Agent MUST stop background work that the removed history started.
-///
-/// The Agent MUST send a `session_rewound` update before it responds.
-///
-/// This method has no Agent capability. An Agent that supports it advertises
-/// `capabilities.rewind` on its cursors.
-///
-/// See the [Session Rewind RFD](https://agentclientprotocol.com/rfds/session-rewind).
-#[cfg(feature = "unstable_session_rewind")]
-#[serde_as]
-#[skip_serializing_none]
-#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-#[cfg_attr(feature = "schemars", schemars(extend("x-side" = "agent", "x-method" = SESSION_REWIND_METHOD_NAME)))]
-#[serde(rename_all = "camelCase")]
-#[non_exhaustive]
-pub struct RewindSessionRequest {
-    /// The ID of the session to rewind.
-    pub session_id: SessionId,
-    /// The session cursor to rewind to.
-    ///
-    /// Clients MUST only send the ID of a cursor that the Agent announced on this
-    /// session and that currently advertises `capabilities.rewind`. The Agent
-    /// rejects any other ID with `-32602`.
-    pub cursor_id: CursorId,
-    /// The _meta property is reserved by ACP to allow clients and agents to attach additional
-    /// metadata to their interactions. Implementations MUST NOT make assumptions about values at
-    /// these keys.
-    ///
-    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/extensibility)
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
-    #[serde(default)]
-    #[serde(rename = "_meta")]
-    pub meta: Option<Meta>,
-}
-
-#[cfg(feature = "unstable_session_rewind")]
-impl RewindSessionRequest {
-    /// Builds [`RewindSessionRequest`] with the required request fields set. Optional fields start unset or empty.
-    #[must_use]
-    pub fn new(session_id: impl Into<SessionId>, cursor_id: impl Into<CursorId>) -> Self {
-        Self {
-            session_id: session_id.into(),
-            cursor_id: cursor_id.into(),
-            meta: None,
-        }
-    }
-
-    /// The _meta property is reserved by ACP to allow clients and agents to attach additional
-    /// metadata to their interactions. Implementations MUST NOT make assumptions about values at
-    /// these keys.
-    ///
-    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/extensibility)
-    #[must_use]
-    pub fn meta(mut self, meta: impl IntoOption<Meta>) -> Self {
-        self.meta = meta.into_option();
-        self
-    }
-}
-
-#[cfg(feature = "unstable_session_rewind")]
-crate::serde_util::default_on_null! {
-    /// **UNSTABLE**
-    ///
-    /// This capability is not part of the spec yet, and may be removed or changed at any point.
-    ///
-    /// Response from rewinding a session.
-    #[serde_as]
-    #[skip_serializing_none]
-    #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
-    #[derive(Default, Debug, Clone, Serialize, PartialEq, Eq)]
-    #[cfg_attr(feature = "schemars", schemars(extend("x-side" = "agent", "x-method" = SESSION_REWIND_METHOD_NAME)))]
-    #[serde(rename_all = "camelCase")]
-    #[non_exhaustive]
-    pub struct RewindSessionResponse {
-        /// The _meta property is reserved by ACP to allow clients and agents to attach additional
-        /// metadata to their interactions. Implementations MUST NOT make assumptions about values at
-        /// these keys.
-        ///
-        /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/extensibility)
-        #[serde_as(deserialize_as = "DefaultOnError")]
-        #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
-        #[serde(default)]
-        #[serde(rename = "_meta")]
-        pub meta: Option<Meta>,
-    }
-}
-
-#[cfg(feature = "unstable_session_rewind")]
-impl RewindSessionResponse {
-    /// Builds [`RewindSessionResponse`] with the required response fields set. Optional fields start unset or empty.
-    #[must_use]
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    /// The _meta property is reserved by ACP to allow clients and agents to attach additional
-    /// metadata to their interactions. Implementations MUST NOT make assumptions about values at
-    /// these keys.
-    ///
-    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/extensibility)
-    #[must_use]
-    pub fn meta(mut self, meta: impl IntoOption<Meta>) -> Self {
-        self.meta = meta.into_option();
-        self
-    }
-}
-
 // Resume session
 
 /// Request parameters for resuming an existing session.
@@ -2088,26 +1948,22 @@ pub struct ResumeSessionRequest {
     /// when the session was created.
     #[serde(default)]
     pub system_prompt: Option<SystemPrompt>,
-    /// **UNSTABLE**
-    ///
-    /// This capability is not part of the spec yet, and may be removed or changed at any point.
-    ///
     /// Initial values for the resumed session's configuration options.
     ///
-    /// Clients MUST send `configOptions` only when the Agent advertises
+    /// Clients MUST NOT send `configOptions` unless the Agent advertises
     /// `sessionCapabilities.options`. When they include the field, they MUST send an
     /// array. Omit it or send `[]` to use the session's restored values.
     ///
     /// The Agent applies the entries in order, as if the Client had called
     /// `session/set_config_option` once per entry after setup.
     ///
-    /// The Agent returns `-32602` (Invalid params) for a malformed entry or a duplicate
-    /// `configId`. It MUST ignore an entry if the `configId` is unknown, the `type` does
-    /// not match the option, or the option does not accept the value at that point.
+    /// The Agent MUST reject the request with `-32602` (Invalid params) if an entry does not
+    /// match the schema or two entries have the same `configId`. It MUST ignore an entry if
+    /// the `configId` is unknown, the `type` does not match the option, or the option does
+    /// not accept the value at that point.
     ///
-    /// The response reports the resulting values in `configOptions`. The Agent SHOULD NOT
-    /// send `config_option_update` notifications for these entries.
-    #[cfg(feature = "unstable_session_options")]
+    /// The Agent MUST return the values the session actually has in `configOptions` in the
+    /// response. It SHOULD NOT send `config_option_update` notifications for these entries.
     #[serde_as(deserialize_as = "DefaultOnNull")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-null" = true)))]
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -2134,7 +1990,6 @@ impl ResumeSessionRequest {
             additional_directories: vec![],
             mcp_servers: vec![],
             system_prompt: None,
-            #[cfg(feature = "unstable_session_options")]
             config_options: vec![],
             meta: None,
         }
@@ -2161,13 +2016,8 @@ impl ResumeSessionRequest {
         self
     }
 
-    /// **UNSTABLE**
-    ///
-    /// This capability is not part of the spec yet, and may be removed or changed at any point.
-    ///
     /// Sets the [initial option values](#structfield.config_options) for the resumed
     /// session. Pass an empty vector to use the session's restored values.
-    #[cfg(feature = "unstable_session_options")]
     #[must_use]
     pub fn config_options(mut self, config_options: Vec<InitialSessionConfigOption>) -> Self {
         self.config_options = config_options;
@@ -2498,20 +2348,17 @@ pub enum SessionStatus {
     Other(String),
 }
 
-/// **UNSTABLE**
-///
-/// This capability is not part of the spec yet, and may be removed or changed at any point.
-///
 /// Request parameters for `session/options`, which returns the config options a session
-/// would start with, without creating or resuming a session.
+/// would start with, without creating or resuming it.
 ///
 /// Only available if the Agent supports the `sessionCapabilities.options` capability.
 ///
-/// `session/options` MUST NOT create or resume a session, send `session/update`
-/// notifications, add an entry to `session/list`, or change an existing session. Agents
-/// SHOULD NOT connect to MCP servers to answer it. Agents MAY start their runtime to resolve
-/// the options. The rules above still hold for it.
-#[cfg(feature = "unstable_session_options")]
+/// When it answers `session/options`, the Agent MUST NOT create or resume a session, send
+/// `session/update` notifications, add an entry to `session/list`, or change an existing
+/// session. It SHOULD NOT connect to MCP servers. It MAY start a process to learn its
+/// options, and the same rules apply to that process.
+///
+/// See protocol docs: [Querying options](https://agentclientprotocol.com/protocol/v1/session-config-options#querying-options)
 #[serde_as]
 #[skip_serializing_none]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -2520,9 +2367,9 @@ pub enum SessionStatus {
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
 pub struct SessionOptionsRequest {
-    /// The working directory to resolve options for. Must be an absolute path.
+    /// The working directory the session would use. Must be an absolute path.
     pub cwd: PathBuf,
-    /// Workspace roots the Agent uses alongside `cwd` to determine session options.
+    /// Additional workspace roots the session would use alongside `cwd`.
     ///
     /// If a Client includes `additionalDirectories`, it MUST send an array of absolute
     /// paths. Omit the field or send `[]` to use `cwd` as the only workspace root.
@@ -2530,15 +2377,26 @@ pub struct SessionOptionsRequest {
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-null" = true)))]
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub additional_directories: Vec<PathBuf>,
-    /// The session to resolve options for.
+    /// The ID of an existing session.
     ///
-    /// Optional. Omitted and `null` are equivalent and mean a new session. When present,
-    /// the Agent returns what `session/load` or `session/resume` with the same `cwd` and
-    /// `additionalDirectories` would return, with the same `cwd` rules. A session the
-    /// Agent does not know gets `-32002`.
-    /// Clients MUST only send this when the Agent supports `session/load` (`loadSession`),
-    /// `session/resume` (`sessionCapabilities.resume`), or `session/fork`
-    /// (`sessionCapabilities.fork`).
+    /// Optional. Omitted and `null` are equivalent and mean a new session.
+    /// Clients MUST NOT send `sessionId` unless the Agent supports at least one
+    /// of these methods.
+    ///
+    /// - `session/load` (`loadSession`)
+    /// - `session/resume` (`sessionCapabilities.resume`)
+    #[cfg_attr(
+        feature = "unstable_session_fork",
+        doc = " - `session/fork` (`sessionCapabilities.fork`)"
+    )]
+    ///
+    /// For an existing session, the Agent returns the options that `session/load`
+    /// or `session/resume` would return for the same `cwd` and `additionalDirectories`.
+    /// The same `cwd` rules apply.
+    ///
+    /// The Agent doesn't require the session to be active on this connection.
+    /// If the session does not exist, the Agent MUST respond with `-32002`
+    /// (Resource not found).
     #[serde(default)]
     pub session_id: Option<SessionId>,
     /// The _meta property is reserved by ACP to allow clients and agents to attach additional
@@ -2553,7 +2411,6 @@ pub struct SessionOptionsRequest {
     pub meta: Option<Meta>,
 }
 
-#[cfg(feature = "unstable_session_options")]
 impl SessionOptionsRequest {
     /// Builds [`SessionOptionsRequest`] with the required request fields set. Optional fields start unset or empty.
     #[must_use]
@@ -2566,15 +2423,16 @@ impl SessionOptionsRequest {
         }
     }
 
-    /// Sets the [additional workspace roots](#structfield.additional_directories) by
-    /// absolute path. Pass an empty list to query options for `cwd` alone.
+    /// Sets the [additional workspace roots](#structfield.additional_directories). Each
+    /// path MUST be absolute. Pass an empty list to use `cwd` as the only workspace root.
     #[must_use]
     pub fn additional_directories(mut self, additional_directories: Vec<PathBuf>) -> Self {
         self.additional_directories = additional_directories;
         self
     }
 
-    /// The session to resolve options for. Unset means a new session.
+    /// Sets the [session ID](#structfield.session_id) to query. Leave it unset
+    /// to get options for a new session.
     #[must_use]
     pub fn session_id(mut self, session_id: impl IntoOption<SessionId>) -> Self {
         self.session_id = session_id.into_option();
@@ -2593,19 +2451,16 @@ impl SessionOptionsRequest {
     }
 }
 
-#[cfg(feature = "unstable_session_options")]
 crate::serde_util::default_on_null! {
-    /// **UNSTABLE**
-    ///
-    /// This capability is not part of the spec yet, and may be removed or changed at any point.
-    ///
     /// Response from `session/options`.
     ///
-    /// The result is a snapshot. The options a session actually starts with are the ones in
-    /// the session setup response.
+    /// The response is a snapshot. The options a session actually starts with are the ones
+    /// in the session setup response.
     ///
     /// Agents MUST NOT return `type: "boolean"` options unless the Client advertised
     /// `clientCapabilities.session.configOptions.boolean`.
+    ///
+    /// See protocol docs: [Querying options](https://agentclientprotocol.com/protocol/v1/session-config-options#querying-options)
     #[serde_as]
     #[skip_serializing_none]
     #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -2621,8 +2476,8 @@ crate::serde_util::default_on_null! {
         #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
         #[serde(default)]
         pub modes: Option<SessionModeState>,
-        /// The config options the session would start with, with the same rules as on
-        /// `NewSessionResponse`.
+        /// The config options the session would start with. They follow the same rules as
+        /// `configOptions` in the `session/new` response.
         ///
         /// Optional. Omitted, `null`, or empty means no config options are advertised.
         #[serde_as(deserialize_as = "DefaultOnError<Option<VecSkipError<_>>>")]
@@ -2642,7 +2497,6 @@ crate::serde_util::default_on_null! {
     }
 }
 
-#[cfg(feature = "unstable_session_options")]
 impl SessionOptionsResponse {
     /// Builds [`SessionOptionsResponse`] with the required response fields set. Optional fields start unset or empty.
     #[must_use]
@@ -2681,19 +2535,17 @@ impl SessionOptionsResponse {
     }
 }
 
-/// **UNSTABLE**
+/// An initial value for a config option, sent in `configOptions` on a session setup request.
 ///
-/// This capability is not part of the spec yet, and may be removed or changed at any point.
-///
-/// An initial value for a config option, sent on session setup requests.
-///
-/// Same shape as `session/set_config_option` without `sessionId`. Unlike
-/// `session/set_config_option`, an unknown `configId`, a `type` that does not match the
-/// option, or a value that is not allowed is ignored instead of rejected.
+/// An entry has the parameters of `session/set_config_option` without `sessionId`. The Agent
+/// MUST ignore an entry with an unknown `configId`, a `type` that does not match the option,
+/// or a value that is not allowed. Unlike `session/set_config_option`, it does not reject the
+/// request.
 ///
 /// Clients MUST NOT send `type: "boolean"` entries unless they advertised
 /// `clientCapabilities.session.configOptions.boolean`.
-#[cfg(feature = "unstable_session_options")]
+///
+/// See protocol docs: [Initial values](https://agentclientprotocol.com/protocol/v1/session-config-options#initial-values)
 #[serde_as]
 #[skip_serializing_none]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -2721,7 +2573,6 @@ pub struct InitialSessionConfigOption {
     pub meta: Option<Meta>,
 }
 
-#[cfg(feature = "unstable_session_options")]
 impl InitialSessionConfigOption {
     /// Builds [`InitialSessionConfigOption`] with the required fields set. Optional fields start unset or empty.
     #[must_use]
@@ -3361,11 +3212,13 @@ impl SessionInfo {
 ///
 /// Only available if the Agent supports the `sessionCapabilities.title` capability.
 ///
-/// The session does not need to be active on the connection, so Clients can rename sessions
-/// they found through `session/list`. A session that does not exist gets `-32002`.
+/// The Agent doesn't require the session to be active on this connection.
+/// If the session does not exist, the
+/// [recommended response](https://agentclientprotocol.com/protocol/v1/error#unknown-sessions)
+/// is `-32002` (Resource not found) with `data.sessionId` set to `params.sessionId`.
 ///
-/// The Agent responds once it has stored the title. After that, the Agent SHOULD NOT
-/// replace the title with one it generates.
+/// The Agent returns success only after storing the title. It SHOULD NOT
+/// replace the stored title with one it generates.
 ///
 /// See protocol docs: [Setting a title](https://agentclientprotocol.com/protocol/v1/session-titles#setting-a-title)
 #[serde_as]
@@ -4912,16 +4765,6 @@ impl PromptRequest {
 pub struct PromptResponse {
     /// Indicates why the agent stopped processing the turn.
     pub stop_reason: StopReason,
-    /// **UNSTABLE**
-    ///
-    /// This capability is not part of the spec yet, and may be removed or changed at any point.
-    ///
-    /// Token usage for this turn (optional).
-    #[cfg(feature = "unstable_end_turn_token_usage")]
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
-    #[serde(default)]
-    pub usage: Option<Usage>,
     /// The _meta property is reserved by ACP to allow clients and agents to attach additional
     /// metadata to their interactions. Implementations MUST NOT make assumptions about values at
     /// these keys.
@@ -4940,22 +4783,8 @@ impl PromptResponse {
     pub fn new(stop_reason: StopReason) -> Self {
         Self {
             stop_reason,
-            #[cfg(feature = "unstable_end_turn_token_usage")]
-            usage: None,
             meta: None,
         }
-    }
-
-    /// **UNSTABLE**
-    ///
-    /// This capability is not part of the spec yet, and may be removed or changed at any point.
-    ///
-    /// Token usage for this turn.
-    #[cfg(feature = "unstable_end_turn_token_usage")]
-    #[must_use]
-    pub fn usage(mut self, usage: impl IntoOption<Usage>) -> Self {
-        self.usage = usage.into_option();
-        self
     }
 
     /// The _meta property is reserved by ACP to allow clients and agents to attach additional
@@ -4996,101 +4825,6 @@ pub enum StopReason {
     /// Agents MUST catch these exceptions and return this semantically meaningful
     /// response to confirm successful cancellation.
     Cancelled,
-}
-
-/// **UNSTABLE**
-///
-/// This capability is not part of the spec yet, and may be removed or changed at any point.
-///
-/// Token usage information for a prompt turn.
-#[cfg(feature = "unstable_end_turn_token_usage")]
-#[serde_as]
-#[skip_serializing_none]
-#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-#[non_exhaustive]
-pub struct Usage {
-    /// Sum of all token types across session.
-    pub total_tokens: u64,
-    /// Total input tokens across all turns.
-    pub input_tokens: u64,
-    /// Total output tokens across all turns.
-    pub output_tokens: u64,
-    /// Total thought/reasoning tokens
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
-    #[serde(default)]
-    pub thought_tokens: Option<u64>,
-    /// Total cache read tokens.
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
-    #[serde(default)]
-    pub cached_read_tokens: Option<u64>,
-    /// Total cache write tokens.
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
-    #[serde(default)]
-    pub cached_write_tokens: Option<u64>,
-    /// The _meta property is reserved by ACP to allow clients and agents to attach additional
-    /// metadata to their interactions. Implementations MUST NOT make assumptions about values at
-    /// these keys.
-    ///
-    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/extensibility)
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
-    #[serde(default)]
-    #[serde(rename = "_meta")]
-    pub meta: Option<Meta>,
-}
-
-#[cfg(feature = "unstable_end_turn_token_usage")]
-impl Usage {
-    /// Builds [`Usage`] with the required fields set. Optional fields start unset or empty.
-    #[must_use]
-    pub fn new(total_tokens: u64, input_tokens: u64, output_tokens: u64) -> Self {
-        Self {
-            total_tokens,
-            input_tokens,
-            output_tokens,
-            thought_tokens: None,
-            cached_read_tokens: None,
-            cached_write_tokens: None,
-            meta: None,
-        }
-    }
-
-    /// Total thought/reasoning tokens
-    #[must_use]
-    pub fn thought_tokens(mut self, thought_tokens: impl IntoOption<u64>) -> Self {
-        self.thought_tokens = thought_tokens.into_option();
-        self
-    }
-
-    /// Total cache read tokens.
-    #[must_use]
-    pub fn cached_read_tokens(mut self, cached_read_tokens: impl IntoOption<u64>) -> Self {
-        self.cached_read_tokens = cached_read_tokens.into_option();
-        self
-    }
-
-    /// Total cache write tokens.
-    #[must_use]
-    pub fn cached_write_tokens(mut self, cached_write_tokens: impl IntoOption<u64>) -> Self {
-        self.cached_write_tokens = cached_write_tokens.into_option();
-        self
-    }
-
-    /// The _meta property is reserved by ACP to allow clients and agents to attach additional
-    /// metadata to their interactions. Implementations MUST NOT make assumptions about values at
-    /// these keys.
-    ///
-    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/extensibility)
-    #[must_use]
-    pub fn meta(mut self, meta: impl IntoOption<Meta>) -> Self {
-        self.meta = meta.into_option();
-        self
-    }
 }
 
 // Providers
@@ -5889,16 +5623,11 @@ pub struct SessionCapabilities {
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
     pub status: Option<SessionStatusCapabilities>,
-    /// **UNSTABLE**
+    /// Whether the Agent supports `session/options`.
     ///
-    /// This capability is not part of the spec yet, and may be removed or changed at any point.
-    ///
-    /// Whether the agent supports `session/options`.
-    ///
-    /// Optional. Omitted or `null` both mean the agent does not advertise support.
-    /// Supplying `{}` means the agent supports `session/options` and accepts initial
+    /// Optional. Omitted or `null` both mean the Agent does not advertise support.
+    /// Supplying `{}` means the Agent supports `session/options` and accepts initial
     /// config option values on session setup requests.
-    #[cfg(feature = "unstable_session_options")]
     #[serde_as(deserialize_as = "DefaultOnError")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
@@ -6042,16 +5771,11 @@ impl SessionCapabilities {
         self
     }
 
-    /// **UNSTABLE**
+    /// Whether the Agent supports `session/options`.
     ///
-    /// This capability is not part of the spec yet, and may be removed or changed at any point.
-    ///
-    /// Whether the agent supports `session/options`.
-    ///
-    /// Omitted or `null` both mean the agent does not advertise support.
-    /// Supplying `{}` means the agent supports `session/options` and accepts initial
+    /// Omitted or `null` both mean the Agent does not advertise support.
+    /// Supplying `{}` means the Agent supports `session/options` and accepts initial
     /// config option values on session setup requests.
-    #[cfg(feature = "unstable_session_options")]
     #[must_use]
     pub fn options(mut self, options: impl IntoOption<SessionOptionsCapabilities>) -> Self {
         self.options = options.into_option();
@@ -6529,15 +6253,12 @@ impl SessionStatusCapabilities {
     }
 }
 
-/// **UNSTABLE**
-///
-/// This capability is not part of the spec yet, and may be removed or changed at any point.
-///
 /// Capabilities for the `session/options` method.
 ///
-/// Supplying `{}` means the agent supports `session/options` and accepts initial config
+/// Supplying `{}` means the Agent supports `session/options` and accepts initial config
 /// option values on session setup requests.
-#[cfg(feature = "unstable_session_options")]
+///
+/// See protocol docs: [Checking support](https://agentclientprotocol.com/protocol/v1/session-config-options#checking-support)
 #[serde_as]
 #[skip_serializing_none]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -6556,7 +6277,6 @@ pub struct SessionOptionsCapabilities {
     pub meta: Option<Meta>,
 }
 
-#[cfg(feature = "unstable_session_options")]
 impl SessionOptionsCapabilities {
     /// Builds an empty [`SessionOptionsCapabilities`]. Use builder methods to advertise supported sub-capabilities.
     #[must_use]
@@ -6918,9 +6638,6 @@ pub struct AgentMethodNames {
     /// Method for forking an existing session.
     #[cfg(feature = "unstable_session_fork")]
     pub session_fork: &'static str,
-    /// Method for rewinding a session to a session cursor.
-    #[cfg(feature = "unstable_session_rewind")]
-    pub session_rewind: &'static str,
     /// Method for archiving a session.
     #[cfg(feature = "unstable_session_archive")]
     pub session_archive: &'static str,
@@ -6931,7 +6648,6 @@ pub struct AgentMethodNames {
     #[cfg(feature = "unstable_session_status")]
     pub session_status: &'static str,
     /// Method for querying the config options a session would start with.
-    #[cfg(feature = "unstable_session_options")]
     pub session_options: &'static str,
     /// Method for setting the title of a session.
     pub session_set_title: &'static str,
@@ -6970,15 +6686,12 @@ pub const AGENT_METHOD_NAMES: AgentMethodNames = AgentMethodNames {
     session_delete: SESSION_DELETE_METHOD_NAME,
     #[cfg(feature = "unstable_session_fork")]
     session_fork: SESSION_FORK_METHOD_NAME,
-    #[cfg(feature = "unstable_session_rewind")]
-    session_rewind: SESSION_REWIND_METHOD_NAME,
     #[cfg(feature = "unstable_session_archive")]
     session_archive: SESSION_ARCHIVE_METHOD_NAME,
     #[cfg(feature = "unstable_session_archive")]
     session_unarchive: SESSION_UNARCHIVE_METHOD_NAME,
     #[cfg(feature = "unstable_session_status")]
     session_status: SESSION_STATUS_METHOD_NAME,
-    #[cfg(feature = "unstable_session_options")]
     session_options: SESSION_OPTIONS_METHOD_NAME,
     session_set_title: SESSION_SET_TITLE_METHOD_NAME,
     session_resume: SESSION_RESUME_METHOD_NAME,
@@ -7021,9 +6734,6 @@ pub(crate) const SESSION_DELETE_METHOD_NAME: &str = "session/delete";
 /// Method name for forking an existing session.
 #[cfg(feature = "unstable_session_fork")]
 pub(crate) const SESSION_FORK_METHOD_NAME: &str = "session/fork";
-/// Method name for rewinding a session to a session cursor.
-#[cfg(feature = "unstable_session_rewind")]
-pub(crate) const SESSION_REWIND_METHOD_NAME: &str = "session/rewind";
 /// Method name for archiving a session.
 #[cfg(feature = "unstable_session_archive")]
 pub(crate) const SESSION_ARCHIVE_METHOD_NAME: &str = "session/archive";
@@ -7034,7 +6744,6 @@ pub(crate) const SESSION_UNARCHIVE_METHOD_NAME: &str = "session/unarchive";
 #[cfg(feature = "unstable_session_status")]
 pub(crate) const SESSION_STATUS_METHOD_NAME: &str = "session/status";
 /// Method name for querying the config options a session would start with.
-#[cfg(feature = "unstable_session_options")]
 pub(crate) const SESSION_OPTIONS_METHOD_NAME: &str = "session/options";
 /// Method name for setting the title of a session.
 pub(crate) const SESSION_SET_TITLE_METHOD_NAME: &str = "session/set_title";
@@ -7171,33 +6880,16 @@ pub enum ClientRequest {
     ///
     /// This capability is not part of the spec yet, and may be removed or changed at any point.
     ///
-    /// Forks an existing session to create a new independent session.
+    /// Creates an independent session from the history before the
+    /// [fork point](https://agentclientprotocol.com/protocol/v1/draft/session-fork#the-fork-point).
     ///
-    /// This method is only available if the Agent advertises the `sessionCapabilities.fork` capability.
+    /// Clients can call `session/fork` only if the Agent advertises
+    /// `sessionCapabilities.fork`.
     ///
-    /// The new session's history is the source session's history before the fork
-    /// point. The source session does not change.
-    ///
-    /// As with `session/new`, the forked session is active once the Agent responds,
-    /// set up with the request's `cwd`, `additionalDirectories`, and `mcpServers`.
-    /// The Client can prompt it without calling `session/load` or `session/resume` first.
-    /// The response carries none of the copied history. A Client that shows it calls
-    /// `session/load` for the new session.
+    /// The new session uses the request's `cwd`, `additionalDirectories`, and
+    /// `mcpServers`. Once the Agent responds, the Client can send `session/prompt`
+    /// without calling `session/load` or `session/resume` first.
     ForkSessionRequest(ForkSessionRequest),
-    /// **UNSTABLE**
-    ///
-    /// This capability is not part of the spec yet, and may be removed or changed at any point.
-    ///
-    /// Rewinds a session to a session cursor.
-    ///
-    /// The Agent removes the session's history after the cursor's position. The
-    /// session keeps its ID, and the next prompt continues from the history that
-    /// remains.
-    ///
-    /// This method has no Agent capability. The Client MUST only send it with a
-    /// cursor that currently advertises `capabilities.rewind`.
-    #[cfg(feature = "unstable_session_rewind")]
-    RewindSessionRequest(RewindSessionRequest),
     #[cfg(feature = "unstable_session_archive")]
     /// **UNSTABLE**
     ///
@@ -7225,21 +6917,17 @@ pub enum ClientRequest {
     ///
     /// This method is only available if the agent advertises the `sessionCapabilities.status` capability.
     SessionStatusRequest(SessionStatusRequest),
-    #[cfg(feature = "unstable_session_options")]
-    /// **UNSTABLE**
-    ///
-    /// This capability is not part of the spec yet, and may be removed or changed at any point.
-    ///
     /// Returns the config options a session would start with, without creating or resuming a session.
     ///
-    /// This method is only available if the agent advertises the `sessionCapabilities.options` capability.
+    /// This method is only available if the Agent advertises the `sessionCapabilities.options` capability.
     SessionOptionsRequest(SessionOptionsRequest),
     /// Sets the title of a session.
     ///
     /// This method is only available if the Agent advertises the `sessionCapabilities.title` capability.
     ///
-    /// The session does not need to be active on the connection. The Agent stores the title
-    /// and returns the title it stored, which can differ from the requested one.
+    /// The Client can use an ID from `session/list` without loading or resuming the
+    /// session first. The Agent returns the title it stored, which can differ
+    /// from the requested title.
     SetSessionTitleRequest(SetSessionTitleRequest),
     /// Resumes an existing session without returning previous messages.
     ///
@@ -7312,15 +7000,12 @@ impl_request_dispatch! {
         DeleteSessionRequest => DeleteSessionResponse: AGENT_METHOD_NAMES.session_delete,
         #[cfg(feature = "unstable_session_fork")]
         ForkSessionRequest => ForkSessionResponse: AGENT_METHOD_NAMES.session_fork,
-        #[cfg(feature = "unstable_session_rewind")]
-        RewindSessionRequest => RewindSessionResponse: AGENT_METHOD_NAMES.session_rewind,
         #[cfg(feature = "unstable_session_archive")]
         ArchiveSessionRequest => ArchiveSessionResponse: AGENT_METHOD_NAMES.session_archive,
         #[cfg(feature = "unstable_session_archive")]
         UnarchiveSessionRequest => UnarchiveSessionResponse: AGENT_METHOD_NAMES.session_unarchive,
         #[cfg(feature = "unstable_session_status")]
         SessionStatusRequest => SessionStatusResponse: AGENT_METHOD_NAMES.session_status,
-        #[cfg(feature = "unstable_session_options")]
         SessionOptionsRequest => SessionOptionsResponse: AGENT_METHOD_NAMES.session_options,
         SetSessionTitleRequest => SetSessionTitleResponse: AGENT_METHOD_NAMES.session_set_title,
         ResumeSessionRequest => ResumeSessionResponse: AGENT_METHOD_NAMES.session_resume,
@@ -7379,9 +7064,6 @@ pub enum AgentResponse {
     /// Successful result returned for a `session/fork` request.
     #[cfg(feature = "unstable_session_fork")]
     ForkSessionResponse(ForkSessionResponse),
-    /// Successful result returned for a `session/rewind` request.
-    #[cfg(feature = "unstable_session_rewind")]
-    RewindSessionResponse(#[serde(default)] RewindSessionResponse),
     /// Successful result returned for a `session/archive` request.
     #[cfg(feature = "unstable_session_archive")]
     ArchiveSessionResponse(#[serde(default)] ArchiveSessionResponse),
@@ -7392,7 +7074,6 @@ pub enum AgentResponse {
     #[cfg(feature = "unstable_session_status")]
     SessionStatusResponse(SessionStatusResponse),
     /// Successful result returned for a `session/options` request.
-    #[cfg(feature = "unstable_session_options")]
     SessionOptionsResponse(#[serde(default)] SessionOptionsResponse),
     /// Successful result returned for a `session/set_title` request.
     SetSessionTitleResponse(SetSessionTitleResponse),
@@ -8084,7 +7765,6 @@ mod test_serialization {
         }
     }
 
-    #[cfg(feature = "unstable_session_options")]
     #[test]
     fn test_session_options_serialization() {
         assert_eq!(AGENT_METHOD_NAMES.session_options, "session/options");
@@ -9442,26 +9122,5 @@ mod test_serialization {
             }))
             .is_err()
         );
-    }
-
-    #[cfg(feature = "unstable_session_rewind")]
-    #[test]
-    fn rewind_session_request_requires_a_cursor_id() {
-        let request = RewindSessionRequest::new("sess_abc123", "cur_1");
-        let wire = json!({ "sessionId": "sess_abc123", "cursorId": "cur_1" });
-        assert_eq!(serde_json::to_value(&request).unwrap(), wire);
-        assert_eq!(
-            serde_json::from_value::<RewindSessionRequest>(wire).unwrap(),
-            request
-        );
-
-        // A rewind without a cursor would remove nothing, so `cursorId` is required.
-        for wire in [
-            json!({ "sessionId": "sess_abc123" }),
-            json!({ "sessionId": "sess_abc123", "cursorId": null }),
-            json!({ "sessionId": "sess_abc123", "cursorId": 7 }),
-        ] {
-            assert!(serde_json::from_value::<RewindSessionRequest>(wire).is_err());
-        }
     }
 }

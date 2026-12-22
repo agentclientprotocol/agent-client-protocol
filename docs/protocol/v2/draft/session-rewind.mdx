@@ -1,0 +1,143 @@
+---
+title: "Session rewind"
+description: "Remove history after a cursor and continue in the same session"
+---
+
+Use `session/rewind` to edit an earlier message or undo an exchange. The Agent removes the history after a [session cursor](/protocol/v2/draft/prompt-lifecycle#session-cursors-unstable) and keeps the same `sessionId`. A rewind is permanent and leaves files unchanged. To keep both versions of the conversation, [fork at the cursor](/protocol/v2/draft/session-fork#forking-at-a-cursor).
+
+Session rewind is unstable. See the [RFD](/rfds/session-rewind).
+
+## Checking support
+
+The Client advertises `capabilities.session.rewind` during [initialization](/protocol/v2/draft/initialization#client-capabilities). This tells the Agent that the Client can apply `session_rewound` updates, including rewinds the Agent initiates.
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 0,
+  "method": "initialize",
+  "params": {
+    "protocolVersion": 2,
+    "info": { "name": "my-client", "version": "1.0.0" },
+    "capabilities": { "session": { "rewind": {} } }
+  }
+}
+```
+
+The Agent advertises `capabilities.rewind` on each cursor it accepts for `session/rewind`. There is no Agent capability for rewind in `initialize`.
+
+Both `rewind` fields are optional and nullable. An object, including `{}`, advertises support. Omitting `rewind` or setting it to `null` means unsupported.
+
+Unless the Client advertised `capabilities.session.rewind`, the Agent **MUST NOT** advertise `capabilities.rewind` on a cursor and **MUST NOT** send `session_rewound`.
+
+## Editing an earlier message
+
+The user sends three prompts. The Agent replies to A and [accepts B](/protocol/v2/draft/prompt-lifecycle#2-prompt-accepted). The user cancels the work on B before the Agent replies, then sends C. Once the Agent accepts C, the Client has separate message IDs for B and C.
+
+### Choose the cursor
+
+To edit C and keep B, the Client looks for a cursor anchored `before` C's user message. Here the Agent announces that cursor after reporting message `msg_c`.
+
+```json
+{
+  "jsonrpc": "2.0",
+  "method": "session/update",
+  "params": {
+    "sessionId": "sess_abc123def456",
+    "update": {
+      "sessionUpdate": "cursor_update",
+      "cursorId": "cur_86b4a1",
+      "capabilities": { "rewind": {} },
+      "anchor": {
+        "type": "user_message",
+        "messageId": "msg_c",
+        "position": "before"
+      }
+    }
+  }
+}
+```
+
+### Request the rewind
+
+The Client sends `session/rewind` with the [active session's ID](/protocol/v2/draft/session-setup#session-lifecycle) and the `cursorId`. Both fields are required and non-null. The Client **MUST** use a cursor that the Agent announced for this session and that currently advertises `capabilities.rewind`.
+
+Here `msg_c` identifies the message. The Client sends `cur_86b4a1` to select the position before it.
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 12,
+  "method": "session/rewind",
+  "params": {
+    "sessionId": "sess_abc123def456",
+    "cursorId": "cur_86b4a1"
+  }
+}
+```
+
+### Apply the update before continuing
+
+The Agent **MUST** send a `session_rewound` update for every rewind on each connection where the session is active and the Client advertised support. For `session/rewind`, the Agent **MUST** send the update before the success response.
+
+```json
+{
+  "jsonrpc": "2.0",
+  "method": "session/update",
+  "params": {
+    "sessionId": "sess_abc123def456",
+    "update": {
+      "sessionUpdate": "session_rewound",
+      "cursorId": "cur_86b4a1"
+    }
+  }
+}
+```
+
+The Client [applies the update](#applying-a-rewind) when it arrives. It removes C and everything that followed it. A, the reply to A, and B remain.
+
+The response confirms that the rewind is complete. The result is an empty object unless the Agent includes `_meta`.
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 12,
+  "result": {}
+}
+```
+
+A rewind starts no new work. After the response, the Client can send the edited text with `session/prompt`. This is a new submission, so a Client that uses [`idempotencyKey`](/protocol/v2/draft/prompt-lifecycle#retrying-a-prompt) generates a new key.
+
+## Applying a rewind
+
+The `session_rewound` update requires a non-null `cursorId`. The Client looks up that cursor's [anchor](/protocol/v2/draft/prompt-lifecycle#session-cursors-unstable) to determine which history remains.
+
+- With `position: "before"`, the Client removes the anchored message, tool call, or compaction and everything that follows it.
+- With `position: "after"`, the Client keeps the anchored item and removes everything that follows it.
+
+The Client also removes anything it shows only as part of a removed item, such as a tool call's terminal. After `session_rewound`, the Agent **MUST NOT** send updates for removed entities.
+
+The rewind invalidates the named cursor, even when its anchor points to a message that remains. It also invalidates every cursor anchored to a removed entity. The Client discards these cursors immediately. The Agent sends no separate `cursor_update` for them.
+
+A rewind leaves the session's title, config options, plan, and usage in place. The Agent reports any changes to those values through the usual updates. A [replay](/protocol/v2/draft/session-setup#replay-contents) or a subsequent fork includes only the remaining history, even after an Agent restart.
+
+## Agent-initiated rewinds
+
+The Agent can rewind on its own, for example when the user runs an undo command. It sends `session_rewound` with a cursor it has already announced. The cursor does not need to advertise `capabilities.rewind` because that field controls which rewinds the Client can request.
+
+The Client applies the update even when it has no request pending. The Agent **SHOULD NOT** initiate a rewind if the Client did not advertise `capabilities.session.rewind`.
+
+## Rewinding while work is running
+
+Before rewinding, the Agent **MUST** cancel any [foreground work](/protocol/v2/draft/prompt-lifecycle#foreground-and-background-work) as if the Client had sent `session/cancel`. The Client sees `idle` with `stopReason: "cancelled"` before `session_rewound`.
+
+If a removed tool call or other entity started background work, the Agent **MUST** stop that work. It **MAY** also stop other background work if it cannot keep that work running across the rewind.
+
+The Agent **MUST** report the end of any work it stops before sending `session_rewound`. If the Agent stops work in a child session, that session goes `idle` with `stopReason: "cancelled"`. The Agent **SHOULD** wait for the work to stop before responding.
+
+## Errors
+
+- `-32002` (Resource not found) means the [session is unknown or inactive](/protocol/v2/draft/error#unknown-sessions) on this connection. The Agent includes the requested ID in `data.sessionId`.
+- `-32602` (Invalid params) applies if the cursor is unknown, belongs to another session, is no longer valid, or lacks `capabilities.rewind`. A [retry](/protocol/v2/draft/overview#retrying-requests) after a successful rewind gets this error because the rewind invalidated the cursor.
+
+The Agent can cancel work before it checks the cursor. Even if the request fails, the Client can receive updates reporting that work has stopped.

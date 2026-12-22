@@ -48,7 +48,7 @@ Subagents are stable in v1 too, where Clients opt in with a capability. In v2 th
 
 Connections drop, and they will drop more often once remote transports arrive. A Client that reconnects can now tell whether a replay was complete and whether its last prompt went through.
 
-- [`replay_complete`](/protocol/v2/session-setup#replay-complete) marks the end of the history replay a Client requests with `session/resume`. Everything the Agent sends for the session between the request and the marker is history, and live updates wait until after it. If the resume fails before the marker arrives, the Client knows the replay was truncated.
+- [`replay_complete`](/protocol/v2/session-setup#replay-complete) tells the Client when the Agent has finished replaying history for `session/resume`. If the session is already active on the connection, the Client can still receive a live update the Agent sent before it received the request. If the resume fails before the marker arrives, the replay is incomplete.
 - [`idempotencyKey`](/protocol/v2/prompt-lifecycle#retrying-a-prompt) on `session/prompt` identifies retries of one submission. A Client that never got a response sends the prompt again with the same key. While the Agent retains the key, it returns the original `messageId` and doesn't insert a second message.
 - [Retry classes](/protocol/v2/overview#retrying-requests) say, for every method, whether it is safe to send again and what a second copy does.
 
@@ -73,7 +73,7 @@ If you built against the July Draft, these are the changes most likely to break 
 - The `session/prompt` response has a required `messageId`.
 - An Agent no longer rejects a prompt because work is active. It inserts the prompt or holds it.
 - The `session/new` and `session/resume` responses carry the session's `availableCommands` next to its `configOptions`.
-- A `session/resume` with replay ends with `replay_complete`.
+- When the Agent finishes a replay, it sends `replay_complete` before the `session/resume` response, even for an empty replay.
 - Every Client handles `subagent_update` and child sessions.
 - `_meta` on an upsert is a patch, batches are gone, and request IDs can't be `null`.
 - Each command has a `type` discriminator, and elicitation string properties no longer have `pattern`.

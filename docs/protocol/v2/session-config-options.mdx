@@ -245,17 +245,17 @@ Option `type` values can be custom or future variants. Custom option types **MUS
 
 ## Setting a config option
 
-The current value of a config option can be changed at any point during a session.
+The Agent **MUST** support `session/set_config_option` when it advertises config options for a session the Client created or resumed. Otherwise, the Client **MUST NOT** call this method.
 
-Agents that advertise config options for a session the Client created or resumed **MUST** support `session/set_config_option` for it. Clients **MUST NOT** call it otherwise and **MUST** only send an advertised `configId`. Agents **MUST** reject an unknown `configId` or invalid value, including an unsupported value `type` or a `type` that doesn't match the option, with `-32602` and leave the configuration unchanged.
+Config options for [child sessions](/protocol/v2/subagents#restricted-methods) are read-only. No child session capability currently permits `session/set_config_option`.
 
-For a [child session](/protocol/v2/subagents#restricted-methods), the child's `capabilities` decide which requests the Client can send. No capability defined today permits `session/set_config_option`, so a child's options are read-only.
+The Client can request a change at any time during an [active session](/protocol/v2/session-setup#session-lifecycle). The Agent **MUST NOT** reject the request solely because [foreground work](/protocol/v2/prompt-lifecycle#foreground-and-background-work) is active.
 
-Whether a change made while foreground work is active applies to that work or only to later work is up to the Agent. The response's `configOptions` is the complete list as of the response, and Clients replace their list with it. It may report a `currentValue` different from the one requested, for example when the Agent adjusted the value or another change applied concurrently. Clients apply responses and `config_option_update` notifications in the order received, each replacing the whole list.
+The Agent decides whether the change applies to work in progress or only to future work. For example, the Agent can accept a model change and finish the current reply with the original model.
 
 ### From the Client
 
-Clients can change a config option value by calling the `session/set_config_option` method:
+The Client **MUST** use a `configId` the Agent advertised for the session. This request sets the `mode` option to `code`.
 
 ```json
 {
@@ -272,25 +272,24 @@ Clients can change a config option value by calling the `session/set_config_opti
 ```
 
 <ParamField path="sessionId" type="SessionId" required>
-  The ID of the session
+  The ID of the active session.
 </ParamField>
 
 <ParamField path="configId" type="string" required>
-  The `configId` of the configuration option to change
+  The ID of the option to change.
 </ParamField>
 
 <ParamField path="type" type='"id" | "boolean"' required>
-  The shape of the value. Use `id` for `select` and other id-based options. Use
-  `boolean` for boolean options.
+  The type of `value`. Use `"id"` for `select` and other options that take a
+  value ID. Use `"boolean"` for `boolean` options.
 </ParamField>
 
 <ParamField path="value" type="string | boolean" required>
-  The new value to set. For `select` options, this **MUST** be one of the values
-  listed in the option's `options` array. For `boolean` options, this **MUST**
-  be a boolean.
+  For a `select` option, the Client **MUST** send a value ID from `options`. For
+  a `boolean` option, the Client **MUST** send `true` or `false`.
 </ParamField>
 
-For boolean options, Clients send `type: "boolean"` with a boolean `value`:
+This request turns on `brave_mode`, a `boolean` option.
 
 ```json
 {
@@ -306,7 +305,9 @@ For boolean options, Clients send `type: "boolean"` with a boolean `value`:
 }
 ```
 
-The Agent **MUST** respond with the complete list of all configuration options and their current values:
+If the `configId` is unknown or the value is invalid, the Agent **MUST** return `-32602` (Invalid params) and leave the configuration unchanged. A value is invalid if the Agent doesn't support its `type` or the option expects a different type.
+
+On success, the Agent **MUST** return the complete `configOptions` list with the values in effect when it responds. Changing one option can affect others. For example, switching models can change which reasoning levels are available.
 
 ```json
 {
@@ -382,11 +383,9 @@ The Agent **MUST** respond with the complete list of all configuration options a
 }
 ```
 
-<Note>
-  The response always contains the **complete** configuration state, so Agents
-  can report dependent changes. For example, changing the model may change the
-  available reasoning options.
-</Note>
+The returned `currentValue` can differ from the requested value if the Agent adjusted it or another change took effect before the response.
+
+The Client applies responses and `config_option_update` notifications in the order they arrive. Each replaces the entire list.
 
 ### From the Agent
 
@@ -479,3 +478,161 @@ This notification also contains the complete configuration state. Common reasons
 - Switching modes after the user approves a completed plan, or as the user's policy allows
 - Falling back to a different model due to rate limits or errors
 - Adjusting available options based on context discovered during execution
+
+## Options before a session exists
+
+Clients can call `session/options` to show a model picker or other options before creating a session. To show options before resuming an existing session, include its `sessionId`.
+
+The Client sends the user's choices as [initial values](#initial-values) in the setup request. The setup response tells the Client which values the session uses.
+
+See the [Session options RFD](/rfds/session-options) for the design.
+
+### Checking support
+
+Agents advertise support with `session.options` in their `initialize` response:
+
+```json highlight={7-9}
+{
+  "jsonrpc": "2.0",
+  "id": 0,
+  "result": {
+    "protocolVersion": 2,
+    "capabilities": {
+      "session": {
+        "options": {}
+      }
+    },
+    "info": {
+      "name": "my-agent",
+      "title": "My Agent",
+      "version": "1.0.0"
+    }
+  }
+}
+```
+
+An Agent that advertises the capability **MUST** implement `session/options` and **MUST** accept `configOptions` on `session/new` and `session/resume`. If `session.options` is omitted or `null`, Clients **MUST NOT** call `session/options` or send `configOptions` on session setup requests.
+
+### Querying options
+
+Clients call `session/options` with the same workspace parameters as `session/new`:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "session/options",
+  "params": {
+    "cwd": "/home/user/project",
+    "additionalDirectories": ["/home/user/shared-lib"]
+  }
+}
+```
+
+<ParamField path="cwd" type="string" required>
+  The working directory the session would use. Must be an absolute path.
+</ParamField>
+
+<ParamField path="additionalDirectories" type="string[]">
+  Additional workspace roots the session would use alongside `cwd`. If a Client
+  includes this field, it **MUST** send an array of absolute paths. Omit the
+  field or send `[]` to use `cwd` as the only workspace root.
+</ParamField>
+
+<ParamField path="sessionId" type="SessionId">
+  The ID of an existing session. Omitted and `null` are equivalent and mean a
+  new session.
+</ParamField>
+
+The request has no `mcpServers` parameter. Agents **SHOULD NOT** connect to MCP servers to answer it.
+
+The response contains the options the session would start with:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+    "configOptions": [
+      {
+        "configId": "model",
+        "name": "Model",
+        "category": "model",
+        "type": "select",
+        "currentValue": "model-1",
+        "options": [
+          { "value": "model-1", "name": "Model 1" },
+          { "value": "model-2", "name": "Model 2" }
+        ]
+      }
+    ],
+    "availableCommands": [
+      {
+        "type": "command",
+        "name": "review",
+        "description": "Review the current changes"
+      }
+    ]
+  }
+}
+```
+
+`configOptions` has the same type and follows the same rules as in the `session/new` response. See [Initial state](#initial-state).
+
+`availableCommands` lists the [slash commands](/protocol/v2/slash-commands) the Agent knows the session would have. It has the same type as in the `session/new` response. The list is advisory. Commands can depend on state the Agent only has once the session exists, such as MCP prompts, so Agents **MAY** return a partial list or omit it. Clients **MUST** use the commands from the setup response and later `available_commands_update` notifications for the session itself.
+
+When `sessionId` names an existing session, the Agent returns the options that `session/resume` would return for the same `cwd` and `additionalDirectories`. The same [working directory rules](/protocol/v2/session-setup#working-directory) apply.
+
+The Agent **MUST NOT** reject `session/options` solely because the session isn't [active](/protocol/v2/session-setup#session-lifecycle) on this connection. If the session does not exist, the Agent **MUST** respond with `-32002` (Resource not found).
+
+When it answers `session/options`, the Agent **MUST NOT** create or resume a session, send `session/update` notifications, add an entry to `session/list`, or change an existing session.
+
+Some Agents only learn their options from a process they start, such as a subprocess that reports its models. Such an Agent **MAY** start that process to answer `session/options`. The same rules apply to the process: it stores no session, writes nothing to the history of the session named by `sessionId`, and adds no entry to `session/list`. Clients **SHOULD NOT** call `session/options` on a timer, because such an Agent can start a process for each call.
+
+The response is a snapshot. The options a session actually starts with are the ones in the setup response.
+
+### Initial values
+
+Clients send initial values in `configOptions` on `session/new` or `session/resume`. If a Client includes `configOptions`, it **MUST** send an array. Omit the field or send `[]` to keep the session's starting values.
+
+Each entry uses the same fields as [`session/set_config_option`](#setting-a-config-option) except `sessionId`. Clients **MUST** include `type` in each entry to describe the value. For the `select` option above, the Client sends `type: "id"` and the ID of the selected model.
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 2,
+  "method": "session/new",
+  "params": {
+    "cwd": "/home/user/project",
+    "additionalDirectories": ["/home/user/shared-lib"],
+    "configOptions": [{ "configId": "model", "type": "id", "value": "model-2" }]
+  }
+}
+```
+
+Clients **SHOULD** send entries in the order the Agent listed them in the `session/options` response or a previous setup response. Selecting a model can change which reasoning levels are available.
+
+#### How the Agent handles initial values
+
+The Agent **MUST** reject the entire setup request with `-32602` (Invalid params) for a malformed entry, a duplicate `configId`, or a value `type` it does not support. These checks apply even when the `configId` is unknown. An entry is malformed if it does not match the [schema](/protocol/v2/schema#initialsessionconfigoption).
+
+If the request passes these checks, the Agent considers each entry in order. It **MUST** ignore an entry if the `configId` is unknown, the option expects a different value type, or the option does not accept the value at that point. Otherwise, it applies the value as it would for `session/set_config_option`.
+
+Suppose the Agent supports only `id` and `boolean` values. Its provider stops offering `model-2` after the Client calls `session/options`. Each row shows a separate setup request for the `model` option.
+
+| `type`      | `value`     | Result               | Reason                                |
+| ----------- | ----------- | -------------------- | ------------------------------------- |
+| `"id"`      | `"model-2"` | Ignore the entry     | The model is no longer available.     |
+| `"boolean"` | `true`      | Ignore the entry     | A `select` option expects an `id`.    |
+| `"boolean"` | `"true"`    | Reject with `-32602` | `"true"` is a string.                 |
+| `"_custom"` | `"model-2"` | Reject with `-32602` | The Agent does not support `_custom`. |
+
+On `session/resume`, the Agent applies the entries to the restored configuration before it replays history for `replayFrom` and before it responds.
+
+#### Setup response and notifications
+
+In the setup response, the Agent **MUST** return the session's current option values in `configOptions`. Clients can match options by `configId` and compare each `currentValue` with the `value` they requested.
+
+- The Agent **SHOULD NOT** send `config_option_update` notifications for these entries on the requesting connection.
+- The Client learns the session ID from the `session/new` response. The Agent **SHOULD NOT** send other `session/update` notifications caused by applying the entries before that response, such as a message that the Agent used a different value. It sends them after the response. See [Initial session state](/protocol/v2/session-setup#initial-session-state).
+- A `session/resume` can reach a session that is active on other connections. The entries change its configuration, so the Agent **SHOULD** send `config_option_update` on those connections, as for any other change. See [From the Agent](#from-the-agent).

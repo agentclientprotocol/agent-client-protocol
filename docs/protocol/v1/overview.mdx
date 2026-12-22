@@ -156,6 +156,15 @@ Agents are programs that use generative AI to autonomously modify code. They typ
 </ResponseField>
 
 <ResponseField
+  name="session/options"
+  post={[<a href="/protocol/v1/schema#session%2Foptions">Schema</a>]}
+>
+  [Get the config options a session would start
+  with](/protocol/v1/session-config-options#options-before-a-session-exists)
+  (requires `agentCapabilities.sessionCapabilities.options` capability).
+</ResponseField>
+
+<ResponseField
   name="session/set_title"
   post={[<a href="/protocol/v1/schema#session%2Fset_title">Schema</a>]}
 >

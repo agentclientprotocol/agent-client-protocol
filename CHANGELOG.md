@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+## [1.26.0](https://github.com/agentclientprotocol/agent-client-protocol/compare/v1.25.0...v1.26.0) - 2026-12-16
+
+### Added
+
+- *(schema)* stabilize session options ([#3133](https://github.com/agentclientprotocol/agent-client-protocol/pull/3133))
+- *(unstable)* add token_usage updates and cumulativeUsage ([#3129](https://github.com/agentclientprotocol/agent-client-protocol/pull/3129))
+
+### Fixed
+
+- *(unstable)* make session rewind v2-only ([#3138](https://github.com/agentclientprotocol/agent-client-protocol/pull/3138))
+
+### Other
+
+- update the Java library page and README entry ([#3136](https://github.com/agentclientprotocol/agent-client-protocol/pull/3136))
+- *(unstable)* describe the v1 Quota exceeded error data by its fields ([#3117](https://github.com/agentclientprotocol/agent-client-protocol/pull/3117))
+
 ## [1.25.0](https://github.com/agentclientprotocol/agent-client-protocol/compare/v1.24.0...v1.25.0) - 2026-12-11
 
 ### Added

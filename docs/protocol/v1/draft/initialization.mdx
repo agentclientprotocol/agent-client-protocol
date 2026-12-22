@@ -316,19 +316,21 @@ The Client opts in to other content types with the following fields. They have t
   Learn more about Session Cursors
 </Card>
 
-#### Session rewind (unstable)
+#### Token usage (unstable)
 
-<ParamField path="session.rewind" type="SessionRewindCapabilities Object">
-  The Client handles `session_rewound` session updates. This field is optional
-  and nullable. Omitting `session` or `rewind`, or setting either to `null`,
+<ParamField path="session.tokenUsage" type="TokenUsageCapabilities Object">
+  The Client handles `token_usage` session updates. This field is optional and
+  nullable. Omitting `session` or `tokenUsage`, or setting either to `null`,
   means unsupported. Supplying `{}` means supported. Agents **MUST NOT** send
-  `session_rewound` without this capability, and **MUST NOT** advertise
-  `capabilities.rewind` on a cursor without it. A Client that advertises it also
-  advertises `session.cursors`.
+  `token_usage` without this capability.
 </ParamField>
 
-<Card icon="rotate-left" horizontal href="/rfds/session-rewind">
-  Learn more about Session Rewind
+<Card
+  icon="coins"
+  horizontal
+  href="/protocol/v1/draft/prompt-turn#token-usage-unstable"
+>
+  Learn more about Token Usage
 </Card>
 
 ### Agent capabilities
@@ -478,10 +480,11 @@ Optionally, they **MAY** support other session methods and notifications by spec
 </ResponseField>
 
 <ResponseField name="options" type="SessionOptionsCapabilities Object">
-  **Unstable.** The [`session/options`](/rfds/session-options) method and
-  `configOptions` on session setup requests are available. Omitted or `null`
-  both mean the Agent does not advertise support. Supplying an empty object
-  means the Agent supports both.
+  The
+  [`session/options`](/protocol/v1/draft/session-config-options#options-before-a-session-exists)
+  method and `configOptions` on session setup requests are available. Omitted or
+  `null` both mean the Agent does not advertise support. Supplying an empty
+  object means the Agent supports both.
 </ResponseField>
 
 <ResponseField name="status" type="SessionStatusCapabilities Object">
