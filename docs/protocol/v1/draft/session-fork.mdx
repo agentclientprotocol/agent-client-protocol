@@ -3,7 +3,7 @@ title: "Session Fork"
 description: "Creating a new session from the history of an existing one"
 ---
 
-The `session/fork` method creates a new session from the history of an existing one. The source session does not change. Clients use a fork to work from a conversation without adding to it, for example to ask for a summary or to edit an earlier message.
+`session/fork` creates a new session from an existing conversation. For example, to edit an earlier prompt, the Client forks just before that prompt and sends the revised text in the new session.
 
 `session/fork` is unstable. See the [RFD](/rfds/session-fork).
 
@@ -94,33 +94,42 @@ The response can also include the new session's initial mode and configuration o
 
 ## The new session
 
-The new session is active on the connection once the Agent responds. The Client can send `session/prompt` to it right away, without calling `session/load` or `session/resume` first.
+The new session is active on the connection as soon as the Agent responds. The Client can send `session/prompt` without calling `session/load` or `session/resume` first.
 
-The response carries none of the copied history. A Client that shows that history calls [`session/load`](/protocol/v1/draft/session-setup#loading-sessions) for the new session, when the Agent supports `loadSession`. `session/resume` does not replay history, so Agents that advertise `sessionCapabilities.fork` **SHOULD** also advertise `loadSession`. The new session's message IDs can differ from the source session's. The replay gives the Client the history with the new session's IDs and cursors.
+The response does not include the copied history. If the Agent supports `loadSession`, the Client can call [`session/load`](/protocol/v1/draft/session-setup#loading-sessions) with the new session's ID to replay that history. Message IDs in the replay can differ from those in the source session.
 
-- The source session does not change, and its cursors stay valid.
-- The new session does not inherit the source session's cursors. The Client learns the new session's cursors from `cursor_update` notifications on the new session, for example in that replay.
+`session/resume` does not replay history, so Agents that advertise `sessionCapabilities.fork` **SHOULD** also advertise `loadSession`.
+
+The new session does not inherit the source session's cursors. If the same `cursorId` appears in both sessions, it identifies a separate cursor in each. The Client learns the new session's cursors from `cursor_update` notifications for that session.
 
 ## The fork point
 
-A fork copies the source session's history up to one position, called the fork point. The new session starts with everything before the fork point and nothing after it.
+The fork point is a position in the source session's history. The new session starts with all the history before that point and nothing after it. Forking leaves the source session and its cursors unchanged.
 
 `cursorId` is optional. Omitted and `null` are equivalent.
 
 ### Forking at a cursor
 
-With a `cursorId`, the fork point is the position of that [session cursor](/protocol/v1/draft/prompt-turn#session-cursors-unstable), and the new session's history is the source session's history before the cursor. The Client sends only a cursor that advertises `capabilities.fork`, as the session cursor rules require. The Agent sends cursors only to Clients that advertise `clientCapabilities.session.cursors`.
+To choose the fork point, the Client sends a `cursorId` from the source session. Only [session cursors](/protocol/v1/draft/prompt-turn#session-cursors-unstable) that currently advertise `capabilities.fork` are valid. The fork point stays fixed as the source session continues.
 
+For example, the Agent announces a cursor anchored `after` its first reply. The Client sends a second prompt and then forks at that cursor. The copied history ends with the first reply.
+
+- The Agent sends cursors only to Clients that advertise `clientCapabilities.session.cursors`.
 - Clients **SHOULD** send a `cursorId` when they hold a cursor that advertises `capabilities.fork` for the position they want.
 - Agents that advertise `sessionCapabilities.fork` **SHOULD** announce a cursor with `capabilities.fork` for the end of the session each time a prompt turn ends and at the end of a replay. When a prompt turn ends, the Agent sends the `cursor_update` before the `session/prompt` response. That cursor is anchored `after` the last entity in the session.
-- To fork at the end of the session, Clients send the cursor anchored `after` the last entity they hold. Clients that hold no such cursor omit `cursorId`.
-
-The fork point does not move when the source session continues. A fork at the end cursor copies the history up to the point where the Agent announced it, also after later prompt turns.
+- To fork at the end of the history they've seen, Clients send a cursor anchored `after` the last entity they hold. If they have no such cursor, they [omit `cursorId`](#forking-without-a-cursor).
 
 ### Forking without a cursor
 
-- Without a `cursorId`, the Agent chooses the position to fork at. It **MUST NOT** reject the request only because it has no `cursorId`, and it **SHOULD** fork at the latest position it can. The response does not report the position.
-- While a prompt turn is running on the source session, the Agent **MAY** reject a request without a `cursorId`. When it accepts, the new session can contain all, part, or none of that turn.
+The Agent **MUST NOT** reject a request solely because it has no `cursorId`.
+
+Without a `cursorId`, the Agent chooses the fork point and **SHOULD** use the latest available position. When no work is running, this is the end of the history the Agent holds for the source session.
+
+For example, suppose no work is running and the Agent's history contains two replies. The recommended fork includes both replies, even if the Client has seen only the first.
+
+While a prompt turn is running on the source session, the Agent **MAY** reject a request without a `cursorId`. A successful fork can include all, part, or none of that turn.
+
+The response does not report the fork point. If the Agent supports `loadSession`, the Client can [replay the new session](#the-new-session) to see what the Agent copied.
 
 ## Errors
 

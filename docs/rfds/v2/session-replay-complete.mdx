@@ -59,7 +59,7 @@ After the Agent sends every update it selected for a replay, it sends one `sessi
 }
 ```
 
-The variant has no required fields. It accepts `_meta` like every other update.
+The only required field in `params.update` is `sessionUpdate`, set to `"replay_complete"`. The `_meta` field is optional.
 
 Rules:
 
@@ -70,17 +70,15 @@ Rules:
 
 The marker does not make the session [active](/protocol/v2/session-setup#session-lifecycle). A session that was not active before the request becomes active with the successful response, so `session/prompt` still fails with `-32002` until then.
 
-### Only history before the marker
+### Live updates during replay
 
-From the time the Agent receives the replay request until it sends `replay_complete`, each `session/update` it sends for that session **MUST** be [replayed history](/protocol/v2/session-setup#replay-contents).
+Once the Agent receives the replay request, it **MUST** hold live `session/update` notifications for that session until it sends `replay_complete`. This includes notices, changes to configuration options or available commands, and [current-state updates](/protocol/v2/session-setup#current-state-synchronization).
 
-The Agent holds every other update for the session in this window and sends it after the marker. Examples are the chunks of a message that is still streaming, `notice`, `available_commands_update`, `config_option_update`, and `state_update`.
+For example, the Agent **SHOULD NOT** [replay earlier changes to the session title](/protocol/v2/session-setup#replay-contents). If the user renames the session during replay, a `session_info_update` with the new title is a live update. The Agent sends it after `replay_complete`.
 
-On an already-active session, a live update the Agent sent before it received the request can still be in flight. The Client cannot use the time it sent `session/resume` to distinguish that update from replay. For example, a live-only `user_message` can arrive just before the marker for an empty replay.
+Foreground work can continue during replay. For example, if a message is still streaming, the Agent replays the content so far and sends new chunks after `replay_complete`. The chunks carry the same `messageId` so the Client can append them to the replayed message. A tool call that is still running keeps its live status.
 
-[Current-state synchronization](/protocol/v2/session-setup#current-state-synchronization) already follows any requested replay, so it follows the marker. This RFD does not change it.
-
-Foreground work that is still running during a resume is split at a cut point. The updates up to the cut are history and come before the marker. The rest comes after it. Chunks are keyed by `messageId`, so the later chunks append to the replayed message. A replayed tool call whose work is still running keeps its live status, as Replay Contents already allows.
+The Client cannot assume that every update it receives while waiting for `replay_complete` belongs to the replay. If the session is already active on the connection, the Agent might have sent a live update before it received `session/resume`. For example, a live `user_message` can arrive just before `replay_complete` even when the replay is empty.
 
 Agent requests such as `session/request_permission` and `elicitation/create` are not history, so they **SHOULD** also wait until after the marker. This includes a pending request that the Agent reestablishes after a connection loss. A Client applies the `toolCall` of a permission request's `tool_call` subject like a `tool_call_update`, so replayed updates that arrive after the request could overwrite that newer state.
 

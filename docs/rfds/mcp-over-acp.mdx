@@ -58,11 +58,26 @@ The client checks the agent's ACP MCP capability, then includes a declaration in
 
 The provider generates the opaque `serverId`. A server ID identifies one registration for the lifetime of the ACP connection and must not be rebound to a different registration, including after removal. The same registration may be offered to multiple ACP sessions; distinct offerings use distinct server IDs rather than hidden per-MCP-connection catalogs.
 
-The provider must be ready to serve requests when it publishes the declaration. An agent may invoke tools or discover the server before returning the ACP session ID. Those requests carry no `sessionId`. See [Requests without attribution](#requests-without-attribution).
+The provider must be ready to serve requests when it publishes the declaration. An agent may invoke tools or discover the server before returning the ACP session ID. Those requests carry no `sessionId`. A provider that needs to know which session they are for declares a separate `serverId` for each session. See [Choosing a server ID](#choosing-a-server-id).
 
 Only the owning provider claims requests for its registered IDs. Intermediaries without a matching registration forward the request. If no provider can resolve the ID, the final recipient returns `-32002` (Resource not found).
 
 A declaration is a reference to a registration, not a remote allocation request. This RFD adds no server-update or unadvertisement method. The provider owns the registration's local lifetime: releasing it rejects future requests and cancels outstanding work. Closing the ACP connection releases all its registrations. Merely omitting a previously declared server from a later setup request does not revoke a registration used by another session.
+
+### Choosing a server ID
+
+The provider chooses each `serverId`. How many it needs depends on its tools:
+
+- A server that works the same way in every session can use one `serverId` for all of them.
+- A provider whose tools depend on the session SHOULD declare a separate `serverId` for each session. For example, a provider might offer different tools for each session's working directory.
+
+With separate IDs, the provider can tell which session a request is for before it knows the session ID. Agents often send `server/discover` and `tools/list` before they respond to `session/new`. Those requests have no `sessionId`, but their `serverId` is the one that the provider declared in that `session/new` request.
+
+Separate IDs also stop an agent from reusing one session's tool list in another. MCP clients can [cache](https://modelcontextprotocol.io/specification/2026-07-28/server/utilities/caching) the results of `server/discover` and of list requests by method and parameters. If two sessions share a `serverId`, the second session can get the tool list that was cached for the first.
+
+A separate ID does not need a separate process or connection. The provider can register the same implementation under each ID, and declare the same ID again when the session is loaded or resumed.
+
+A child session can inherit the servers of its parent. The `serverId` then covers both the session that declared the server and the children that inherit it. See [Child sessions](#child-sessions).
 
 ### Capability advertising
 
@@ -275,15 +290,26 @@ The link runs one way, from an MCP request to a tool call. A tool call that the 
 - A provider MUST NOT reject or delay a request because `toolCallId` is missing or names a tool call it does not know. Many requests are not part of a tool call, and the agent's report can arrive after the request. The provider can keep the association and apply it when the tool call is reported.
 - A provider MUST NOT treat either field as permission to run a request, as a key for deduplicating requests, or as a sign that a tool call started or finished. The status of a tool call comes from `session/update`.
 
+### Child sessions
+
+An agent can give a [child session](/protocol/v1/subagents) the MCP servers of its parent. Requests from the child then have the same `serverId` as requests from the parent. Only `sessionId` shows which one made a request.
+
+Some providers treat a child differently from its parent. For example, a provider might run the child's tool calls in another directory, or let the child use fewer tools. Such a provider checks the `sessionId` of each `tools/call` request, and can reject a request that has none.
+
+A provider SHOULD NOT rely on the tool list to limit what a child can do, because the child might never request a list of its own. Some agents give the child the list that the parent already has. Others request the list again without saying that it is for the child. Instead, the provider checks each `tools/call` request and refuses the calls that the child is not allowed to make.
+
+If an agent does not expose a child as a session, the child has no session ID. The provider then cannot tell the child's requests apart from the parent's.
+
 ### Requests without attribution
 
 Some requests have no session to name. An agent can discover a server once and share the result between sessions. A request the agent sends while it handles a setup request comes before the session is active. An [HTTP client](#proxying-and-http-adaptation) does not say which session it is working for.
 
-A provider that rejects every request without a `sessionId` therefore also rejects discovery during session setup, and every request from an agent that sends no attribution. A provider that needs a session for those requests declares a separate `serverId` in each session setup request. The `serverId` then identifies the session the server was declared to. It cannot identify a child session that uses the server. `sessionId` adds that.
+A provider that rejects every request without a `sessionId` therefore also rejects discovery during session setup, and every request from an agent that sends no attribution. A provider that needs to know the session for those requests declares a [separate `serverId` for each session](#choosing-a-server-id).
 
 ### Alternatives considered
 
 - **A required scope on every request.** `elicitation/create` requires exactly one of `sessionId` or the `requestId` of a pending request. That fits a request the user has to answer. An HTTP adapter or a discovery request can have no session, and many providers can serve those requests anyway. A required field would make the agent invent a session for them. With optional fields, only a provider that needs the session rejects the request.
+- **The ID of the pending setup request.** An agent could name the `session/new` request that it is still handling, as `elicitation/create` can with `requestId`. An elicitation needs that ID because nothing else links it to a client request. An `mcp/message` request already has a link, because the setup request declares its `serverId`. The field would also be optional, so a provider would still need separate server IDs for agents that do not send it. A tool list that depends on the field could be cached and reused for the wrong session, because the field is not part of the MCP request. Child sessions would not benefit, because no client request creates them.
 - **A required report before the request.** If `toolCallId` had to name a tool call the provider has already seen, the provider could reject an unknown ID. Some agents report tool calls and run them on separate paths, so the rule would make them delay the request or drop the field. The provider still could not tell a late report from one that never comes. Reporting first is a SHOULD instead.
 - **Matching a request to a tool call by name and arguments.** A client could compare the tool name and arguments of a request with the raw input of the tool calls the agent reports. The agent chooses the title and raw input it reports, and can leave the raw input out. Two concurrent calls can have the same name and arguments.
 - **A session ID in the tool's arguments.** The model would have to copy the value correctly on every call. The value would say which session to act on, not which session made the call.
@@ -403,7 +429,9 @@ Tool lists vary by explicit server identity and authorization scope, not hidden 
 
 The Rust implementation uses each ACP version's unstable `MessageMcpRequest`, `MessageMcpResponse`, `MessageMcpNotification`, `McpError`, and `McpRequestId` schema types. The v1 and v2 response and error types are defined independently so either version can evolve without changing the other. Their JSON representation is currently the same.
 
-`sessionId` and `toolCallId` are fields of each version's `MessageMcpRequest`. No implementation sends or checks them yet. An unpublished prototype test against the Claude Code adapter showed that an HTTP adapter can produce them. A `PreToolUse` hook records the session of each tool-use ID, and Claude Code puts that ID in the `_meta` of `tools/call`. With a parent session and two concurrent child sessions that call the same tool on one server, each request named the session and tool call that the adapter reported in `session/update`.
+`sessionId` and `toolCallId` are fields of each version's `MessageMcpRequest`. The Claude Code and Codex adapters send both on `tools/call` requests, including those from child sessions, through the HTTP adapter of the TypeScript SDK. Each adapter gets the values from the `_meta` of the `tools/call` request. Codex puts its thread and call IDs there. Claude Code puts the tool-use ID there but no session, so its adapter records which session each tool use belongs to.
+
+Neither adapter sends the fields on `server/discover` or `tools/list`, because Claude Code and Codex do not say which session these requests are for. In tests with `claude-agent-sdk` 0.3.353 and Codex 0.179.0, both adapters sent these requests for a new session before they responded to `session/new`. Claude Code's subagents reused the tool list of the root session. Codex's subagents requested the list again without naming a session.
 
 The SDK's target API separates a reusable `McpService` from each owned operation. A `McpRequestContext` supplies logical/server identity, validated metadata and capabilities, cancellation, and request-scoped notifications. A backend factory is an explicit adapter for implementations that need per-operation construction, not a requirement imposed by stateless MCP. Integration adapters must supervise any tasks spawned by their underlying library, not assume dropping a wrapper joins detached handlers.
 

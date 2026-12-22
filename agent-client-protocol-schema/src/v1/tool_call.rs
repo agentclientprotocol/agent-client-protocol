@@ -572,13 +572,20 @@ impl From<Diff> for ToolCallContent {
     }
 }
 
-/// A display-only reference to another session that this tool call operates on,
-/// such as a subagent it created, delegated to, or is waiting on.
+/// A display-only reference to a session the tool call operates on.
 ///
-/// The referenced session must already be known to the Client through ordinary
-/// session setup or a `subagent_update` announcement. The reference does not
-/// establish ownership, grant any Client-initiated controls, or report that the
-/// referenced session received or finished any work.
+/// For example, a tool call that waits for several subagents can include
+/// one reference for each child.
+///
+/// The Client already knows the session ID from session setup or a
+/// `subagent_update` announcement, with one exception. A replayed tool call
+/// can keep the recorded ID of an unavailable session.
+///
+/// A reference does not announce a session, establish ownership, or give
+/// the Client control over it. It does not show whether the session received
+/// or finished any work.
+///
+/// See protocol docs: [Sessions](https://agentclientprotocol.com/protocol/v1/tool-calls#sessions)
 #[serde_as]
 #[skip_serializing_none]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
