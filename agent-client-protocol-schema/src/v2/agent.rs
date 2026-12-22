@@ -3686,8 +3686,9 @@ impl SessionInfo {
 ///
 /// Only available if the Agent supports the `session.title` capability.
 ///
-/// The session does not need to be active on the connection, so Clients can rename sessions
-/// they found through `session/list`. A session that does not exist gets `-32002`.
+/// The Agent MUST NOT reject the request solely because the session isn't
+/// active on this connection. A session that does not exist gets `-32002`
+/// (Resource not found).
 ///
 /// The Agent responds once it has stored the title. After that, the Agent SHOULD NOT
 /// replace the title with one it generates.
@@ -8064,8 +8065,9 @@ pub enum ClientRequest {
     ///
     /// This method is only available if the Agent advertises the `session.title` capability.
     ///
-    /// The session does not need to be active on the connection. The Agent stores the title
-    /// and returns the title it stored, which can differ from the requested one.
+    /// The Client can use an ID from `session/list` without resuming the
+    /// session first. The Agent returns the title it stored, which can differ
+    /// from the requested title.
     SetSessionTitleRequest(Box<SetSessionTitleRequest>),
     /// Resumes an existing session.
     ///

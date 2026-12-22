@@ -99,9 +99,11 @@ The request is the same in v1 and v2:
 ```
 
 <ParamField path="sessionId" type="SessionId" required>
-  The session to rename. The session does not need to be loaded on the current
-  connection. Clients can rename any session the Agent would return from
-  `session/list`.
+  The ID of the session to rename. The Client can use an ID from `session/list`
+  without opening the session first. The [v1
+  guide](/protocol/v1/session-titles#errors) and [v2
+  guide](/protocol/v2/session-titles#errors) explain when the Agent can refuse a
+  rename.
 </ParamField>
 
 <ParamField path="title" type="string" required>
