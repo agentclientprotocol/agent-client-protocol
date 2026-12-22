@@ -1506,7 +1506,11 @@ impl NewSessionResponse {
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
 pub struct ForkSessionRequest {
-    /// The ID of the session to fork.
+    /// The ID of the source session.
+    ///
+    /// The Agent MUST NOT reject the request solely because the source session
+    /// isn't active on this connection. If the source session does not exist,
+    /// the Agent returns `-32002` (Resource not found).
     pub session_id: SessionId,
     /// **UNSTABLE**
     ///
@@ -2586,12 +2590,16 @@ pub struct SessionOptionsRequest {
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-null" = true)))]
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub additional_directories: Vec<AbsolutePath>,
-    /// An existing session to get options for.
+    /// The ID of an existing session.
     ///
-    /// Optional. Omitted and `null` are equivalent and mean a new session. When present,
-    /// the Agent returns what `session/resume` with the same `cwd` and
-    /// `additionalDirectories` would return, with the same `cwd` rules. If the session
-    /// does not exist, the Agent MUST respond with `-32002`.
+    /// Optional. Omitted and `null` are equivalent and mean a new session.
+    /// For an existing session, the Agent returns the options that `session/resume`
+    /// would return for the same `cwd` and `additionalDirectories`. The same `cwd`
+    /// rules apply.
+    ///
+    /// The Agent MUST NOT reject the request solely because the session isn't
+    /// active on this connection. If the session does not exist, the Agent MUST
+    /// respond with `-32002` (Resource not found).
     #[serde(default)]
     pub session_id: Option<SessionId>,
     /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
@@ -2630,7 +2638,8 @@ impl SessionOptionsRequest {
         self
     }
 
-    /// Sets the existing session to get options for. Unset means a new session.
+    /// Sets the [session ID](#structfield.session_id) to query. Leave it unset
+    /// to get options for a new session.
     #[must_use]
     pub fn session_id(mut self, session_id: impl IntoOption<SessionId>) -> Self {
         self.session_id = session_id.into_option();
