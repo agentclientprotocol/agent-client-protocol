@@ -66,7 +66,7 @@ If `session.fork` is omitted or `null`, the Agent does not support forking sessi
 
 Clients fork a session by calling `session/fork` with:
 
-- The [Session ID](/protocol/v2/draft/session-setup#session-id) of the source session
+- The [session ID](/protocol/v2/draft/session-setup#session-id) of the source session. The Client can use an ID from [`session/list`](/protocol/v2/draft/session-list) without resuming the source session first.
 - Optionally, a `cursorId` that names the [fork point](#the-fork-point)
 - The [working directory](/protocol/v2/draft/session-setup#working-directory), [MCP servers](/protocol/v2/draft/session-setup#mcp-servers), and, when supported, [additional workspace roots](/protocol/v2/draft/session-setup#additional-workspace-roots), [system prompt](/protocol/v2/draft/session-setup#system-prompt), and [initial config option values](/protocol/v2/draft/session-setup#initial-config-option-values) for the new session
 
@@ -131,7 +131,9 @@ The fork point does not move when the source session continues. A fork at the en
 
 ## Errors
 
-- `session/fork` of a session that does not exist gets `-32002`. The source session doesn't have to be active on the connection. See [Errors](/protocol/v2/draft/error#unstable-features).
+The Agent **MUST NOT** reject `session/fork` solely because the source session isn't [active](/protocol/v2/draft/session-setup#session-lifecycle) on this connection.
+
+- If the source session does not exist, the Agent returns `-32002` (Resource not found). See [Errors](/protocol/v2/draft/error#unstable-features).
 - An invalid `cursorId` gets `-32602` (Invalid params). See [Session cursors](/protocol/v2/draft/prompt-lifecycle#session-cursors-unstable).
 - The Agent can reject a fork with options it does not support, for example a working directory that differs from the source session's.
 - A child session can't be forked. See [Forking the parent](/protocol/v2/draft/subagents#forking-the-parent-unstable).

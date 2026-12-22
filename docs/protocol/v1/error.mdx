@@ -56,7 +56,7 @@ This applies to `session/prompt`, `session/set_mode` and `session/set_config_opt
 
 [`session/set_title`](/protocol/v1/session-titles#errors) is an exception. The Agent doesn't require the session to be active on this connection. A session that does not exist still gets `-32002`.
 
-`session/options` with a `sessionId` is another exception. The session has to exist, but it doesn't have to be active on the connection. If it does not exist, the Agent **MUST** respond with `-32002`. See [Querying options](/protocol/v1/session-config-options#querying-options).
+[`session/options`](/protocol/v1/session-config-options#querying-options) with a `sessionId` is another exception. The Agent doesn't require the session to be active on this connection. If the session does not exist, the Agent **MUST** respond with `-32002`.
 
 A [child session](/protocol/v1/subagents) that the Agent announced with `subagent_update` is not an unknown session, although the Client did not create, load, or resume it. `session/cancel` can name a child as [Restricted methods](/protocol/v1/subagents#restricted-methods) describes. Agents **SHOULD** reject any other request that names a child with `-32602`.
 

@@ -710,12 +710,16 @@ paths. Omit the field or send `[]` to use `cwd` as the only workspace root.
   The working directory the session would use. Must be an absolute path.
 </ResponseField>
 <ResponseField name="sessionId" type={<><span><a href="#sessionid">SessionId</a></span><span> | null</span></>} >
-  An existing session to get options for.
+  The ID of an existing session.
 
-Optional. Omitted and `null` are equivalent and mean a new session. When present,
-the Agent returns what `session/resume` with the same `cwd` and
-`additionalDirectories` would return, with the same `cwd` rules. If the session
-does not exist, the Agent MUST respond with `-32002`.
+Optional. Omitted and `null` are equivalent and mean a new session.
+For an existing session, the Agent returns the options that `session/resume`
+would return for the same `cwd` and `additionalDirectories`. The same `cwd`
+rules apply.
+
+The Agent MUST NOT reject the request solely because the session isn't
+active on this connection. If the session does not exist, the Agent MUST
+respond with `-32002` (Resource not found).
 
 </ResponseField>
 
