@@ -1491,12 +1491,16 @@ impl NewSessionResponse {
 ///
 /// This capability is not part of the spec yet, and may be removed or changed at any point.
 ///
-/// Request parameters for forking an existing session.
+/// Parameters for [forking a session](https://agentclientprotocol.com/protocol/v2/draft/session-fork)
+/// with an Agent that advertises `session.fork`.
 ///
-/// Creates a new session from the history of an existing one. The source session
-/// does not change.
+/// The Agent MUST copy all of the source session's history before the fork
+/// point and nothing after it. The Agent MUST NOT change the source session
+/// or invalidate its cursors as part of the fork.
 ///
-/// Only available if the Agent supports the `session.fork` capability.
+/// For requests on the new session, the Agent MUST NOT accept a `cursorId`
+/// it issued only for the source session. If the same `cursorId` appears
+/// in both sessions, it identifies a separate cursor in each.
 #[cfg(feature = "unstable_session_fork")]
 #[serde_as]
 #[skip_serializing_none]
@@ -1516,18 +1520,19 @@ pub struct ForkSessionRequest {
     ///
     /// This capability is not part of the spec yet, and may be removed or changed at any point.
     ///
-    /// The session cursor to fork at. The new session's history is the source
-    /// session's history before the cursor.
+    /// The ID of the cursor that marks the fork point. If the Agent accepts
+    /// a `cursorId`, it MUST fork at the cursor's original position, even if
+    /// the source session now contains later messages.
     ///
-    /// Optional. Omitted and `null` are equivalent. Without it, the Agent chooses
-    /// the position to fork at. The Agent MUST NOT reject the request only
-    /// because it has no `cursorId`, and SHOULD fork at the latest position it
-    /// can. Clients SHOULD send it when they hold a cursor that advertises
+    /// Optional. Omitted and `null` are equivalent. The Agent MUST NOT reject
+    /// a request solely because it has no `cursorId`. Without a `cursorId`, the
+    /// Agent chooses the fork point and SHOULD fork at the latest position it can.
+    ///
+    /// Clients SHOULD send a `cursorId` when they have a cursor that advertises
     /// `capabilities.fork` for the position they want.
-    ///
     /// Clients MUST only send the ID of a cursor that the Agent announced on the
     /// source session and that currently advertises `capabilities.fork`. The Agent
-    /// rejects any other ID with `-32602`.
+    /// rejects any other ID with `-32602` (Invalid params).
     #[cfg(feature = "unstable_session_cursors")]
     #[serde(default)]
     pub cursor_id: Option<CursorId>,
@@ -1613,13 +1618,13 @@ impl ForkSessionRequest {
     ///
     /// This capability is not part of the spec yet, and may be removed or changed at any point.
     ///
-    /// The session cursor to fork at. Without it, the Agent chooses the position
-    /// to fork at.
+    /// Sets the [cursor ID](#structfield.cursor_id) for the fork point.
+    /// Leave it unset to let the Agent choose the position.
     ///
-    /// Clients SHOULD send it when they hold a cursor that advertises
-    /// `capabilities.fork` for the position they want. Clients MUST only send the
-    /// ID of a cursor that the Agent announced on the source session and that
-    /// currently advertises `capabilities.fork`.
+    /// Clients SHOULD send a `cursorId` when they have a cursor that advertises
+    /// `capabilities.fork` for the position they want.
+    /// Clients MUST only send the ID of a cursor that the Agent announced on the
+    /// source session and that currently advertises `capabilities.fork`.
     #[cfg(feature = "unstable_session_cursors")]
     #[must_use]
     pub fn cursor_id(mut self, cursor_id: impl IntoOption<CursorId>) -> Self {
@@ -1676,10 +1681,11 @@ impl ForkSessionRequest {
 ///
 /// This capability is not part of the spec yet, and may be removed or changed at any point.
 ///
-/// Response from forking an existing session.
+/// Result of `session/fork`. The new session is active on this connection.
 ///
-/// The new session is active once the Agent responds. The response carries none
-/// of the copied history. A Client that shows it calls `session/resume` with `replayFrom` for the new session.
+/// The response does not include the copied history. To replay it, the Client
+/// calls `session/resume` with the new session's ID and `replayFrom` set to
+/// `{ "type": "start" }`.
 #[cfg(feature = "unstable_session_fork")]
 #[serde_as]
 #[skip_serializing_none]
@@ -1690,7 +1696,7 @@ impl ForkSessionRequest {
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
 pub struct ForkSessionResponse {
-    /// Unique identifier for the newly created forked session.
+    /// The ID of the new session.
     pub session_id: SessionId,
     /// Initial session configuration options.
     ///
@@ -8015,18 +8021,15 @@ pub enum ClientRequest {
     ///
     /// This capability is not part of the spec yet, and may be removed or changed at any point.
     ///
-    /// Forks an existing session to create a new independent session.
+    /// Creates an independent session from the history before the
+    /// [fork point](https://agentclientprotocol.com/protocol/v2/draft/session-fork#the-fork-point).
     ///
-    /// This method is only available if the Agent advertises the `session.fork` capability.
+    /// Clients can call `session/fork` only if the Agent advertises
+    /// `session.fork`.
     ///
-    /// The new session's history is the source session's history before the fork
-    /// point. The source session does not change.
-    ///
-    /// As with `session/new`, the forked session is active once the Agent responds,
-    /// set up with the request's `cwd`, `additionalDirectories`, and `mcpServers`.
-    /// The Client can prompt it without calling `session/resume` first. The response
-    /// carries none of the copied history. A Client that shows it calls
-    /// `session/resume` with `replayFrom` for the new session.
+    /// The new session uses the request's `cwd`, `additionalDirectories`, and
+    /// `mcpServers`. Once the Agent responds, the Client can send `session/prompt`
+    /// without calling `session/resume` first.
     ForkSessionRequest(Box<ForkSessionRequest>),
     /// **UNSTABLE**
     ///

@@ -1040,7 +1040,8 @@ the session. The Agent can stop accepting a cursor at any time. It **SHOULD** th
 send a `cursor_update` that clears the cursor's `capabilities`, if the session is
 active on a connection.
 
-A fork leaves the source session's cursors intact. A
+The Agent **MUST NOT** invalidate the source session's cursors as part of a
+[fork](/protocol/v2/draft/session-fork#the-fork-point). A
 [rewind](/protocol/v2/draft/session-rewind#applying-a-rewind) invalidates the
 cursor named in `session_rewound` and every cursor anchored to a removed entity.
 The Client discards those cursors when it receives `session_rewound`. The Agent
