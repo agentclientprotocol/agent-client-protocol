@@ -229,10 +229,11 @@ The Agent can replay each entity's updates or only its current state, for exampl
 
 A replayed tool call whose work is no longer running or waiting **SHOULD** have a final status (`completed`, `failed`, or `cancelled`). Work that is still running after resuming keeps its live status and continues with live updates.
 
+Agents **SHOULD NOT** replay historical `usage_update`, `session_info_update`, `config_option_update`, or `available_commands_update` notifications. An old update can overwrite a newer value the Client already has. For current values, see [session info and usage](#current-state-synchronization) and [configuration options and available commands](#initial-session-state).
+
 Replay does not include:
 
 - Historical `state_update` notifications. See [Current-State Synchronization](#current-state-synchronization).
-- Historical `usage_update`, `session_info_update`, `config_option_update`, and `available_commands_update` notifications. They describe past values and **SHOULD NOT** be replayed. See [Current-State Synchronization](#current-state-synchronization).
 - [Notices](/protocol/v2/draft/prompt-lifecycle#session-notices), which are live-only and **SHOULD NOT** be replayed. If the condition is still relevant after resuming, the Agent **MAY** send a new notice.
 - [Prompt suggestions](/protocol/v2/draft/prompt-lifecycle#prompt-suggestions-unstable), which are live-only and **SHOULD NOT** be replayed. A resumed session starts with an empty list of suggestions, and the Agent **MAY** send a new `prompt_suggestions_update` after resuming.
 - [`token_usage`](/protocol/v2/draft/prompt-lifecycle#token-usage-unstable) updates. Each one reports new usage, so Agents **SHOULD NOT** send them again. An Agent that reports a session's total sends it in the [`cumulativeUsage`](/protocol/v2/draft/prompt-lifecycle#cumulative-token-usage-unstable) of a current `usage_update`.
@@ -376,18 +377,20 @@ For each `session/resume` request with a `replayFrom` cursor, the Agent marks th
 }
 ```
 
-The update has no required fields.
+The only required field in `params.update` is `sessionUpdate`, set to `"replay_complete"`. The `_meta` field is optional.
 
 - The Agent **MUST** send `replay_complete` exactly once on the session named in the request, after the last replayed update and before the response.
 - The Agent **MUST** send it for an empty replay too. It is then the first `session/update` the Agent sends for that session after it receives the request.
 - The Agent **MUST NOT** send it when `replayFrom` is omitted or `null`, or for `session/new`.
 - The Agent **MUST NOT** send it when it cannot finish the replay.
 
-From the time the Agent receives the replay request until it sends `replay_complete`, each `session/update` it sends for that session **MUST** be [replayed history](#replay-contents). The Agent holds every other update for the session and sends it after `replay_complete`. Examples are the chunks of a message that is still streaming, `notice`, `available_commands_update`, `config_option_update`, and the updates of [current-state synchronization](#current-state-synchronization).
+Once the Agent receives the replay request, it **MUST** hold live `session/update` notifications for that session until it sends `replay_complete`. This includes notices, changes to configuration options or available commands, and [current-state updates](#current-state-synchronization).
 
-Sending `session/resume` does not mark the start of replay for the Client. If that session is already active on the connection, a live `user_message` the Agent sent before it received the request can arrive after the Client sent it. The Client can therefore receive that message just before `replay_complete` even if the replay was empty.
+For example, the Agent **SHOULD NOT** [replay earlier changes to the session title](#replay-contents). If the user renames the session during replay, a `session_info_update` with the new title is a live update. The Agent sends it after `replay_complete`.
 
-Foreground work that is still running during a resume is split at a cut point. The updates up to the cut are history and come before `replay_complete`. The rest comes after it. Chunks are keyed by `messageId`, so the later chunks append to the replayed message.
+Foreground work can continue during replay. For example, if a message is still streaming, the Agent replays the content so far and sends new chunks after `replay_complete`. The chunks carry the same `messageId` so the Client can append them to the replayed message.
+
+The Client cannot assume that every update it receives while waiting for `replay_complete` belongs to the replay. If the session is already active on the connection, the Agent might have sent a live update before it received `session/resume`. For example, a live `user_message` can arrive just before `replay_complete` even when the replay is empty.
 
 Agent requests such as `session/request_permission` and `elicitation/create` are not history, so they **SHOULD** also wait until after `replay_complete`. This includes a pending request that the Agent reestablishes after a connection loss. A Client applies the `toolCall` of a permission request's [`tool_call` subject](/protocol/v2/draft/tool-calls#requesting-permission) like a `tool_call_update`, so replayed updates that arrive after the request could overwrite that newer state.
 
@@ -599,7 +602,9 @@ Content delivered at system level carries more weight with the model than user t
 
 ## Initial config option values
 
-Agents that advertise `session.options` accept a `configOptions` list on `session/new`, `session/resume`, and, when supported, `session/fork`. The Agent applies the entries in order, as if the Client had called `session/set_config_option` for each one after setup, and returns the resulting values in the response. Clients can get the options and allowed values before setup with `session/options`. See [Options before a session exists](/protocol/v2/draft/session-config-options#options-before-a-session-exists).
+When the Agent advertises `session.options`, the Client can call [`session/options`](/protocol/v2/draft/session-config-options#options-before-a-session-exists) to see which options and values are available before setup.
+
+The Client sends [initial values](/protocol/v2/draft/session-config-options#initial-values) in `configOptions` on `session/new` or `session/resume`. If the Agent supports `session/fork`, the Client can also set initial values on the fork. The Agent applies the entries in order. The [setup response](#initial-session-state) shows which values the session uses.
 
 ## Session ID
 

@@ -1082,7 +1082,7 @@
       "required": ["terminalId"]
     },
     "SessionReference": {
-      "description": "A display-only reference to another session that this tool call operates on,\nsuch as a subagent it created, delegated to, or is waiting on.\n\nThe referenced session must already be known to the Client through ordinary\nsession setup or a `subagent_update` announcement. The reference does not\nestablish ownership, grant any Client-initiated controls, or report that the\nreferenced session received or finished any work.",
+      "description": "A display-only reference to a session the tool call operates on.\n\nFor example, a tool call that waits for several subagents can include\none reference for each child.\n\nThe Client already knows the session ID from session setup or a\n`subagent_update` announcement, with one exception. A replayed tool call\ncan keep the recorded ID of an unavailable session.\n\nA reference does not announce a session, establish ownership, or give\nthe Client control over it. It does not show whether the session received\nor finished any work.\n\nSee protocol docs: [Sessions](https://agentclientprotocol.com/protocol/v1/tool-calls#sessions)",
       "type": "object",
       "properties": {
         "sessionId": {
@@ -5649,7 +5649,7 @@
       "x-method": "elicitation/complete"
     },
     "AuthStatusUpdateNotification": {
-      "description": "Notification the Agent sends when its authentication status changes.\n\nCarries the same fields as the `auth/status` response. Each notification is a\ncomplete snapshot that replaces the status the Client holds. It applies to the\nwhole connection, not to one session.\n\nAgents that advertise the `auth.status` capability MAY send it at any time after\n`initialize`, and SHOULD only send it when the reported status differs from the\nlast one sent on the connection.\n\nSee protocol docs: [Status updates](https://agentclientprotocol.com/protocol/v1/authentication#status-updates)",
+      "description": "Notification the Agent sends when its authentication status changes.\n\nEach notification has the same fields as an `auth/status` result. It is a\ncomplete snapshot that replaces the status the Client holds for the\nwhole connection.\n\nAgents that advertise `auth.status` MAY send `auth/status_update` at any\ntime after `initialize`.\n\nAfter the first snapshot, the Agent SHOULD send an update only if the new\nsnapshot differs from the previous one. The previous snapshot is the\n`auth/status` result or `auth/status_update` notification the Agent sent\nmost recently on the same connection.\n\nSee protocol docs: [Status updates](https://agentclientprotocol.com/protocol/v1/authentication#status-updates)",
       "type": "object",
       "properties": {
         "state": {
@@ -5788,7 +5788,7 @@
                 },
                 {
                   "title": "SetSessionTitleRequest",
-                  "description": "Sets the title of a session.\n\nThis method is only available if the Agent advertises the `sessionCapabilities.title` capability.\n\nThe session does not need to be active on the connection. The Agent stores the title\nand returns the title it stored, which can differ from the requested one.",
+                  "description": "Sets the title of a session.\n\nThis method is only available if the Agent advertises the `sessionCapabilities.title` capability.\n\nThe Client can use an ID from `session/list` without loading or resuming the\nsession first. The Agent returns the title it stored, which can differ\nfrom the requested title.",
                   "allOf": [
                     {
                       "$ref": "#/$defs/SetSessionTitleRequest"
@@ -6724,7 +6724,7 @@
           "x-deserialize-default-on-null": true
         },
         "sessionId": {
-          "description": "An existing session to get options for.\n\nOptional. Omitted and `null` are equivalent and mean a new session. When present,\nthe Agent returns what `session/load` or `session/resume` with the same `cwd` and\n`additionalDirectories` would return, with the same `cwd` rules. If the session\ndoes not exist, the Agent MUST respond with `-32002`. Clients MUST NOT send this\nunless the Agent supports `session/load` (`loadSession`) or `session/resume`\n(`sessionCapabilities.resume`).",
+          "description": "The ID of an existing session.\n\nOptional. Omitted and `null` are equivalent and mean a new session.\nClients MUST NOT send `sessionId` unless the Agent supports at least one\nof these methods.\n\n- `session/load` (`loadSession`)\n- `session/resume` (`sessionCapabilities.resume`)\n\nFor an existing session, the Agent returns the options that `session/load`\nor `session/resume` would return for the same `cwd` and `additionalDirectories`.\nThe same `cwd` rules apply.\n\nThe Agent doesn't require the session to be active on this connection.\nIf the session does not exist, the Agent MUST respond with `-32002`\n(Resource not found).",
           "anyOf": [
             {
               "$ref": "#/$defs/SessionId"
@@ -6746,7 +6746,7 @@
       "x-method": "session/options"
     },
     "SetSessionTitleRequest": {
-      "description": "Request parameters for setting the title of a session.\n\nOnly available if the Agent supports the `sessionCapabilities.title` capability.\n\nThe session does not need to be active on the connection, so Clients can rename sessions\nthey found through `session/list`. A session that does not exist gets `-32002`.\n\nThe Agent responds once it has stored the title. After that, the Agent SHOULD NOT\nreplace the title with one it generates.\n\nSee protocol docs: [Setting a title](https://agentclientprotocol.com/protocol/v1/session-titles#setting-a-title)",
+      "description": "Request parameters for setting the title of a session.\n\nOnly available if the Agent supports the `sessionCapabilities.title` capability.\n\nThe Agent doesn't require the session to be active on this connection.\nIf the session does not exist, the\n[recommended response](https://agentclientprotocol.com/protocol/v1/error#unknown-sessions)\nis `-32002` (Resource not found) with `data.sessionId` set to `params.sessionId`.\n\nThe Agent returns success only after storing the title. It SHOULD NOT\nreplace the stored title with one it generates.\n\nSee protocol docs: [Setting a title](https://agentclientprotocol.com/protocol/v1/session-titles#setting-a-title)",
       "type": "object",
       "properties": {
         "sessionId": {

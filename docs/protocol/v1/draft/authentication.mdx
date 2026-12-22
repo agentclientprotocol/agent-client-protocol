@@ -417,7 +417,7 @@ Each entry in `accounts` describes an account or credential the Agent itself hol
 
 ### Status updates
 
-The Agent sends `auth/status_update` to report a new status. The status can change without the Client doing anything, for example when the user signs in or out in another terminal, or when a token expires.
+The Agent sends `auth/status_update` when its authentication status changes. For example, a token can expire or the user can sign in or out in another terminal.
 
 ```json
 {
@@ -429,9 +429,13 @@ The Agent sends `auth/status_update` to report a new status. The status can chan
 }
 ```
 
-The notification carries the same fields as the `auth/status` response. Each notification is a complete snapshot, not a diff. It replaces the status the Client holds. It applies to the whole connection, not to one session.
+Each notification has the same fields as an `auth/status` result. It is a complete snapshot that replaces the status the Client holds for the whole connection.
 
-Agents that advertise `agentCapabilities.auth.status` **MAY** send `auth/status_update` at any time after `initialize`. They **SHOULD** send it when their status changes, including after `authenticate` or `logout`, and **SHOULD** only send it when the reported status differs from the last one sent on the connection.
+Agents that advertise `agentCapabilities.auth.status` **MAY** send `auth/status_update` at any time after `initialize`. They **SHOULD** send it when their status changes, including after `authenticate` or `logout`.
+
+After the first snapshot, the Agent **SHOULD** send an update only if the new snapshot differs from the previous one. The previous snapshot is the `auth/status` result or `auth/status_update` notification the Agent sent most recently on the same connection.
+
+Suppose the Agent reports `state: "authenticated"` in a notification, then returns `{ "state": "unauthenticated" }` from `auth/status`. Sending the notification above would repeat that result.
 
 A Client that remembered an outcome under an earlier snapshot, such as a `-32000` (Authentication required) error, **MAY** check it again when a new snapshot differs. A change does not identify an account or prove that the credentials are valid. An unchanged snapshot does not prove that the credentials are unchanged.
 

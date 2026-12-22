@@ -1129,7 +1129,7 @@
       "required": ["terminalId"]
     },
     "SessionReference": {
-      "description": "A display-only reference to another session that this tool call operates on,\nsuch as a subagent it created, delegated to, or is waiting on.\n\nThe referenced session must already be known to the Client through ordinary\nsession setup or a `subagent_update` announcement. The reference does not\nestablish ownership, grant any Client-initiated controls, or report that the\nreferenced session received or finished any work.",
+      "description": "A display-only reference to a session the tool call operates on.\n\nFor example, a tool call that waits for several subagents can include\none reference for each child.\n\nThe Client already knows the session ID from session setup or a\n`subagent_update` announcement, with one exception. A replayed tool call\ncan keep the recorded ID of an unavailable session.\n\nA reference does not announce a session, establish ownership, or give\nthe Client control over it. It does not show whether the session received\nor finished any work.\n\nSee protocol docs: [Sessions](https://agentclientprotocol.com/protocol/v1/draft/tool-calls#sessions)",
       "type": "object",
       "properties": {
         "sessionId": {
@@ -4361,11 +4361,11 @@
       "x-method": "session/delete"
     },
     "ForkSessionResponse": {
-      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nResponse from forking an existing session.\n\nThe new session is active once the Agent responds. The response carries none\nof the copied history. A Client that shows it calls `session/load` for the new session.",
+      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nResult of `session/fork`. The new session is active on this connection.\n\nThe response does not include the copied history. If the Agent supports\n`loadSession`, the Client can call `session/load` with the new session's ID\nto replay that history.",
       "type": "object",
       "properties": {
         "sessionId": {
-          "description": "Unique identifier for the newly created forked session.",
+          "description": "The ID of the new session.",
           "allOf": [
             {
               "$ref": "#/$defs/SessionId"
@@ -7141,7 +7141,7 @@
       "x-method": "elicitation/complete"
     },
     "AuthStatusUpdateNotification": {
-      "description": "Notification the Agent sends when its authentication status changes.\n\nCarries the same fields as the `auth/status` response. Each notification is a\ncomplete snapshot that replaces the status the Client holds. It applies to the\nwhole connection, not to one session.\n\nAgents that advertise the `auth.status` capability MAY send it at any time after\n`initialize`, and SHOULD only send it when the reported status differs from the\nlast one sent on the connection.\n\nSee protocol docs: [Status updates](https://agentclientprotocol.com/protocol/v1/draft/authentication#status-updates)",
+      "description": "Notification the Agent sends when its authentication status changes.\n\nEach notification has the same fields as an `auth/status` result. It is a\ncomplete snapshot that replaces the status the Client holds for the\nwhole connection.\n\nAgents that advertise `auth.status` MAY send `auth/status_update` at any\ntime after `initialize`.\n\nAfter the first snapshot, the Agent SHOULD send an update only if the new\nsnapshot differs from the previous one. The previous snapshot is the\n`auth/status` result or `auth/status_update` notification the Agent sent\nmost recently on the same connection.\n\nSee protocol docs: [Status updates](https://agentclientprotocol.com/protocol/v1/draft/authentication#status-updates)",
       "type": "object",
       "properties": {
         "state": {
@@ -7173,7 +7173,7 @@
       "x-method": "auth/status_update"
     },
     "QuotaStatusUpdateNotification": {
-      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nNotification sent by the Agent when the quota data it holds changes.\n\nCarries the same fields as the `quota/status` response. Each notification is a full\nsnapshot that replaces the one the Client holds. Agents that advertise the `quota`\ncapability MAY send it at any time after `initialize`, and SHOULD NOT send a snapshot\nthat is the same as the last one sent on the connection.",
+      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nNotification the Agent sends when its quota data changes.\n\nEach notification has the same fields as a `quota/status` result. It is a\ncomplete snapshot that replaces the quota data the Client holds for the\nwhole connection.\n\nAgents that advertise `quota` MAY send `quota/status_update` at any time\nafter `initialize`.\n\nThe Agent SHOULD NOT send `quota/status_update` if it would repeat the\nprevious quota snapshot. The previous snapshot is the `quota/status`\nresult or `quota/status_update` notification the Agent sent most recently\non the same connection.",
       "type": "object",
       "properties": {
         "pools": {
@@ -7331,7 +7331,7 @@
                 },
                 {
                   "title": "ForkSessionRequest",
-                  "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nForks an existing session to create a new independent session.\n\nThis method is only available if the Agent advertises the `sessionCapabilities.fork` capability.\n\nThe new session's history is the source session's history before the fork\npoint. The source session does not change.\n\nAs with `session/new`, the forked session is active once the Agent responds,\nset up with the request's `cwd`, `additionalDirectories`, and `mcpServers`.\nThe Client can prompt it without calling `session/load` or `session/resume` first.\nThe response carries none of the copied history. A Client that shows it calls\n`session/load` for the new session.",
+                  "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nCreates an independent session from the history before the\n[fork point](https://agentclientprotocol.com/protocol/v1/draft/session-fork#the-fork-point).\n\nClients can call `session/fork` only if the Agent advertises\n`sessionCapabilities.fork`.\n\nThe new session uses the request's `cwd`, `additionalDirectories`, and\n`mcpServers`. Once the Agent responds, the Client can send `session/prompt`\nwithout calling `session/load` or `session/resume` first.",
                   "allOf": [
                     {
                       "$ref": "#/$defs/ForkSessionRequest"
@@ -7376,7 +7376,7 @@
                 },
                 {
                   "title": "SetSessionTitleRequest",
-                  "description": "Sets the title of a session.\n\nThis method is only available if the Agent advertises the `sessionCapabilities.title` capability.\n\nThe session does not need to be active on the connection. The Agent stores the title\nand returns the title it stored, which can differ from the requested one.",
+                  "description": "Sets the title of a session.\n\nThis method is only available if the Agent advertises the `sessionCapabilities.title` capability.\n\nThe Client can use an ID from `session/list` without loading or resuming the\nsession first. The Agent returns the title it stored, which can differ\nfrom the requested title.",
                   "allOf": [
                     {
                       "$ref": "#/$defs/SetSessionTitleRequest"
@@ -8594,11 +8594,11 @@
       "x-method": "session/delete"
     },
     "ForkSessionRequest": {
-      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nRequest parameters for forking an existing session.\n\nCreates a new session from the history of an existing one. The source session\ndoes not change.\n\nOnly available if the Agent supports the `sessionCapabilities.fork` capability.",
+      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nParameters for [forking a session](https://agentclientprotocol.com/protocol/v1/draft/session-fork)\nwith an Agent that advertises `sessionCapabilities.fork`.\n\nThe new session starts with all of the source session's history before the\nfork point and nothing after it.\n\nForking leaves the source session and its cursors unchanged. The new\nsession does not inherit those cursors. If the same `cursorId` appears\nin both sessions, it identifies a separate cursor in each.",
       "type": "object",
       "properties": {
         "sessionId": {
-          "description": "The ID of the session to fork.",
+          "description": "The ID of the source session.",
           "allOf": [
             {
               "$ref": "#/$defs/SessionId"
@@ -8606,7 +8606,7 @@
           ]
         },
         "cursorId": {
-          "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nThe session cursor to fork at. The new session's history is the source\nsession's history before the cursor.\n\nOptional. Omitted and `null` are equivalent. Without it, the Agent chooses\nthe position to fork at. The Agent MUST NOT reject the request only\nbecause it has no `cursorId`, and SHOULD fork at the latest position it\ncan. Clients SHOULD send it when they hold a cursor that advertises\n`capabilities.fork` for the position they want.\n\nClients MUST only send the ID of a cursor that the Agent announced on the\nsource session and that currently advertises `capabilities.fork`. The Agent\nrejects any other ID with `-32602`.",
+          "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nThe ID of the cursor that marks the fork point. The fork point stays\nfixed as the source session continues.\n\nOptional. Omitted and `null` are equivalent. The Agent MUST NOT reject\na request solely because it has no `cursorId`.\n\nWithout a `cursorId`, the Agent chooses the fork point and SHOULD use\nthe latest available position. When no work is running, this is the\nend of the history the Agent holds for the source session.\n\nClients SHOULD send a `cursorId` when they have a cursor that advertises\n`capabilities.fork` for the position they want.\nClients MUST only send the ID of a cursor that the Agent announced on the\nsource session and that currently advertises `capabilities.fork`. The Agent\nrejects any other ID with `-32602` (Invalid params).",
           "anyOf": [
             {
               "$ref": "#/$defs/CursorId"
@@ -8752,7 +8752,7 @@
           "x-deserialize-default-on-null": true
         },
         "sessionId": {
-          "description": "An existing session to get options for.\n\nOptional. Omitted and `null` are equivalent and mean a new session. When present,\nthe Agent returns what `session/load` or `session/resume` with the same `cwd` and\n`additionalDirectories` would return, with the same `cwd` rules. If the session\ndoes not exist, the Agent MUST respond with `-32002`. Clients MUST NOT send this\nunless the Agent supports `session/load` (`loadSession`) or `session/resume`\n(`sessionCapabilities.resume`).\nSupport for `session/fork` (`sessionCapabilities.fork`) also allows it.",
+          "description": "The ID of an existing session.\n\nOptional. Omitted and `null` are equivalent and mean a new session.\nClients MUST NOT send `sessionId` unless the Agent supports at least one\nof these methods.\n\n- `session/load` (`loadSession`)\n- `session/resume` (`sessionCapabilities.resume`)\n- `session/fork` (`sessionCapabilities.fork`)\n\nFor an existing session, the Agent returns the options that `session/load`\nor `session/resume` would return for the same `cwd` and `additionalDirectories`.\nThe same `cwd` rules apply.\n\nThe Agent doesn't require the session to be active on this connection.\nIf the session does not exist, the Agent MUST respond with `-32002`\n(Resource not found).",
           "anyOf": [
             {
               "$ref": "#/$defs/SessionId"
@@ -8774,7 +8774,7 @@
       "x-method": "session/options"
     },
     "SetSessionTitleRequest": {
-      "description": "Request parameters for setting the title of a session.\n\nOnly available if the Agent supports the `sessionCapabilities.title` capability.\n\nThe session does not need to be active on the connection, so Clients can rename sessions\nthey found through `session/list`. A session that does not exist gets `-32002`.\n\nThe Agent responds once it has stored the title. After that, the Agent SHOULD NOT\nreplace the title with one it generates.\n\nSee protocol docs: [Setting a title](https://agentclientprotocol.com/protocol/v1/draft/session-titles#setting-a-title)",
+      "description": "Request parameters for setting the title of a session.\n\nOnly available if the Agent supports the `sessionCapabilities.title` capability.\n\nThe Agent doesn't require the session to be active on this connection.\nIf the session does not exist, the\n[recommended response](https://agentclientprotocol.com/protocol/v1/draft/error#unknown-sessions)\nis `-32002` (Resource not found) with `data.sessionId` set to `params.sessionId`.\n\nThe Agent returns success only after storing the title. It SHOULD NOT\nreplace the stored title with one it generates.\n\nSee protocol docs: [Setting a title](https://agentclientprotocol.com/protocol/v1/draft/session-titles#setting-a-title)",
       "type": "object",
       "properties": {
         "sessionId": {
