@@ -120,12 +120,19 @@ For example, the Agent announces a cursor anchored `after` its first reply. The 
 
 - Clients **SHOULD** send a `cursorId` when they hold a cursor that advertises `capabilities.fork` for the position they want.
 - Agents that advertise `session.fork` **SHOULD** announce a cursor with `capabilities.fork` for the end of the session each time foreground work ends and at the end of a replay. When foreground work ends, the Agent sends the `cursor_update` before the `state_update` that reports `idle`. That cursor is anchored `after` the last entity in the session.
-- To fork at the end of the session, Clients send the cursor anchored `after` the last entity they hold. Clients that hold no such cursor omit `cursorId`.
+- To fork at the end of the history they've seen, Clients send a cursor anchored `after` the last entity they hold. If they have no such cursor, they [omit `cursorId`](#forking-without-a-cursor).
 
 ### Forking without a cursor
 
-- Without a `cursorId`, the Agent chooses the position to fork at. It **MUST NOT** reject the request only because it has no `cursorId`, and it **SHOULD** fork at the latest position it can. The response does not report the position.
-- While foreground work is running on the source session, the Agent **MAY** reject a request without a `cursorId`. When it accepts, the new session can contain all, part, or none of that work.
+The Agent **MUST NOT** reject a request solely because it has no `cursorId`.
+
+Without a `cursorId`, the Agent chooses the fork point and **SHOULD** use the latest available position. When no work is running, this is the end of the history the Agent holds for the source session.
+
+For example, suppose no work is running and the Agent's history contains two replies. The recommended fork includes both replies, even if the Client has seen only the first.
+
+While foreground work is running on the source session, the Agent **MAY** reject a request without a `cursorId`. A successful fork can include all, part, or none of that work.
+
+The response does not report the fork point. The Client can [replay the new session](#the-new-session) to see what the Agent copied.
 
 ## Errors
 

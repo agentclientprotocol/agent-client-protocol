@@ -115,7 +115,7 @@ That cursor is anchored `after` the last entity in the session. It names the end
 
 An agent can't always name the end of the session with a cursor. It might hold no stored ID for the latest history, or the client might hold no entity to anchor the cursor to. The agent then announces none.
 
-To fork at the end of the session, a client sends the cursor anchored `after` the last entity it holds. A client that holds no such cursor omits `cursorId`.
+To fork at the end of the history they've seen, Clients send a cursor anchored `after` the last entity they hold. If they have no such cursor, they [omit `cursorId`](#forking-without-a-cursor).
 
 In v1, the cursor before a prompt the client sent on this connection is anchored `after` the entity that precedes the prompt. See [differences in v1](./session-cursors.mdx#differences-in-v1).
 
@@ -123,18 +123,19 @@ Forking at a cursor adds nothing to the `session.fork` capability object. An age
 
 ### Forking without a cursor
 
-A client does not always hold a cursor for the position it wants:
+A Client does not always have a cursor for the position it wants.
 
-- The agent announced no cursor there.
-- The client has not loaded or resumed the source session, for example when it forks a session it found with `session/list`.
-- In v1, the client does not advertise `clientCapabilities.session.cursors`, so the agent sends it no cursors.
+- The Agent has not announced a cursor at that position.
+- The Client has not loaded or resumed the source session. For example, it found the session through `session/list`.
+- In v1, the Client has not advertised `clientCapabilities.session.cursors`, so the Agent sends it no cursors.
 
-The client then sends `session/fork` without a `cursorId`. The agent still forks, and it decides where:
+The Agent **MUST NOT** reject a request solely because it has no `cursorId`.
 
-- The agent **MUST NOT** reject the request only because it has no `cursorId`.
-- The agent chooses the fork point. It **SHOULD** fork at the latest position it can. With no work running on the source session, that is the end of the history the agent holds for it.
-- While work is running on the source session, the agent **MAY** reject the request. When it accepts, the new session can contain all, part, or none of that work.
-- The response does not report the fork point.
+Without a `cursorId`, the Agent chooses the fork point and **SHOULD** use the latest available position. When no work is running, this is the end of the history the Agent holds for the source session.
+
+While the source session has a [prompt turn](/protocol/v1/draft/session-fork#forking-without-a-cursor) or [foreground work](/protocol/v2/draft/session-fork#forking-without-a-cursor) in progress, the Agent **MAY** reject a request without a `cursorId`. A successful fork can include all, part, or none of that work.
+
+The response does not report the fork point. If the Agent supports replay, the Client can replay the new session to see what the Agent copied.
 
 ### What has shipped
 
@@ -173,14 +174,12 @@ Taking the options also lets a client fork a session with different ones, for ex
 A message ID does not say whether the agent can fork at that message, and some positions are not at a message. A [session cursor](./session-cursors.mdx) is announced only for positions the agent supports.
 [PR #629](https://github.com/agentclientprotocol/agent-client-protocol/pull/629) proposed a message ID first.
 
-**Q: Why should a client send a cursor when it holds one?**
+**Q: Why send a cursor when the Agent can choose the fork point?**
 
-Without a cursor, the agent chooses the fork point, and the client can't know where that is:
+The Agent advertises `capabilities.fork` only at positions where it can fork. Sending a cursor fixes the fork point at a position the Client knows. Without a cursor, the Client cannot tell in advance where the copy will end.
 
-- While work is running on the source session, the agent's history grows between the client's request and the fork. The new session can contain part of a response or a tool call without its result.
-- The client's copy of the session can be behind the agent's even when the session is idle, for example when another client prompted it.
-
-A cursor names a position the client already knows, and the agent only announces a fork cursor where it can fork.
+- The Agent can add to the source session's history between the request and the fork. The new session can include part of a reply or a tool call without its result.
+- Even when no work is running, the Agent can have messages the Client hasn't seen. For example, another Client might have sent a prompt.
 
 **Q: Why is the cursor recommended and not required?**
 
