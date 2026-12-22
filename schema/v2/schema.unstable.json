@@ -9563,7 +9563,7 @@
                 },
                 {
                   "title": "SetSessionTitleRequest",
-                  "description": "Sets the title of a session.\n\nThis method is only available if the Agent advertises the `session.title` capability.\n\nThe session does not need to be active on the connection. The Agent stores the title\nand returns the title it stored, which can differ from the requested one.",
+                  "description": "Sets the title of a session.\n\nThis method is only available if the Agent advertises the `session.title` capability.\n\nThe Client can use an ID from `session/list` without resuming the\nsession first. The Agent returns the title it stored, which can differ\nfrom the requested title.",
                   "allOf": [
                     {
                       "$ref": "#/$defs/SetSessionTitleRequest"
@@ -10890,7 +10890,7 @@
       "x-method": "session/options"
     },
     "SetSessionTitleRequest": {
-      "description": "Request parameters for setting the title of a session.\n\nOnly available if the Agent supports the `session.title` capability.\n\nThe session does not need to be active on the connection, so Clients can rename sessions\nthey found through `session/list`. A session that does not exist gets `-32002`.\n\nThe Agent responds once it has stored the title. After that, the Agent SHOULD NOT\nreplace the title with one it generates.\n\nSee protocol docs: [Setting a title](https://agentclientprotocol.com/protocol/v2/draft/session-titles#setting-a-title)",
+      "description": "Request parameters for setting the title of a session.\n\nOnly available if the Agent supports the `session.title` capability.\n\nThe Agent MUST NOT reject the request solely because the session isn't\nactive on this connection. A session that does not exist gets `-32002`\n(Resource not found).\n\nThe Agent responds once it has stored the title. After that, the Agent SHOULD NOT\nreplace the title with one it generates.\n\nSee protocol docs: [Setting a title](https://agentclientprotocol.com/protocol/v2/draft/session-titles#setting-a-title)",
       "type": "object",
       "properties": {
         "sessionId": {

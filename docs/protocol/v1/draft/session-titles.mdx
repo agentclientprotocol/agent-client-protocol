@@ -67,8 +67,9 @@ The Client sends the session ID and the new title:
 ```
 
 <ParamField path="sessionId" type="SessionId" required>
-  The session to rename. It doesn't have to be active on this connection, so
-  Clients can rename sessions they found through `session/list`.
+  The ID of the session to rename. The Client can use an ID from
+  [`session/list`](/protocol/v1/draft/session-list) without loading or resuming
+  the session first.
 </ParamField>
 
 <ParamField path="title" type="string" required>
@@ -99,6 +100,8 @@ The Agent responds once it has stored the title. If it can't store the title, it
 Agents **MAY** normalize a title before they store it. For example, an Agent can trim whitespace at either end, replace line breaks and repeated spaces with a single space, or truncate the title to a maximum length. The response carries the normalized title.
 
 ## Errors
+
+The Agent doesn't require the session to be active on this connection.
 
 - A session that does not exist gets `-32002` (Resource not found).
 - A title the Agent doesn't accept gets `-32602` (Invalid params), with a message that explains why. Agents choose their own rules for a valid title. A title that is empty after normalization always gets this error.
