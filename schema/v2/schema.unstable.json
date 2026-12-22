@@ -10890,7 +10890,7 @@
       "x-method": "session/options"
     },
     "SetSessionTitleRequest": {
-      "description": "Request parameters for setting the title of a session.\n\nOnly available if the Agent supports the `session.title` capability.\n\nThe Agent MUST NOT reject the request solely because the session isn't\nactive on this connection. A session that does not exist gets `-32002`\n(Resource not found).\n\nThe Agent responds once it has stored the title. After that, the Agent SHOULD NOT\nreplace the title with one it generates.\n\nSee protocol docs: [Setting a title](https://agentclientprotocol.com/protocol/v2/draft/session-titles#setting-a-title)",
+      "description": "Request parameters for setting the title of a session.\n\nOnly available if the Agent supports the `session.title` capability.\n\nThe Agent MUST NOT reject the request solely because the session isn't\nactive on this connection. If the session does not exist, the Agent MUST\nrespond with `-32002` (Resource not found) and copy `params.sessionId` to\n`data.sessionId`.\n\nThe Agent returns success only after storing the title. It SHOULD NOT\nreplace the stored title with one it generates.\n\nSee protocol docs: [Setting a title](https://agentclientprotocol.com/protocol/v2/draft/session-titles#setting-a-title)",
       "type": "object",
       "properties": {
         "sessionId": {

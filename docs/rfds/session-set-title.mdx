@@ -42,7 +42,7 @@ A user renames a session in their editor's session list, and the new title shows
 
 ### Protocol
 
-The method is added to both ACP v1 and v2. The request, response, and resulting `session_info_update` are identical in both versions. Only where the capability is advertised differs.
+Both versions use the same `session/set_title` request, successful response, and `session_info_update` notification.
 
 #### Capability
 
@@ -75,6 +75,11 @@ In v2, an Agent advertises support through `capabilities.session.title` in the `
       "session": {
         "title": {}
       }
+    },
+    "info": {
+      "name": "my-agent",
+      "title": "My Agent",
+      "version": "1.0.0"
     }
   }
 }
@@ -149,7 +154,7 @@ The response contains the title the Agent persisted:
 
 #### Errors
 
-- If `sessionId` does not identify a session the Agent knows about, the Agent returns `-32002` (Resource not found).
+- If the session does not exist, the [v1 error rules](/protocol/v1/error#unknown-sessions) recommend that the Agent return `-32002` (Resource not found) and copy `params.sessionId` to `data.sessionId`. The [v2 error rules](/protocol/v2/error#unknown-sessions) require this response.
 - An Agent **MAY** refuse to rename a session it cannot safely update, such as an archived session, a session that isn't saved, or a session that another process holds and would overwrite. In that case it returns an error with a message that explains why.
 
 #### Notifications and `session/list`

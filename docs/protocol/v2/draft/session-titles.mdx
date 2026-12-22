@@ -108,7 +108,7 @@ Agents **MAY** normalize a title before they store it. For example, an Agent can
 
 The Agent **MUST NOT** reject `session/set_title` solely because the session isn't [active](/protocol/v2/draft/session-setup#session-lifecycle) on this connection.
 
-- A session that does not exist gets `-32002` (Resource not found), as for [unknown sessions](/protocol/v2/draft/error#unknown-sessions).
+- If the session does not exist, the Agent **MUST** respond with `-32002` (Resource not found) and copy `params.sessionId` to `data.sessionId`. See [Unknown sessions](/protocol/v2/draft/error#unknown-sessions).
 - A title the Agent doesn't accept gets `-32602` (Invalid params), with a message that explains why. Agents choose their own rules for a valid title. A title that is empty after normalization always gets this error.
 - Agents **MAY** refuse to rename a session they can't safely update, such as a session that isn't saved, or one that another process holds and would overwrite. The error message says why.
 
