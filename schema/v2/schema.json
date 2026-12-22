@@ -5791,7 +5791,7 @@
       "required": ["messageId"]
     },
     "BackgroundWork": {
-      "description": "One piece of work running independently of the session's foreground work.\n\nItems reference entities the Client already tracks. The Agent MUST announce each item\nbefore the first snapshot that lists it, and MUST report a terminal's `exitStatus` or a\ntool call's final status before the snapshot that removes it. Each piece of work is\nlisted once: process-backed work is listed as its terminal, and the Agent MUST NOT\nalso list a tool call whose only live work is a listed terminal.\n\nSee protocol docs: [Background Work](https://agentclientprotocol.com/protocol/v2/prompt-lifecycle#background-work)",
+      "description": "An item in the `background` list of a `state_update` snapshot.\nEach item identifies work that continues independently of foreground work.\n\nThe Agent MUST announce each item before the first snapshot that lists it.\nThe Agent MUST keep a listed terminal or tool call in each new `background`\nlist until the work ends or moves to the foreground.\n\nWhile foreground work waits for an item, the Agent leaves that item out of\n`background`. If the work continues independently after the wait, the Agent\nlists it again.\n\nWhen a listed terminal exits or a listed tool call ends, the Agent MUST\nreport the terminal's `exitStatus` or the tool call's final status before\nthe snapshot that removes the item.\n\nThe Agent lists a background process as a terminal. If that process is the\nonly remaining work for a tool call, the Agent MUST NOT also list the call.\n\nSee protocol docs: [Background Work](https://agentclientprotocol.com/protocol/v2/prompt-lifecycle#background-work)",
       "anyOf": [
         {
           "description": "A process that keeps running after its tool call returned control to the model.\nLive until its `terminal_update` reports `exitStatus`.",
@@ -5810,7 +5810,7 @@
           ]
         },
         {
-          "description": "Work started by a tool call that continues without a process of its own, such as\na watcher, a workflow, or a scheduled wakeup. `pending` and `paused` tool calls\nstay listed.",
+          "description": "Work without a process of its own, such as a watcher, a workflow, or\na scheduled wakeup. A background tool call stays listed even when its\nstatus is `pending` or `paused`.",
           "type": "object",
           "properties": {
             "type": {

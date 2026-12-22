@@ -2854,13 +2854,23 @@ fn other_state_update_schema(schema: &mut Schema) {
     );
 }
 
-/// One piece of work running independently of the session's foreground work.
+/// An item in the `background` list of a `state_update` snapshot.
+/// Each item identifies work that continues independently of foreground work.
 ///
-/// Items reference entities the Client already tracks. The Agent MUST announce each item
-/// before the first snapshot that lists it, and MUST report a terminal's `exitStatus` or a
-/// tool call's final status before the snapshot that removes it. Each piece of work is
-/// listed once: process-backed work is listed as its terminal, and the Agent MUST NOT
-/// also list a tool call whose only live work is a listed terminal.
+/// The Agent MUST announce each item before the first snapshot that lists it.
+/// The Agent MUST keep a listed terminal or tool call in each new `background`
+/// list until the work ends or moves to the foreground.
+///
+/// While foreground work waits for an item, the Agent leaves that item out of
+/// `background`. If the work continues independently after the wait, the Agent
+/// lists it again.
+///
+/// When a listed terminal exits or a listed tool call ends, the Agent MUST
+/// report the terminal's `exitStatus` or the tool call's final status before
+/// the snapshot that removes the item.
+///
+/// The Agent lists a background process as a terminal. If that process is the
+/// only remaining work for a tool call, the Agent MUST NOT also list the call.
 ///
 /// See protocol docs: [Background Work](https://agentclientprotocol.com/protocol/v2/prompt-lifecycle#background-work)
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -2871,9 +2881,9 @@ pub enum BackgroundWork {
     /// A process that keeps running after its tool call returned control to the model.
     /// Live until its `terminal_update` reports `exitStatus`.
     Terminal(BackgroundTerminal),
-    /// Work started by a tool call that continues without a process of its own, such as
-    /// a watcher, a workflow, or a scheduled wakeup. `pending` and `paused` tool calls
-    /// stay listed.
+    /// Work without a process of its own, such as a watcher, a workflow, or
+    /// a scheduled wakeup. A background tool call stays listed even when its
+    /// status is `pending` or `paused`.
     ToolCall(BackgroundToolCall),
     /// A detached subagent session that has anything running: its state is not `idle`, or
     /// its own `background` list is non-empty or not reported.

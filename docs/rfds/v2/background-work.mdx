@@ -170,7 +170,7 @@ Input, resize, and other interactive control remain out of scope.
 
 ### The `background` list on state snapshots
 
-`running`, `requires_action`, and `idle` state updates gain an optional `background` field listing the work that is currently running independently of foreground work:
+A `state_update` can include a `background` list when the state is `running`, `requires_action`, `idle`, or `unknown`. In this example, the session is `idle` while work continues in the background.
 
 ```json
 {
@@ -191,14 +191,15 @@ Rules for the field:
 - **It is a snapshot.** Each `state_update` is a complete snapshot, so `background` is too. A concrete list replaces the previous one, and `[]` means no background work is running.
 - **Omitted or `null` means the agent is not reporting background work.** It does not mean "nothing is running". An agent that reports background work **MUST** include `background` on every `state_update` for the session. If a later snapshot omits it anyway, the Client treats background work as unknown until a list is reported again: it does not keep the previous list, consider the session quiet, or treat unfinished tool calls or running terminals as abandoned.
 - **The agent re-sends the state when the list changes.** When background work starts or ends, the Agent **SHOULD** send a repeated `state_update` with the current state and the updated list. A repeated snapshot is not a state transition ([State Transitions](/protocol/v2/prompt-lifecycle#state-transitions)), and a repeated `idle` is not a new completion.
-- **Items are announced before they are listed and finalized before they are removed.** The Agent **MUST** send a `terminal_update` for a terminal, a `tool_call_update` for a tool call, or a `subagent_update` for a child, before the first snapshot that lists it. When a terminal exits or a tool call ends, the Agent **MUST** send its `exitStatus` or final status before the snapshot that removes it from the list, so a Client never treats finished work as abandoned.
+- **First appearance.** Before the first snapshot that lists an item, the Agent **MUST** send a `terminal_update` for a terminal, a `tool_call_update` for a tool call, or a `subagent_update` for a child session.
+- **Ongoing work.** The Agent **MUST** keep a listed terminal or tool call in each new `background` list until the work ends or moves to the foreground. This includes `pending` and `paused` tool calls.
+- **Moving to the foreground.** While foreground work waits for a terminal, tool call, or child session, the Agent leaves that item out of `background`. If the work continues independently after the wait, the Agent lists it again.
+- **Completion.** When a listed terminal exits or a listed tool call ends, the Agent **MUST** report the outcome before the snapshot that removes the item. For a terminal, the Agent sends a `terminal_update` with `exitStatus`. For a tool call, the Agent sends a `tool_call_update` with the [final status](/protocol/v2/tool-calls#status).
 - **Known follow-up work is reported with the removal.** When the end of background work starts new foreground work, for example a follow-up response to a finished background task, and the Agent knows this when it removes the item, the Agent **SHOULD** report `running` in the same snapshot that removes the item, or earlier. If the previous foreground work is being cancelled, the follow-up waits for `idle(cancelled)`. An Agent that only learns of the follow-up later, for example because the underlying agent decides after the work ends, reports `running` when that work starts. Clients cover that gap with the grace period below.
 - **Items reference existing entities.** `terminal` items reference a terminal by `terminalId` in this session. `tool_call` items reference a tool call by `toolCallId` in this session. `subagent` items reference a child session associated with this session through `subagent_update`. The list is extensible through the usual enum variant extension rules.
 - **Unknown items still count.** An item with an unknown `type` does not invalidate the list. It still means background work is running, even when the Client cannot show what it is, so a list of only unknown items is not empty.
-- **Paused and pending tool calls stay listed.** A `pending` or `paused` tool call is live background work: closing the session discards it, and the Client should not treat it as abandoned.
-- **Only background work is listed.** A terminal, tool call, or child session that foreground work is currently waiting on is foreground work and is not listed. Work moves into the list when it detaches, for example when a shell is backgrounded mid-turn and its terminal is listed.
 - **A background child is listed while it has anything running.** Subagent sessions are reusable, and `idle` does not end them. A detached child is listed while its state is not `idle`, or while its own `background` list is non-empty or not reported. An `idle` child with no background work of its own is not listed, even though it remains associated.
-- **Each piece of work is listed once.** Process-backed work is listed as its terminal. The Agent **MUST NOT** also list a tool call whose only live work is a listed terminal, so a Client counting items never shows one shell as two tasks.
+- **Each piece of work is listed once.** The Agent lists a background process as a terminal. If that process is the only remaining work for a tool call, the Agent **MUST NOT** also list the call.
 
 What the Client learns from the list:
 
