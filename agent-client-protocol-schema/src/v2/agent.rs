@@ -579,8 +579,9 @@ impl AuthStatusResponse {
 /// complete snapshot that replaces the status the Client holds for the
 /// whole connection.
 ///
-/// Agents that advertise `auth.status` MAY send `auth/status_update` at any
-/// time after `initialize`.
+/// An Agent that advertises `auth.status` MAY send `auth/status_update` at any
+/// time after `initialize`. An Agent that does not advertise this capability
+/// MUST NOT send the notification.
 ///
 /// After the first snapshot, the Agent SHOULD send an update only if the new
 /// snapshot differs from the previous one. The previous snapshot is the
@@ -1278,7 +1279,8 @@ impl AuthMethodTerminal {
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
 pub struct NewSessionRequest {
-    /// The working directory for this session. Must be an absolute path.
+    /// The working directory for this session. The Client MUST send an absolute path.
+    /// If `cwd` is relative, the Agent MUST reject the request with `-32602` (Invalid params).
     pub cwd: AbsolutePath,
     /// Additional workspace roots for this session. Each path MUST be absolute.
     ///
@@ -1543,7 +1545,8 @@ pub struct ForkSessionRequest {
     #[cfg(feature = "unstable_session_cursors")]
     #[serde(default)]
     pub cursor_id: Option<CursorId>,
-    /// The working directory for this session. Must be an absolute path.
+    /// The working directory for this session. The Client MUST send an absolute path.
+    /// If `cwd` is relative, the Agent MUST reject the request with `-32602` (Invalid params).
     pub cwd: AbsolutePath,
     /// Additional workspace roots to activate for this session. Each path MUST be absolute.
     ///
@@ -1921,10 +1924,11 @@ impl RewindSessionResponse {
 pub struct ResumeSessionRequest {
     /// The ID of the session to resume.
     pub session_id: SessionId,
-    /// The working directory for this session. Must be an absolute path.
+    /// The Client MUST send the absolute path to the session's working directory.
+    /// The Agent MUST reject a relative path with `-32602` (Invalid params).
     ///
-    /// Clients MUST send the session's working directory. Agents MAY reject a different directory
-    /// with `-32602`, and MAY normalize paths when comparing.
+    /// The Agent MAY normalize paths before comparing them. If the absolute path
+    /// refers to a different directory, the Agent MAY reject the request with `-32602`.
     pub cwd: AbsolutePath,
     /// Additional workspace roots to activate for this session. Each path MUST be absolute.
     ///
@@ -2831,16 +2835,21 @@ impl InitialSessionConfigOption {
 
 /// Request parameters for cancelling one tool call.
 ///
-/// Clients MUST NOT send it unless the tool call currently advertises `capabilities.cancel`.
+/// The Client MUST NOT send `tool_call/cancel` unless the tool call currently
+/// advertises `capabilities.cancel`.
 ///
-/// The Agent responds once it has accepted the cancellation. The response does not mean
-/// the work has stopped. The Agent confirms it with a `tool_call_update` to a final
-/// status: normally `cancelled`, or `completed` or `failed` if the work finished first.
+/// An empty result means the Agent accepted the request. The tool call can
+/// still be running. A `tool_call_update` reports the final status, usually
+/// `cancelled`. If the work finished first, the Agent MAY report `completed`
+/// or `failed`.
 ///
-/// The Agent responds with `-32602` if the tool call is unknown, already final, or not
-/// cancellable. Cancelling a tool call does not change the foreground state by itself.
+/// An Agent that implements `tool_call/cancel` MUST respond with `-32602` (Invalid params)
+/// if the tool call is unknown, has a final status, or cannot be cancelled.
+/// This includes a tool call that does not advertise `capabilities.cancel`.
 ///
-/// See protocol docs: [Cancelling Tool Calls](https://agentclientprotocol.com/protocol/v2/tool-calls#cancelling-tool-calls)
+/// Cancelling a tool call does not change the foreground state by itself.
+///
+/// See protocol docs: [Cancelling tool calls](https://agentclientprotocol.com/protocol/v2/tool-calls#cancelling-tool-calls)
 #[serde_as]
 #[skip_serializing_none]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -2934,17 +2943,21 @@ impl CancelToolCallResponse {
 
 /// Request parameters for cancelling one terminal.
 ///
-/// Clients MUST NOT send it unless the terminal currently advertises `capabilities.cancel`.
+/// The Client MUST NOT send `terminal/cancel` unless the terminal currently
+/// advertises `capabilities.cancel`.
 ///
-/// The Agent responds once it has accepted the cancellation. The response does not mean
-/// the work has stopped. The Agent confirms it with a `terminal_update` that sets
-/// `exitStatus`. Cancelling stops the process but does not release the terminal, and does
-/// not change the status of a tool call that references it.
+/// An empty result means the Agent accepted the request. The process can
+/// still be running. The Agent confirms that it has stopped by setting
+/// `exitStatus` in a `terminal_update`.
 ///
-/// The Agent responds with `-32602` if the terminal is unknown, has already exited, or is not
-/// cancellable. Cancelling a terminal does not change the foreground state by itself.
+/// An Agent that implements `terminal/cancel` MUST respond with `-32602` (Invalid params)
+/// if the terminal is unknown, has exited, or cannot be cancelled.
+/// This includes a terminal that does not advertise `capabilities.cancel`.
 ///
-/// See protocol docs: [Cancelling Terminals](https://agentclientprotocol.com/protocol/v2/tool-calls#cancelling-terminals)
+/// Cancelling a terminal does not release it, change the status of a tool
+/// call that references it, or change the foreground state by itself.
+///
+/// See protocol docs: [Cancelling terminals](https://agentclientprotocol.com/protocol/v2/tool-calls#cancelling-terminals)
 #[serde_as]
 #[skip_serializing_none]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -3084,6 +3097,8 @@ impl_session_list_cursor_option_conversion!(Cow<'_, str>);
 
 crate::serde_util::default_on_null! {
     /// Request parameters for listing existing sessions.
+    ///
+    /// `session/list` is read-only. It does not resume or modify any session.
     #[serde_as]
     #[skip_serializing_none]
     #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -3092,13 +3107,15 @@ crate::serde_util::default_on_null! {
     #[serde(rename_all = "camelCase")]
     #[non_exhaustive]
     pub struct ListSessionsRequest {
-        /// Filter sessions by working directory. Must be an absolute path.
+        /// The absolute path of the working directory to match. The Agent MUST
+        /// reject a relative path with `-32602` (Invalid params).
         ///
-        /// Only sessions whose `cwd` is this same directory match. Subdirectories and
-        /// `additionalDirectories` don't. Agents MAY normalize paths when comparing.
+        /// Only sessions with the same `cwd` match. The filter excludes subdirectories
+        /// and paths listed only in `additionalDirectories`. The Agent MAY normalize
+        /// paths before comparing them.
         ///
-        /// Omitted and `null` are equivalent and mean sessions are not filtered by working directory.
-        /// Clients keep the same value when following `nextCursor`.
+        /// Optional. Omitted and `null` both disable this filter. Clients keep the
+        /// same value when following `nextCursor`.
         #[serde(default)]
         pub cwd: Option<AbsolutePath>,
         /// Opaque cursor token from a previous response's nextCursor field for cursor-based pagination
@@ -3138,7 +3155,7 @@ impl ListSessionsRequest {
         Self::default()
     }
 
-    /// Filter sessions by working directory. Must be an absolute path.
+    /// Sets the [working directory filter](#structfield.cwd). Pass `None` to clear it.
     #[must_use]
     pub fn cwd(mut self, cwd: impl IntoOption<AbsolutePath>) -> Self {
         self.cwd = cwd.into_option();
@@ -3713,8 +3730,9 @@ impl SessionInfo {
 /// respond with `-32002` (Resource not found) and copy `params.sessionId` to
 /// `data.sessionId`.
 ///
-/// The Agent returns success only after storing the title. It SHOULD NOT
-/// replace the stored title with one it generates.
+/// The Agent MUST store the title before returning success. If it cannot store
+/// the title, it returns an error. The Agent SHOULD NOT replace the stored
+/// title with one it generates.
 ///
 /// See protocol docs: [Setting a title](https://agentclientprotocol.com/protocol/v2/session-titles#setting-a-title)
 #[serde_as]
@@ -3729,9 +3747,12 @@ pub struct SetSessionTitleRequest {
     pub session_id: SessionId,
     /// The new title for the session, in plain text.
     ///
-    /// Required and non-null. The Agent MAY normalize the title before storing it, for
-    /// example by trimming whitespace or truncating it. A title the Agent doesn't accept,
-    /// including one that is empty after normalization, gets `-32602`.
+    /// Required and non-null. The Agent MAY normalize the title before storing it,
+    /// for example by trimming whitespace or truncating it.
+    ///
+    /// If the title is empty after normalization or fails the Agent's other
+    /// validation rules, the Agent MUST respond with `-32602` (Invalid params).
+    /// The error message explains why the title is invalid.
     pub title: String,
     /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
     /// metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
@@ -4761,9 +4782,10 @@ fn other_mcp_server_schema(schema: &mut Schema) {
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
 pub struct McpServerHttp {
-    /// Human-readable name identifying this MCP server. MUST be unique within `mcpServers`.
+    /// A human-readable name for this MCP server.
     ///
-    /// Agents reject a request with a duplicate `name` with `-32602`.
+    /// The Client MUST give each server in `mcpServers` a unique `name`.
+    /// The Agent MUST reject duplicate names with `-32602` (Invalid params).
     pub name: String,
     /// URL to the MCP server.
     #[cfg_attr(feature = "schemars", schemars(url))]
@@ -4859,9 +4881,10 @@ impl McpServerAcpId {
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
 pub struct McpServerAcp {
-    /// Human-readable name identifying this MCP server. MUST be unique within `mcpServers`.
+    /// A human-readable name for this MCP server.
     ///
-    /// Agents reject a request with a duplicate `name` with `-32602`.
+    /// The Client MUST give each server in `mcpServers` a unique `name`.
+    /// The Agent MUST reject duplicate names with `-32602` (Invalid params).
     pub name: String,
     /// Unique identifier for this MCP server, generated by the component providing it.
     ///
@@ -4912,13 +4935,14 @@ impl McpServerAcp {
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
 pub struct McpServerStdio {
-    /// Human-readable name identifying this MCP server. MUST be unique within `mcpServers`.
+    /// A human-readable name for this MCP server.
     ///
-    /// Agents reject a request with a duplicate `name` with `-32602`.
+    /// The Client MUST give each server in `mcpServers` a unique `name`.
+    /// The Agent MUST reject duplicate names with `-32602` (Invalid params).
     pub name: String,
-    /// Path to the MCP server executable. Must be an absolute path.
-    ///
-    /// Agents reject a request with a relative `command` with `-32602`.
+    /// The Client MUST supply an absolute path to the MCP server executable.
+    /// If `command` is relative, the Agent MUST reject the request with
+    /// `-32602` (Invalid params).
     pub command: AbsolutePath,
     /// Command-line arguments to pass to the MCP server.
     #[serde_as(deserialize_as = "DefaultOnNull")]

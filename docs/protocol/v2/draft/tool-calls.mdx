@@ -461,8 +461,8 @@ The Client cancels the tool call with a `tool_call/cancel` request:
 
 - The Client **MUST NOT** send it unless the tool call currently advertises `capabilities.cancel`.
 - `sessionId` is the session that reports the tool call. For a [subagent](/protocol/v2/draft/subagents#restricted-methods)'s tool call, that is the child session: the tool call's own `cancel` enables the request even when the child doesn't advertise `cancel`.
-- The Agent responds with an empty result once it has accepted the cancellation. The response does not mean the work has stopped. The Agent confirms that with a `tool_call_update` to a final status, normally `cancelled`, and **MAY** send `completed` or `failed` if the work finished first.
-- The Agent responds with `-32602` if the tool call is unknown, already final, or not cancellable. This includes a request that the Client sends again after the first one was accepted and the tool call has since reached a final status. The `tool_call_update` with that status reports the outcome.
+- An empty result means the Agent accepted the request. The tool call can still be running. A `tool_call_update` reports the final status, usually `cancelled`. If the work finished first, the Agent **MAY** report `completed` or `failed`.
+- An Agent that implements `tool_call/cancel` **MUST** respond with `-32602` (Invalid params) if the tool call is unknown, has a final status, or cannot be cancelled. This includes retries after the tool call finishes, even if the Agent accepted the first request.
 - Cancelling a tool call does not change the foreground state by itself. This works for foreground tool calls too, so a user can stop one long-running step without cancelling the rest of the work.
 
 ## Content
@@ -617,8 +617,8 @@ The Agent **SHOULD** stop advertising `cancel` once the terminal reports `exitSt
 
 - The Client **MUST NOT** send it unless the terminal currently advertises `capabilities.cancel`.
 - `sessionId` is the session that reports the terminal. For a [subagent](/protocol/v2/draft/subagents#restricted-methods)'s terminal, that is the child session: the terminal's own `cancel` enables the request even when the child doesn't advertise `cancel`.
-- The Agent responds with an empty result once it has accepted the cancellation. The response does not mean the process has stopped. The Agent confirms that with a `terminal_update` that sets `exitStatus`.
-- The Agent responds with `-32602` if the terminal is unknown, has already exited, or is not cancellable. This includes a request that the Client sends again after the first one was accepted and the process has since exited. The `terminal_update` that sets `exitStatus` reports the outcome.
+- An empty result means the Agent accepted the request. The process can still be running. The Agent confirms that it has stopped by setting `exitStatus` in a `terminal_update`.
+- An Agent that implements `terminal/cancel` **MUST** respond with `-32602` (Invalid params) if the terminal is unknown, has exited, or cannot be cancelled. This includes retries after the process exits, even if the Agent accepted the first request.
 - Cancelling stops the process but does not release the terminal: its output remains available for display and replay. It does not change the foreground state or the status of any tool call that references the terminal. If foreground work is waiting on the process, the Agent reports the tool call's outcome as it would for any other process exit.
 
 Input, resize, and other interactive control remain out of scope.

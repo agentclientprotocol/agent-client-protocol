@@ -73,7 +73,7 @@ This list tracks every breaking change in v2. Smaller changes without their own 
 - Report foreground activity with [`state_update`](./prompt.mdx) (`running`, `idle`, `requires_action`), and move the stop reason from the `session/prompt` response to the idle update. A fourth state, `unknown`, reports that the Agent can no longer observe the foreground work.
 - Report [failures after prompt insertion](./prompt.mdx#report-failures-after-insertion) by ending foreground work with an idle `state_update` whose `stopReason` is `error`, carrying an optional JSON-RPC error object. A JSON-RPC error on `session/prompt` always means the message was not inserted.
 - Do not use JSON-RPC 2.0 batches. Each transport message is a single request, notification, or response, and receivers reject an array with `-32600`, as MCP does since 2025-06-18.
-- Require a string or integer request ID. `null` is no longer a valid ID for a request.
+- Require a string or integer request ID. See the [request ID rules](/protocol/v2/overview#communication-model) for how a receiver handles `id: null`.
 - Make five error rules requirements that v1 only recommended: `-32601` for a method the receiver does not implement or did not advertise, `-32002` for a session that does not exist or is not active on the connection, `-32600` for a request other than `initialize` before initialization completes, `-32602` for a `systemPrompt` the Agent cannot accept, and `-32602` for an invalid `session/list` cursor. Agents also reject an `initialize` repeated after another request with `-32600`.
 - Make [enums and tagged unions open](./enum-variant-extension.mdx) where a safe fallback exists: `_`-prefixed values are for extensions, and other unknown values are reserved for future ACP versions.
 - Add the `cancelled` status for tool calls and plan entries.
@@ -114,7 +114,7 @@ This list tracks every breaking change in v2. Smaller changes without their own 
   - Make stdio an explicit `session.mcp.stdio` capability so Agents that cannot launch local subprocesses can opt out.
   - Require MCP server configurations to include a `type` discriminator, including `type: "stdio"`, so unknown future transports can be preserved as extension/future variants.
   - Keep HTTP as the remote MCP server transport capability.
-  - Require each server `name` to be unique within `mcpServers` and a stdio `command` to be an absolute path. Agents reject either with `-32602`.
+  - Require unique server names in `mcpServers` and an absolute path for each stdio `command`. See the [MCP server validation rules](/protocol/v2/session-setup#mcp-servers).
 - Unify ID naming and typing across the v2 schema. Protocol fields should use domain-specific ID names such as `messageId`, `toolCallId`, `planId`, `terminalId`, `configId`, and `methodId` rather than a generic `id` whenever the field identifies a protocol entity or references another resource.
 
 ## Shiny future
