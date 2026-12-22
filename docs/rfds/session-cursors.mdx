@@ -199,7 +199,7 @@ An Agent can stop accepting a cursor at any time, for example when it compacts t
 - A request with the `cursorId` fails with `-32602`. The Client **SHOULD** then stop offering the cursor.
 - In v2, [`session_rewound`](./session-rewind.mdx#the-session_rewound-update) invalidates the named cursor and every cursor anchored to a removed entity. The Agent sends no separate `cursor_update` for those cursors.
 
-A fork leaves the source session's cursors intact.
+A [fork](./session-fork.mdx#the-fork-point) leaves the source session's cursors intact.
 
 A `cursorId` is not a `session/list` pagination cursor. A [pagination cursor](/protocol/v2/session-list#pagination) continues one listing, and Clients must not persist it. A `cursorId` names a position in stored history, and Clients can persist it.
 

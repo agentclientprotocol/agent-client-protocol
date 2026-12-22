@@ -3,7 +3,7 @@ title: "Session Fork"
 description: "Creating a new session from the history of an existing one"
 ---
 
-The `session/fork` method creates a new session from the history of an existing one. The source session does not change. Clients use a fork to work from a conversation without adding to it, for example to ask for a summary or to edit an earlier message.
+`session/fork` creates a new session from an existing conversation. For example, to edit an earlier prompt, the Client forks just before that prompt and sends the revised text in the new session.
 
 `session/fork` is unstable. See the [RFD](/rfds/session-fork).
 
@@ -66,7 +66,7 @@ If `session.fork` is omitted or `null`, the Agent does not support forking sessi
 
 Clients fork a session by calling `session/fork` with:
 
-- The [Session ID](/protocol/v2/draft/session-setup#session-id) of the source session
+- The [session ID](/protocol/v2/draft/session-setup#session-id) of the source session. The Client can use an ID from [`session/list`](/protocol/v2/draft/session-list) without resuming the source session first.
 - Optionally, a `cursorId` that names the [fork point](#the-fork-point)
 - The [working directory](/protocol/v2/draft/session-setup#working-directory), [MCP servers](/protocol/v2/draft/session-setup#mcp-servers), and, when supported, [additional workspace roots](/protocol/v2/draft/session-setup#additional-workspace-roots), [system prompt](/protocol/v2/draft/session-setup#system-prompt), and [initial config option values](/protocol/v2/draft/session-setup#initial-config-option-values) for the new session
 
@@ -100,38 +100,45 @@ The response also carries the new session's [configuration options and commands]
 
 ## The new session
 
-The new session is [active](/protocol/v2/draft/session-setup#session-lifecycle) on the connection once the Agent responds. The Client can send `session/prompt` to it right away, without calling `session/resume` first.
+The new session is [active](/protocol/v2/draft/session-setup#session-lifecycle) on the connection as soon as the Agent responds. It starts with no [background work](/protocol/v2/draft/prompt-lifecycle#background-work). The Client can send `session/prompt` without calling `session/resume` first.
 
-The response carries none of the copied history. A Client that shows that history calls `session/resume` for the new session with `replayFrom` set to `{ "type": "start" }`. See [Replay contents](/protocol/v2/draft/session-setup#replay-contents). The new session's message IDs can differ from the source session's. The replay gives the Client the history with the new session's IDs and cursors.
+The response does not include the copied history. To replay it, the Client calls [`session/resume`](/protocol/v2/draft/session-setup#resuming-sessions) with the new session's ID and `replayFrom` set to `{ "type": "start" }`. Message IDs in the replay can differ from those in the source session.
 
-- The source session does not change, and its cursors stay valid.
-- The new session does not inherit the source session's cursors. The Client learns the new session's cursors from `cursor_update` notifications on the new session, for example in that replay.
-- The new session starts with no [background work](/protocol/v2/draft/session-setup#session-lifecycle).
+For requests on the new session, the Agent **MUST NOT** accept a `cursorId` it issued only for the source session. If the same `cursorId` appears in both sessions, it identifies a separate cursor in each. The Client learns the new session's cursors from `cursor_update` notifications for that session.
 
 ## The fork point
 
-A fork copies the source session's history up to one position, called the fork point. The new session starts with everything before the fork point and nothing after it.
+The fork point is a position in the source session's history. The Agent **MUST** copy all the history before that point and nothing after it. The Agent **MUST NOT** change the source session or invalidate its cursors as part of the fork.
 
 `cursorId` is optional. Omitted and `null` are equivalent.
 
 ### Forking at a cursor
 
-With a `cursorId`, the fork point is the position of that [session cursor](/protocol/v2/draft/prompt-lifecycle#session-cursors-unstable), and the new session's history is the source session's history before the cursor. The Client sends only a cursor that advertises `capabilities.fork`, as the session cursor rules require.
+To choose the fork point, the Client sends a `cursorId` from the source session. Only [session cursors](/protocol/v2/draft/prompt-lifecycle#session-cursors-unstable) that currently advertise `capabilities.fork` are valid. If the Agent accepts a `cursorId`, it **MUST** fork at the cursor's original position, even if the source session now contains later messages.
+
+For example, the Agent announces a cursor anchored `after` its first reply. The Client sends a second prompt and then forks at that cursor. The copied history ends with the first reply.
 
 - Clients **SHOULD** send a `cursorId` when they hold a cursor that advertises `capabilities.fork` for the position they want.
 - Agents that advertise `session.fork` **SHOULD** announce a cursor with `capabilities.fork` for the end of the session each time foreground work ends and at the end of a replay. When foreground work ends, the Agent sends the `cursor_update` before the `state_update` that reports `idle`. That cursor is anchored `after` the last entity in the session.
-- To fork at the end of the session, Clients send the cursor anchored `after` the last entity they hold. Clients that hold no such cursor omit `cursorId`.
-
-The fork point does not move when the source session continues. A fork at the end cursor copies the history up to the point where the Agent announced it, also while later work runs.
+- To fork at the end of the history they've seen, Clients send a cursor anchored `after` the last entity they hold. If they have no such cursor, they [omit `cursorId`](#forking-without-a-cursor).
 
 ### Forking without a cursor
 
-- Without a `cursorId`, the Agent chooses the position to fork at. It **MUST NOT** reject the request only because it has no `cursorId`, and it **SHOULD** fork at the latest position it can. The response does not report the position.
-- While foreground work is running on the source session, the Agent **MAY** reject a request without a `cursorId`. When it accepts, the new session can contain all, part, or none of that work.
+The Agent **MUST NOT** reject a request solely because it has no `cursorId`.
+
+Without a `cursorId`, the Agent chooses the fork point and **SHOULD** use the latest available position. When no work is running, this is the end of the history the Agent holds for the source session.
+
+For example, suppose no work is running and the Agent's history contains two replies. The recommended fork includes both replies, even if the Client has seen only the first.
+
+While foreground work is running on the source session, the Agent **MAY** reject a request without a `cursorId`. A successful fork can include all, part, or none of that work.
+
+The response does not report the fork point. The Client can [replay the new session](#the-new-session) to see what the Agent copied.
 
 ## Errors
 
-- `session/fork` of a session that does not exist gets `-32002`. The source session doesn't have to be active on the connection. See [Errors](/protocol/v2/draft/error#unstable-features).
+The Agent **MUST NOT** reject `session/fork` solely because the source session isn't [active](/protocol/v2/draft/session-setup#session-lifecycle) on this connection.
+
+- If the source session does not exist, the Agent returns `-32002` (Resource not found). See [Errors](/protocol/v2/draft/error#unstable-features).
 - An invalid `cursorId` gets `-32602` (Invalid params). See [Session cursors](/protocol/v2/draft/prompt-lifecycle#session-cursors-unstable).
 - The Agent can reject a fork with options it does not support, for example a working directory that differs from the source session's.
 - A child session can't be forked. See [Forking the parent](/protocol/v2/draft/subagents#forking-the-parent-unstable).
