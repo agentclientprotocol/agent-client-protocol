@@ -163,6 +163,7 @@
                       "protocol/v2/draft/session-list",
                       "protocol/v2/draft/session-delete",
                       "protocol/v2/draft/session-fork",
+                      "protocol/v2/draft/session-rewind",
                       "protocol/v2/draft/session-titles",
                       "protocol/v2/draft/prompt-lifecycle",
                       "protocol/v2/draft/content",
@@ -245,8 +246,7 @@
                   "rfds/v2/session-replay-complete",
                   "rfds/v2/idempotency-keys"
                 ]
-              },
-              "rfds/session-options"
+              }
             ]
           },
           {
@@ -279,7 +279,8 @@
               "rfds/subagents",
               "rfds/speed-config-category",
               "rfds/get-auth-state",
-              "rfds/session-set-title"
+              "rfds/session-set-title",
+              "rfds/session-options"
             ]
           }
         ]
@@ -305,6 +306,7 @@
           {
             "group": "Announcements",
             "pages": [
+              "announcements/session-options-stabilized",
               "announcements/session-titles-stabilized",
               "announcements/auth-status-stabilized",
               "announcements/speed-config-category-stabilized",

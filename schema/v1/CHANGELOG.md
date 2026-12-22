@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.39.0](https://github.com/agentclientprotocol/agent-client-protocol/compare/schema-v1.38.0...schema-v1.39.0) - 2026-12-16
+
+### Added
+
+- *(schema)* stabilize session options ([#3133](https://github.com/agentclientprotocol/agent-client-protocol/pull/3133))
+- *(unstable)* add token_usage updates and cumulativeUsage ([#3129](https://github.com/agentclientprotocol/agent-client-protocol/pull/3129))
+
+### Fixed
+
+- *(unstable)* make session rewind v2-only ([#3138](https://github.com/agentclientprotocol/agent-client-protocol/pull/3138))
+
+### Other
+
+- update the Java library page and README entry ([#3136](https://github.com/agentclientprotocol/agent-client-protocol/pull/3136))
+- *(unstable)* describe the v1 Quota exceeded error data by its fields ([#3117](https://github.com/agentclientprotocol/agent-client-protocol/pull/3117))
+
 ## [1.38.0](https://github.com/agentclientprotocol/agent-client-protocol/compare/schema-v1.37.0...schema-v1.38.0) - 2026-12-11
 
 ### Added

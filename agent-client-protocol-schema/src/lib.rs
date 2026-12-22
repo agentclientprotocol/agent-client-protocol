@@ -19,9 +19,9 @@
 //!
 //! ## What's in this crate
 //!
-//! - Versioned wire-format types for every ACP method: request, response, and
-//!   notification structs grouped by which side handles them, currently under
-//!   the [`v1`] module.
+//! - Request, response, and notification types grouped by which side handles
+//!   them. The [`v1`] module is always available. Enable `unstable_protocol_v2`
+//!   for the `v2` module.
 //! - JSON-RPC envelope and routing types: [`v1::JsonRpcMessage`],
 //!   [`rpc::JsonRpcBatch`], [`v1::Request`], [`v1::Response`],
 //!   [`v1::Notification`], [`v1::RequestId`], [`v1::Error`].
@@ -80,6 +80,15 @@
 //! types. It is enabled by default to preserve the existing default API.
 //! Consumers that only need serialization can disable default features to omit
 //! the dependency and those trait implementations.
+//!
+//! The `unstable` feature enables draft features in each module you use.
+//! It does not enable the `v2` module. You can also enable individual features
+//! for [session cursors](https://agentclientprotocol.com/rfds/session-cursors).
+//!
+//! - To fork at a cursor, enable `unstable_session_fork` and `unstable_session_cursors`.
+//!   Both modules support cursor-based forks.
+//! - To rewind a session, enable `unstable_protocol_v2` and `unstable_session_rewind`.
+//!   Rewind is available only in `v2` and enables `unstable_session_cursors` automatically.
 //!
 //! The `uuid` feature adds `IdempotencyKey::generate` to the `v2` module, which
 //! creates a key from a random UUID. It is off by default.

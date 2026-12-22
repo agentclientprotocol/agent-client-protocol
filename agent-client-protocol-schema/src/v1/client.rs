@@ -17,8 +17,6 @@ use super::AuthStatusUpdateNotification;
 use super::QuotaStatusUpdateNotification;
 #[cfg(feature = "unstable_session_cursors")]
 use super::ToolCallId;
-#[cfg(feature = "unstable_end_turn_token_usage")]
-use super::Usage;
 use super::{
     CompleteElicitationNotification, CreateElicitationRequest, CreateElicitationResponse,
     ElicitationCapabilities,
@@ -169,13 +167,12 @@ pub enum SessionUpdate {
     ///
     /// This capability is not part of the spec yet, and may be removed or changed at any point.
     ///
-    /// The Agent rewound the session to a session cursor. The Client removes
-    /// every entity after the cursor's position.
+    /// Reports the tokens that a completed model call used.
     ///
     /// Agents MUST only send this update when the Client advertised
-    /// the `session.rewind` Client capability.
-    #[cfg(feature = "unstable_session_rewind")]
-    SessionRewound(SessionRewound),
+    /// the `session.tokenUsage` Client capability.
+    #[cfg(feature = "unstable_token_usage")]
+    TokenUsage(TokenUsage),
     /// Announces a child session created and owned by this session, or updates
     /// that ownership association's metadata.
     ///
@@ -1059,15 +1056,6 @@ pub struct CursorCapabilities {
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
     pub fork: Option<CursorForkCapabilities>,
-    /// Permits the Client to rewind the session to this cursor with `session/rewind`.
-    ///
-    /// Omitted and `null` are equivalent and mean unsupported. An object (including `{}`)
-    /// means supported.
-    #[cfg(feature = "unstable_session_rewind")]
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
-    #[serde(default)]
-    pub rewind: Option<CursorRewindCapabilities>,
     /// The _meta property is reserved by ACP to allow clients and agents to attach additional
     /// metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
     /// Implementations MUST NOT assign meaning to keys they do not recognize.
@@ -1093,14 +1081,6 @@ impl CursorCapabilities {
     #[must_use]
     pub fn fork(mut self, fork: impl IntoOption<CursorForkCapabilities>) -> Self {
         self.fork = fork.into_option();
-        self
-    }
-
-    /// Permits or stops permitting `session/rewind` at this cursor.
-    #[cfg(feature = "unstable_session_rewind")]
-    #[must_use]
-    pub fn rewind(mut self, rewind: impl IntoOption<CursorRewindCapabilities>) -> Self {
-        self.rewind = rewind.into_option();
         self
     }
 
@@ -1151,54 +1131,6 @@ pub struct CursorForkCapabilities {
 ))]
 impl CursorForkCapabilities {
     /// Builds an empty capability object advertising fork support.
-    #[must_use]
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    /// The _meta property is reserved by ACP to allow clients and agents to attach additional
-    /// metadata to their interactions. Implementations MUST NOT assign meaning to keys they
-    /// do not recognize.
-    ///
-    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/extensibility)
-    #[must_use]
-    pub fn meta(mut self, meta: impl IntoOption<Meta>) -> Self {
-        self.meta = meta.into_option();
-        self
-    }
-}
-
-/// **UNSTABLE**
-///
-/// This capability is not part of the spec yet, and may be removed or changed at any point.
-///
-/// Capability to rewind the session to a cursor with `session/rewind`.
-///
-/// Supplying `{}` advertises support. An omitted or `null` `rewind` does not.
-/// Agents MUST only advertise it to a Client that advertised the
-/// `session.rewind` Client capability.
-#[cfg(feature = "unstable_session_rewind")]
-#[serde_as]
-#[skip_serializing_none]
-#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
-#[derive(Default, Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-#[non_exhaustive]
-pub struct CursorRewindCapabilities {
-    /// The _meta property is reserved by ACP to allow clients and agents to attach additional
-    /// metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
-    /// Implementations MUST NOT assign meaning to keys they do not recognize.
-    ///
-    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/extensibility)
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
-    #[serde(default)]
-    #[serde(rename = "_meta")]
-    pub meta: Option<Meta>,
-}
-
-#[cfg(feature = "unstable_session_rewind")]
-impl CursorRewindCapabilities {
-    /// Builds an empty capability object advertising rewind support.
     #[must_use]
     pub fn new() -> Self {
         Self::default()
@@ -1531,78 +1463,6 @@ fn other_cursor_anchor_schema(schema: &mut Schema) {
         })
         .collect::<Vec<_>>();
     schema.insert("not".into(), serde_json::json!({ "anyOf": known }));
-}
-
-// Session rewind
-
-/// **UNSTABLE**
-///
-/// This capability is not part of the spec yet, and may be removed or changed at any point.
-///
-/// Reports that the Agent rewound the session to a session cursor.
-///
-/// The Agent MUST send this update for every rewind, on each connection where
-/// the session is active and the Client advertised the `session.rewind` Client
-/// capability. That covers a rewind the Client requested with `session/rewind`
-/// and one the Agent started on its own. For a `session/rewind` request, the
-/// Agent MUST send it before the response.
-///
-/// A Client that receives it removes every entity after the cursor's position
-/// from its copy of the session.
-/// The Client also removes its own copy of every prompt after that position
-/// that the Agent did not report.
-/// The rewind invalidates the cursor that the update names and every cursor
-/// anchored to a removed entity. The Agent sends no `cursor_update` for them.
-/// After this update, the Agent MUST NOT send an update for a removed entity.
-///
-/// See the [Session Rewind RFD](https://agentclientprotocol.com/rfds/session-rewind).
-#[cfg(feature = "unstable_session_rewind")]
-#[serde_as]
-#[skip_serializing_none]
-#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-#[non_exhaustive]
-pub struct SessionRewound {
-    /// The cursor that names the rewind point. The Agent removed the session's
-    /// history after this cursor's position.
-    ///
-    /// The cursor does not need to advertise `capabilities.rewind` when the Agent
-    /// started the rewind on its own.
-    pub cursor_id: CursorId,
-    /// The _meta property is reserved by ACP to allow clients and agents to attach additional
-    /// metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
-    /// Implementations MUST NOT assign meaning to keys they do not recognize.
-    ///
-    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/extensibility)
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
-    #[serde(default)]
-    #[serde(rename = "_meta")]
-    pub meta: Option<Meta>,
-}
-
-#[cfg(feature = "unstable_session_rewind")]
-impl SessionRewound {
-    /// Builds a rewind report that names the cursor the session was rewound to.
-    #[must_use]
-    pub fn new(cursor_id: impl Into<CursorId>) -> Self {
-        Self {
-            cursor_id: cursor_id.into(),
-            meta: None,
-        }
-    }
-
-    /// The _meta property is reserved by ACP to allow clients and agents to attach additional
-    /// metadata to their interactions. Implementations MUST NOT assign meaning to keys they
-    /// do not recognize.
-    ///
-    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/extensibility)
-    #[must_use]
-    pub fn meta(mut self, meta: impl IntoOption<Meta>) -> Self {
-        self.meta = meta.into_option();
-        self
-    }
 }
 
 /// Notification that the enclosing parent session created and owns a child session.
@@ -1949,14 +1809,6 @@ pub struct IdleStateUpdate {
     /// Reason foreground work stopped, with any fields of that stop reason.
     #[serde(flatten)]
     pub stop_reason: Option<IdleStopReason>,
-    /// **UNSTABLE** Token usage for completed foreground work.
-    ///
-    /// Optional. Omitted or `null` means not reported.
-    #[cfg(feature = "unstable_end_turn_token_usage")]
-    #[serde_as(deserialize_as = "DefaultOnError")]
-    #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
-    #[serde(default)]
-    pub usage: Option<Box<Usage>>,
     /// The _meta property is reserved by ACP for additional metadata.
     /// Implementations MUST NOT make assumptions about values at these keys.
     /// Optional. Omitted and `null` mean no metadata for this state snapshot.
@@ -1977,14 +1829,6 @@ impl IdleStateUpdate {
     #[must_use]
     pub fn stop_reason(mut self, stop_reason: impl IntoOption<IdleStopReason>) -> Self {
         self.stop_reason = stop_reason.into_option();
-        self
-    }
-
-    /// Token usage for completed foreground work.
-    #[cfg(feature = "unstable_end_turn_token_usage")]
-    #[must_use]
-    pub fn usage(mut self, usage: impl IntoOption<Usage>) -> Self {
-        self.usage = usage.into_option().map(Box::new);
         self
     }
 
@@ -2178,7 +2022,6 @@ const KNOWN_STOP_REASONS: &[&str] = &[
 /// Keeps the idle snapshot's own fields out of an unknown stop reason's payload.
 fn remove_idle_state_update_fields(fields: &mut IndexMap<String, serde_json::Value>) {
     fields.shift_remove("stopReason");
-    fields.shift_remove("usage");
     fields.shift_remove("_meta");
 }
 
@@ -2516,6 +2359,19 @@ pub struct UsageUpdate {
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
     pub cost: Option<Cost>,
+    /// **UNSTABLE**
+    ///
+    /// This capability is not part of the spec yet, and may be removed or changed at any point.
+    ///
+    /// Running total of tokens for the session and its subagents.
+    ///
+    /// Omitted leaves the last reported total unchanged. `null` clears it. A value replaces it
+    /// as a whole.
+    #[cfg(feature = "unstable_token_usage")]
+    #[serde_as(deserialize_as = "DefaultOnError<MaybeUndefined<_>>")]
+    #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
+    #[serde(default, skip_serializing_if = "MaybeUndefined::is_undefined")]
+    pub cumulative_usage: MaybeUndefined<CumulativeUsage>,
     /// The _meta property is reserved by ACP to allow clients and agents to attach additional
     /// metadata to their interactions. Implementations MUST NOT make assumptions about values at
     /// these keys.
@@ -2536,6 +2392,8 @@ impl UsageUpdate {
             used,
             size,
             cost: None,
+            #[cfg(feature = "unstable_token_usage")]
+            cumulative_usage: MaybeUndefined::Undefined,
             meta: None,
         }
     }
@@ -2544,6 +2402,22 @@ impl UsageUpdate {
     #[must_use]
     pub fn cost(mut self, cost: impl IntoOption<Cost>) -> Self {
         self.cost = cost.into_option();
+        self
+    }
+
+    /// **UNSTABLE**
+    ///
+    /// This capability is not part of the spec yet, and may be removed or changed at any point.
+    ///
+    /// Sets, clears, or leaves unchanged the running total of tokens for the session and
+    /// its subagents.
+    #[cfg(feature = "unstable_token_usage")]
+    #[must_use]
+    pub fn cumulative_usage(
+        mut self,
+        cumulative_usage: impl IntoMaybeUndefined<CumulativeUsage>,
+    ) -> Self {
+        self.cumulative_usage = cumulative_usage.into_maybe_undefined();
         self
     }
 
@@ -2598,6 +2472,351 @@ impl Cost {
     /// The _meta property is reserved by ACP to allow clients and agents to attach additional
     /// metadata to their interactions. Implementations MUST NOT make assumptions about values at
     /// these keys.
+    ///
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/extensibility)
+    #[must_use]
+    pub fn meta(mut self, meta: impl IntoOption<Meta>) -> Self {
+        self.meta = meta.into_option();
+        self
+    }
+}
+
+/// **UNSTABLE**
+///
+/// This capability is not part of the spec yet, and may be removed or changed at any point.
+///
+/// Reports the tokens that a completed model call used.
+///
+/// Each update reports new usage. Agents MUST NOT report the same tokens in more than
+/// one update, and MUST NOT include estimates. Agents SHOULD send one update for each
+/// model call. An Agent that only knows the combined usage of several calls MAY report
+/// them in one update.
+///
+/// An Agent reports a model call on the session that made it. A child session's calls
+/// are sent with the child's `sessionId` and are not repeated on its parent.
+///
+/// This update is not part of the conversation history. Agents SHOULD NOT send it
+/// again when `session/load` replays the conversation.
+///
+/// Agents MUST only send this update when the Client advertised
+/// the `session.tokenUsage` Client capability.
+///
+/// See the [Token Usage RFD](https://agentclientprotocol.com/rfds/token-usage).
+#[cfg(feature = "unstable_token_usage")]
+#[serde_as]
+#[skip_serializing_none]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+#[non_exhaustive]
+pub struct TokenUsage {
+    /// The token counts that this update reports.
+    pub usage: Usage,
+    /// The model that processed these tokens. An update that has a `model` covers calls
+    /// to that model only.
+    ///
+    /// Optional. Omitted and `null` are equivalent and mean the Agent is not reporting the
+    /// model. Agents SHOULD send it when they know which model processed the tokens.
+    ///
+    /// Agents SHOULD send the identifier used for the call, such as the provider's model
+    /// ID. A display name or an alias is not that identifier. Clients use `model` as a
+    /// label and do not parse it.
+    #[serde_as(deserialize_as = "DefaultOnError")]
+    #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
+    #[serde(default)]
+    pub model: Option<String>,
+    /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+    /// metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
+    /// Implementations MUST NOT assign meaning to keys they do not recognize.
+    ///
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/extensibility)
+    #[serde_as(deserialize_as = "DefaultOnError")]
+    #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
+    #[serde(default)]
+    #[serde(rename = "_meta")]
+    pub meta: Option<Meta>,
+}
+
+#[cfg(feature = "unstable_token_usage")]
+impl TokenUsage {
+    /// Builds [`TokenUsage`] with the required fields set. Optional fields start unset or empty.
+    #[must_use]
+    pub fn new(usage: Usage) -> Self {
+        Self {
+            usage,
+            model: None,
+            meta: None,
+        }
+    }
+
+    /// The model that processed these tokens.
+    #[must_use]
+    pub fn model(mut self, model: impl IntoOption<String>) -> Self {
+        self.model = model.into_option();
+        self
+    }
+
+    /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+    /// metadata to their interactions. Implementations MUST NOT assign meaning to keys they
+    /// do not recognize.
+    ///
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/extensibility)
+    #[must_use]
+    pub fn meta(mut self, meta: impl IntoOption<Meta>) -> Self {
+        self.meta = meta.into_option();
+        self
+    }
+}
+
+/// **UNSTABLE**
+///
+/// This capability is not part of the spec yet, and may be removed or changed at any point.
+///
+/// Token counts.
+///
+/// `totalTokens` is the only required count. Every other count is a part of a larger
+/// one. `inputTokens` and `outputTokens` are parts of `totalTokens`, the two cache
+/// counts are parts of `inputTokens`, and `thoughtTokens` is a part of `outputTokens`.
+/// A count includes its parts whether or not the Agent sends them.
+///
+/// Tokens of every kind count toward these fields, including image and audio tokens.
+///
+/// See the [Token Usage RFD](https://agentclientprotocol.com/rfds/token-usage).
+#[cfg(feature = "unstable_token_usage")]
+#[serde_as]
+#[skip_serializing_none]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+#[non_exhaustive]
+pub struct Usage {
+    /// All tokens processed: input plus output.
+    ///
+    /// Required and non-null. An Agent that sends both `inputTokens` and `outputTokens`
+    /// MUST send a `totalTokens` equal to their sum.
+    pub total_tokens: u64,
+    /// All input tokens, including cached input. Part of `totalTokens`.
+    ///
+    /// Optional. Omitted and `null` are equivalent and mean the Agent is not reporting this count.
+    /// Agents SHOULD send it when they know it.
+    #[serde_as(deserialize_as = "DefaultOnError")]
+    #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
+    #[serde(default)]
+    pub input_tokens: Option<u64>,
+    /// All generated tokens, including reasoning. Part of `totalTokens`.
+    ///
+    /// Optional. Omitted and `null` are equivalent and mean the Agent is not reporting this count.
+    /// Agents SHOULD send it when they know it.
+    #[serde_as(deserialize_as = "DefaultOnError")]
+    #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
+    #[serde(default)]
+    pub output_tokens: Option<u64>,
+    /// Output tokens spent on thoughts or reasoning. Part of `outputTokens`.
+    ///
+    /// Optional. Omitted and `null` are equivalent and mean the Agent is not reporting this count.
+    #[serde_as(deserialize_as = "DefaultOnError")]
+    #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
+    #[serde(default)]
+    pub thought_tokens: Option<u64>,
+    /// Input tokens read from the prompt cache. Part of `inputTokens`.
+    ///
+    /// Optional. Omitted and `null` are equivalent and mean the Agent is not reporting this count.
+    #[serde_as(deserialize_as = "DefaultOnError")]
+    #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
+    #[serde(default)]
+    pub cached_read_tokens: Option<u64>,
+    /// Input tokens written to the prompt cache. Part of `inputTokens`.
+    ///
+    /// Optional. Omitted and `null` are equivalent and mean the Agent is not reporting this count.
+    #[serde_as(deserialize_as = "DefaultOnError")]
+    #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
+    #[serde(default)]
+    pub cached_write_tokens: Option<u64>,
+    /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+    /// metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
+    /// Implementations MUST NOT assign meaning to keys they do not recognize.
+    ///
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/extensibility)
+    #[serde_as(deserialize_as = "DefaultOnError")]
+    #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
+    #[serde(default)]
+    #[serde(rename = "_meta")]
+    pub meta: Option<Meta>,
+}
+
+#[cfg(feature = "unstable_token_usage")]
+impl Usage {
+    /// Builds [`Usage`] with the required fields set. Optional fields start unset or empty.
+    #[must_use]
+    pub fn new(total_tokens: u64) -> Self {
+        Self {
+            total_tokens,
+            input_tokens: None,
+            output_tokens: None,
+            thought_tokens: None,
+            cached_read_tokens: None,
+            cached_write_tokens: None,
+            meta: None,
+        }
+    }
+
+    /// All input tokens, including cached input. Part of `totalTokens`.
+    #[must_use]
+    pub fn input_tokens(mut self, input_tokens: impl IntoOption<u64>) -> Self {
+        self.input_tokens = input_tokens.into_option();
+        self
+    }
+
+    /// All generated tokens, including reasoning. Part of `totalTokens`.
+    #[must_use]
+    pub fn output_tokens(mut self, output_tokens: impl IntoOption<u64>) -> Self {
+        self.output_tokens = output_tokens.into_option();
+        self
+    }
+
+    /// Output tokens spent on thoughts or reasoning. Part of `outputTokens`.
+    #[must_use]
+    pub fn thought_tokens(mut self, thought_tokens: impl IntoOption<u64>) -> Self {
+        self.thought_tokens = thought_tokens.into_option();
+        self
+    }
+
+    /// Input tokens read from the prompt cache. Part of `inputTokens`.
+    #[must_use]
+    pub fn cached_read_tokens(mut self, cached_read_tokens: impl IntoOption<u64>) -> Self {
+        self.cached_read_tokens = cached_read_tokens.into_option();
+        self
+    }
+
+    /// Input tokens written to the prompt cache. Part of `inputTokens`.
+    #[must_use]
+    pub fn cached_write_tokens(mut self, cached_write_tokens: impl IntoOption<u64>) -> Self {
+        self.cached_write_tokens = cached_write_tokens.into_option();
+        self
+    }
+
+    /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+    /// metadata to their interactions. Implementations MUST NOT assign meaning to keys they
+    /// do not recognize.
+    ///
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/extensibility)
+    #[must_use]
+    pub fn meta(mut self, meta: impl IntoOption<Meta>) -> Self {
+        self.meta = meta.into_option();
+        self
+    }
+}
+
+/// **UNSTABLE**
+///
+/// This capability is not part of the spec yet, and may be removed or changed at any point.
+///
+/// The running total of tokens for a session and its subagents.
+///
+/// It has the same token count fields as `Usage`. The optional `models` list splits
+/// the total by model.
+///
+/// The total covers the model calls that the Agent knows of for the session and its
+/// subagents, counted from a point the Agent chooses. Agents MUST NOT include sessions
+/// other than this session and its subagents. A value lower than the previous one
+/// means the Agent reset its total.
+///
+/// Each value replaces the previous one as a whole. Clients MUST NOT add up successive
+/// values, add `token_usage` values to them, or add a child session's value to an
+/// ancestor's, which already includes it.
+///
+/// See the [Token Usage RFD](https://agentclientprotocol.com/rfds/token-usage).
+#[cfg(feature = "unstable_token_usage")]
+#[serde_as]
+#[skip_serializing_none]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+#[non_exhaustive]
+pub struct CumulativeUsage {
+    /// The token counts of the running total.
+    #[serde(flatten)]
+    pub usage: Usage,
+    /// The total, split by model.
+    ///
+    /// Optional. Omitted and `null` are equivalent and mean the Agent is not reporting the
+    /// split. Each model has one entry, and Agents MUST NOT count the same tokens in more
+    /// than one entry. The entries add up to the total, or to less when the Agent does not
+    /// know which model used some of the tokens.
+    #[serde_as(deserialize_as = "DefaultOnError")]
+    #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
+    #[serde(default)]
+    pub models: Option<Vec<ModelUsage>>,
+}
+
+#[cfg(feature = "unstable_token_usage")]
+impl CumulativeUsage {
+    /// Builds [`CumulativeUsage`] with the required fields set. Optional fields start unset or empty.
+    #[must_use]
+    pub fn new(usage: Usage) -> Self {
+        Self {
+            usage,
+            models: None,
+        }
+    }
+
+    /// The total, split by model.
+    #[must_use]
+    pub fn models(mut self, models: impl IntoOption<Vec<ModelUsage>>) -> Self {
+        self.models = models.into_option();
+        self
+    }
+}
+
+/// **UNSTABLE**
+///
+/// This capability is not part of the spec yet, and may be removed or changed at any point.
+///
+/// One model's part of the running total in `cumulativeUsage`.
+///
+/// See the [Token Usage RFD](https://agentclientprotocol.com/rfds/token-usage).
+#[cfg(feature = "unstable_token_usage")]
+#[serde_as]
+#[skip_serializing_none]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+#[non_exhaustive]
+pub struct ModelUsage {
+    /// The model that processed these tokens.
+    ///
+    /// Agents SHOULD send the identifier used for the calls, such as the provider's model
+    /// ID. A display name or an alias is not that identifier.
+    pub model: String,
+    /// This model's part of the total.
+    pub usage: Usage,
+    /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+    /// metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
+    /// Implementations MUST NOT assign meaning to keys they do not recognize.
+    ///
+    /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/extensibility)
+    #[serde_as(deserialize_as = "DefaultOnError")]
+    #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
+    #[serde(default)]
+    #[serde(rename = "_meta")]
+    pub meta: Option<Meta>,
+}
+
+#[cfg(feature = "unstable_token_usage")]
+impl ModelUsage {
+    /// Builds [`ModelUsage`] with the required fields set. Optional fields start unset or empty.
+    #[must_use]
+    pub fn new(model: impl Into<String>, usage: Usage) -> Self {
+        Self {
+            model: model.into(),
+            usage,
+            meta: None,
+        }
+    }
+
+    /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
+    /// metadata to their interactions. Implementations MUST NOT assign meaning to keys they
+    /// do not recognize.
     ///
     /// See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v1/extensibility)
     #[must_use]
@@ -4335,15 +4554,15 @@ pub struct ClientSessionCapabilities {
     ///
     /// This capability is not part of the spec yet, and may be removed or changed at any point.
     ///
-    /// Support for `session_rewound` session updates.
+    /// Support for `token_usage` session updates.
     ///
     /// Optional. Omitted and `null` are equivalent and mean the Client does not advertise support.
-    /// Supplying `{}` means the Client handles `session_rewound`.
-    #[cfg(feature = "unstable_session_rewind")]
+    /// Supplying `{}` means the Client handles `token_usage`.
+    #[cfg(feature = "unstable_token_usage")]
     #[serde_as(deserialize_as = "DefaultOnError")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-error" = true)))]
     #[serde(default)]
-    pub rewind: Option<SessionRewindCapabilities>,
+    pub token_usage: Option<TokenUsageCapabilities>,
     /// The _meta property is reserved by ACP to allow clients and agents to attach additional
     /// metadata to their interactions. Implementations MUST NOT make assumptions about values at
     /// these keys.
@@ -4421,11 +4640,11 @@ impl ClientSessionCapabilities {
     ///
     /// This capability is not part of the spec yet, and may be removed or changed at any point.
     ///
-    /// Advertises support for `session_rewound` session updates.
-    #[cfg(feature = "unstable_session_rewind")]
+    /// Advertises support for `token_usage` session updates.
+    #[cfg(feature = "unstable_token_usage")]
     #[must_use]
-    pub fn rewind(mut self, rewind: impl IntoOption<SessionRewindCapabilities>) -> Self {
-        self.rewind = rewind.into_option();
+    pub fn token_usage(mut self, token_usage: impl IntoOption<TokenUsageCapabilities>) -> Self {
+        self.token_usage = token_usage.into_option();
         self
     }
 
@@ -4498,27 +4717,21 @@ impl SessionCursorsCapabilities {
 ///
 /// This capability is not part of the spec yet, and may be removed or changed at any point.
 ///
-/// Client support for `session_rewound` session updates.
+/// Client support for `token_usage` session updates.
 ///
-/// Supplying `{}` means the Client removes the rewound history when it receives
-/// `session_rewound`. Agents MUST only send that update to a Client that
-/// advertised this capability. They MUST also only advertise
-/// `capabilities.rewind` on a cursor to such a Client. An Agent SHOULD NOT
-/// rewind a session on its own when the Client did not advertise it.
+/// Agents MUST only send `token_usage` to a Client that advertised this capability.
 ///
-/// A Client that advertises it also advertises `session.cursors`.
-///
-/// See the [Session Rewind RFD](https://agentclientprotocol.com/rfds/session-rewind).
-#[cfg(feature = "unstable_session_rewind")]
+/// See the [Token Usage RFD](https://agentclientprotocol.com/rfds/token-usage).
+#[cfg(feature = "unstable_token_usage")]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[derive(Default, Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
-pub struct SessionRewindCapabilities {}
+pub struct TokenUsageCapabilities {}
 
-#[cfg(feature = "unstable_session_rewind")]
-impl SessionRewindCapabilities {
-    /// Advertises support for `session_rewound` session updates.
+#[cfg(feature = "unstable_token_usage")]
+impl TokenUsageCapabilities {
+    /// Advertises support for `token_usage` session updates.
     #[must_use]
     pub fn new() -> Self {
         Self {}
@@ -6236,31 +6449,6 @@ mod tests {
     }
 
     #[test]
-    fn subagent_unknown_stop_reason_leaves_usage_on_the_snapshot() {
-        use serde_json::json;
-
-        let usage = json!({ "totalTokens": 10, "inputTokens": 6, "outputTokens": 4 });
-        let wire = json!({ "state": "idle", "stopReason": "_paused", "usage": usage });
-        let StateUpdate::Idle(idle) = serde_json::from_value(wire).unwrap() else {
-            panic!("expected idle state snapshot");
-        };
-        let Some(IdleStopReason::Other(other)) = &idle.stop_reason else {
-            panic!("expected a custom stop reason");
-        };
-        assert!(other.fields.is_empty());
-
-        #[cfg(feature = "unstable_end_turn_token_usage")]
-        {
-            assert!(idle.usage.is_some());
-            assert_eq!(serde_json::to_value(&idle).unwrap()["usage"], usage);
-        }
-        // Without the feature, `usage` is not a field of the snapshot, and it
-        // must not be smuggled through as a field of the stop reason either.
-        #[cfg(not(feature = "unstable_end_turn_token_usage"))]
-        assert!(serde_json::to_value(&idle).unwrap().get("usage").is_none());
-    }
-
-    #[test]
     fn test_subagent_unknown_activity_metadata_and_capabilities() {
         use serde_json::json;
 
@@ -7182,23 +7370,6 @@ mod tests {
                 );
             }
         }
-
-        #[cfg(feature = "unstable_session_rewind")]
-        {
-            let capabilities = CursorCapabilities::new().rewind(CursorRewindCapabilities::new());
-            let wire = json!({ "rewind": {} });
-            assert_eq!(serde_json::to_value(&capabilities).unwrap(), wire);
-            assert_eq!(
-                serde_json::from_value::<CursorCapabilities>(wire).unwrap(),
-                capabilities
-            );
-            assert_eq!(
-                serde_json::from_value::<CursorCapabilities>(json!({ "rewind": true }))
-                    .unwrap()
-                    .rewind,
-                None
-            );
-        }
     }
 
     #[cfg(feature = "unstable_session_cursors")]
@@ -7233,47 +7404,116 @@ mod tests {
         }
     }
 
-    #[cfg(feature = "unstable_session_rewind")]
+    #[cfg(feature = "unstable_token_usage")]
     #[test]
-    fn session_rewound_requires_a_cursor_id() {
+    fn token_usage_requires_a_total() {
         use serde_json::json;
 
-        let update = SessionUpdate::SessionRewound(SessionRewound::new("cur_1"));
-        let wire = json!({ "sessionUpdate": "session_rewound", "cursorId": "cur_1" });
+        let update = SessionUpdate::TokenUsage(
+            TokenUsage::new(
+                Usage::new(21_000)
+                    .input_tokens(18_000)
+                    .output_tokens(3_000)
+                    .cached_read_tokens(12_000),
+            )
+            .model("model-1"),
+        );
+        let wire = json!({
+            "sessionUpdate": "token_usage",
+            "model": "model-1",
+            "usage": {
+                "totalTokens": 21000,
+                "inputTokens": 18000,
+                "outputTokens": 3000,
+                "cachedReadTokens": 12000
+            }
+        });
         assert_eq!(serde_json::to_value(&update).unwrap(), wire);
         assert_eq!(
             serde_json::from_value::<SessionUpdate>(wire).unwrap(),
             update
         );
 
-        // Without a cursor the Client cannot tell what to remove, so the update fails.
+        // Every field but the total is optional, and `null` is the same as leaving it out.
+        assert_eq!(
+            serde_json::from_value::<SessionUpdate>(json!({
+                "sessionUpdate": "token_usage",
+                "model": null,
+                "usage": { "totalTokens": 21000, "inputTokens": null }
+            }))
+            .unwrap(),
+            SessionUpdate::TokenUsage(TokenUsage::new(Usage::new(21_000)))
+        );
+
+        // An update without a total reports nothing, so it fails.
         for wire in [
-            json!({ "sessionUpdate": "session_rewound" }),
-            json!({ "sessionUpdate": "session_rewound", "cursorId": null }),
+            json!({ "sessionUpdate": "token_usage" }),
+            json!({ "sessionUpdate": "token_usage", "usage": { "inputTokens": 18000 } }),
         ] {
             assert!(serde_json::from_value::<SessionUpdate>(wire).is_err());
         }
     }
 
-    #[cfg(feature = "unstable_session_rewind")]
+    #[cfg(feature = "unstable_token_usage")]
     #[test]
-    fn client_session_rewind_capability_is_optional_and_lenient() {
+    fn cumulative_usage_is_a_patch_field_with_the_usage_fields() {
         use serde_json::json;
 
-        let session = ClientSessionCapabilities::new().rewind(SessionRewindCapabilities::new());
-        let wire = json!({ "rewind": {} });
+        let update = |cumulative_usage: MaybeUndefined<CumulativeUsage>| {
+            SessionUpdate::UsageUpdate(
+                UsageUpdate::new(53_000, 200_000).cumulative_usage(cumulative_usage),
+            )
+        };
+        let wire = |cumulative_usage: Option<serde_json::Value>| {
+            let mut wire =
+                json!({ "sessionUpdate": "usage_update", "used": 53_000, "size": 200_000 });
+            if let Some(cumulative_usage) = cumulative_usage {
+                wire["cumulativeUsage"] = cumulative_usage;
+            }
+            wire
+        };
+        let total = CumulativeUsage::new(Usage::new(480_000).cached_read_tokens(390_000))
+            .models(vec![ModelUsage::new("model-1", Usage::new(400_000))]);
+        for (cumulative_usage, on_wire) in [
+            (MaybeUndefined::Undefined, None),
+            (MaybeUndefined::Null, Some(json!(null))),
+            (
+                MaybeUndefined::Value(total),
+                Some(json!({
+                    "totalTokens": 480_000,
+                    "cachedReadTokens": 390_000,
+                    "models": [{ "model": "model-1", "usage": { "totalTokens": 400_000 } }]
+                })),
+            ),
+        ] {
+            assert_eq!(
+                serde_json::to_value(update(cumulative_usage.clone())).unwrap(),
+                wire(on_wire.clone())
+            );
+            assert_eq!(
+                serde_json::from_value::<SessionUpdate>(wire(on_wire)).unwrap(),
+                update(cumulative_usage)
+            );
+        }
+    }
+
+    #[cfg(feature = "unstable_token_usage")]
+    #[test]
+    fn client_session_token_usage_capability_is_optional() {
+        use serde_json::json;
+
+        let session = ClientSessionCapabilities::new().token_usage(TokenUsageCapabilities::new());
+        let wire = json!({ "tokenUsage": {} });
         assert_eq!(serde_json::to_value(&session).unwrap(), wire);
         assert_eq!(
             serde_json::from_value::<ClientSessionCapabilities>(wire).unwrap(),
             session
         );
-        for rewind in [json!(null), json!(true)] {
-            assert_eq!(
-                serde_json::from_value::<ClientSessionCapabilities>(json!({ "rewind": rewind }))
-                    .unwrap()
-                    .rewind,
-                None
-            );
-        }
+        assert_eq!(
+            serde_json::from_value::<ClientSessionCapabilities>(json!({ "tokenUsage": null }))
+                .unwrap()
+                .token_usage,
+            None
+        );
     }
 }

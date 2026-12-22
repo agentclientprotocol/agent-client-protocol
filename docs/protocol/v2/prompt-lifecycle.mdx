@@ -75,18 +75,34 @@ A [child session](/protocol/v2/subagents#announcing-a-child-session) is also cre
 
 ### Session-directed messages
 
-The Agent **MAY** report outgoing and incoming messages between sessions,
-separately from user-facing responses and tool calls. The outer
-`params.sessionId` identifies the transcript being updated. Every
-`session_message` or `session_message_chunk` requires `messageId`, scoped to
-that transcript. Optional `senderSessionId` and `recipientSessionId` on
-`session_message` identify the participants. Chunks carry only content, as
-`agent_message_chunk` does. Include them on the first `session_message` when
-available, before the first chunk of a streamed message. Later updates may
-omit them or add missing identities.
+The Agent **MAY** report messages between sessions separately from
+user-facing responses and tool calls.
 
-For example, an incoming message in the child can name its participants, then
-stream its content:
+A message can appear in both sessions' transcripts. The outer `params.sessionId`
+identifies which transcript to update. Each view has its own `messageId`,
+required on both `session_message` and `session_message_chunk`.
+
+Only `session_message` carries the optional participant IDs and references.
+The Agent keeps participant IDs consistent with the transcript and earlier
+updates to the same message. When both IDs are known, they name different
+sessions and `params.sessionId` matches one of them.
+
+| View     | `params.sessionId` matches | Other view's `messageId` |
+| -------- | -------------------------- | ------------------------ |
+| Outgoing | `senderSessionId`          | `recipientMessageId`     |
+| Incoming | `recipientSessionId`       | `senderMessageId`        |
+
+The Agent reports only the views it observes. It links them only when it
+knows they represent the same message. If both views carry references, the
+Agent **MUST** set each to the other view's `messageId`. Clients treat views
+with conflicting references as unlinked and **MUST NOT** infer a link from
+matching `messageId` values alone.
+
+Include known participant IDs in the first `session_message`, before any chunks.
+A later `session_message` can supply missing IDs or references.
+
+Here the child's `received_message_1` links to the parent's `sent_message_1`.
+The parent's entry can link back with `recipientMessageId: "received_message_1"`.
 
 ```json
 {
@@ -98,7 +114,8 @@ stream its content:
       "sessionUpdate": "session_message",
       "messageId": "received_message_1",
       "senderSessionId": "parent_session",
-      "recipientSessionId": "child_session"
+      "recipientSessionId": "child_session",
+      "senderMessageId": "sent_message_1"
     }
   }
 }
@@ -119,37 +136,28 @@ stream its content:
 }
 ```
 
-Chunks append normal message content for the same IDs. A chunk for a `messageId` the Client hasn't seen creates the session-directed message, then appends to it. A `session_message`
-upsert may replace the whole `content` array or patch message metadata by
-top-level key, as described in
-[Metadata Patches](/protocol/v2/extensibility#metadata-patches).
-Omission leaves either field unchanged. `null` clears it. `content: []` also
-clears accumulated content. Chunk `_meta` is scoped to that chunk and does not
-patch message metadata.
+Each `session_message_chunk` appends one `ContentBlock` to the message.
+If the Client hasn't seen the `messageId`, the first chunk creates the message.
+Chunk `_meta` applies only to that chunk. A `session_message` can replace the
+entire `content` array or [update `_meta` by top-level key](/protocol/v2/extensibility#metadata-patches).
 
-Clients can render "To …" with a recipient link or "From …" with a sender link.
-Without sufficient participant metadata, use a generic inter-session
-presentation and add links when the metadata arrives. Participant IDs follow the same patch rule as `content`: omission leaves a known value unchanged and `null` clears it.
-The two views have independent message IDs. Optional `senderMessageId` on the
-incoming view and `recipientMessageId` on the outgoing view name the other
-view's `messageId`, so a Client can go from either view to the other. They
-follow the participant-ID rules and can arrive in a later `session_message`. Clients
-**MUST NOT** link views by equal IDs alone. The Agent reports each side only
-when observed. Clients **MUST NOT** synthesize an incoming entry from an outgoing
-one or forward the content themselves. Neither view acknowledges completed
-recipient processing.
+In `session_message`, omitting a participant ID, a reference, `content`, or
+`_meta` leaves its value unchanged. `null` clears it. An empty `content` array
+also clears the message content.
 
-A message from a parent to a subagent, including the first one that starts its
-work, is a session-directed message. Agents **SHOULD** report it as an
-incoming `session_message` in the child's transcript, with `senderSessionId`
-set to the parent, and **SHOULD NOT** report it as a `user_message`. Clients
-can then render it as a message from the parent session rather than from the
-user. See [Messages from a parent to a child](/protocol/v2/subagents#messages-from-a-parent-to-a-child).
+Clients can show "To …" or "From …" with a link to the other session.
+If its ID is unknown, they can show the message and add the link later.
+Clients **MUST NOT** forward the message or create an incoming entry from
+an outgoing one. Neither view confirms that the recipient has finished
+processing the message.
 
-When the Agent has no evidence of who sent a message the child received, it
-omits `senderSessionId` and **MUST NOT** assume the parent. It links two views
-only when it can establish that they are the same message, and leaves them
-unlinked otherwise.
+Agents **SHOULD** report [messages from a parent to a child](/protocol/v2/subagents#messages-from-a-parent-to-a-child)
+as incoming `session_message` entries in the child's transcript with
+`senderSessionId` set to the parent. This includes the message that starts
+the child's work. Agents **SHOULD NOT** report these messages as `user_message`.
+
+If the Agent has no evidence of who sent a message to a child, it omits
+`senderSessionId` and **MUST NOT** assume the parent sent it.
 
 ## Foreground and background work
 
@@ -195,7 +203,7 @@ Work without a process stays on the tool call that started it. When the Agent kn
 
 Background work is work the user can reason about: something the user or the model started, which the user may want to stop or leave to finish. The Agent **SHOULD NOT** list housekeeping it starts on its own, such as memory consolidation. If housekeeping needs to be visible, the Agent represents it as a tool call and lists it like any other work.
 
-`running`, `requires_action`, `idle`, and `unknown` state updates carry an optional `background` list of the work currently running independently of foreground work:
+A `state_update` can include a `background` list when the state is `running`, `requires_action`, `idle`, or `unknown`. In this example, the session is `idle` while work continues in the background.
 
 ```json
 {
@@ -213,9 +221,12 @@ Background work is work the user can reason about: something the user or the mod
 - **It is a snapshot.** A concrete list replaces the previous one, and `[]` means no background work is running.
 - **Omitted or `null` means not reported**, not that nothing is running. An Agent that reports background work **MUST** include `background` on every `state_update` for the session. If a later snapshot omits it, the Client treats background work as unknown until a list is reported again.
 - **The Agent re-sends the state when the list changes.** When background work starts or ends, the Agent **SHOULD** send a repeated `state_update` with the current state and the updated list. A repeated snapshot is not a [state transition](#state-transitions), and a repeated `idle` is not a new completion.
-- **Items are announced before they are listed and finalized before they are removed.** The Agent **MUST** send a `terminal_update` for a terminal, a `tool_call_update` for a tool call, or a `subagent_update` for a child, before the first snapshot that lists it. When a terminal exits or a tool call ends, the Agent **MUST** send its `exitStatus` or final status before the snapshot that removes it.
+- **First appearance.** Before the first snapshot that lists an item, the Agent **MUST** send a `terminal_update` for a terminal, a `tool_call_update` for a tool call, or a `subagent_update` for a child session.
+- **Ongoing work.** The Agent **MUST** keep a listed terminal or tool call in each new `background` list until the work ends or moves to the foreground. This includes `pending` and `paused` tool calls.
+- **Moving to the foreground.** While foreground work waits for a terminal, tool call, or child session, the Agent leaves that item out of `background`. If the work continues independently after the wait, the Agent lists it again.
+- **Completion.** When a listed terminal exits or a listed tool call ends, the Agent **MUST** report the outcome before the snapshot that removes the item. For a terminal, the Agent sends a `terminal_update` with `exitStatus`. For a tool call, the Agent sends a `tool_call_update` with the [final status](/protocol/v2/tool-calls#status).
 - **Known follow-up work is reported with the removal.** When finished background work starts new foreground work and the Agent knows this when it removes the item, the Agent **SHOULD** report `running` in the same snapshot that removes the item, or earlier. If the previous foreground work is being [cancelled](#cancellation), the follow-up waits for `idle` with `stopReason: "cancelled"`. An Agent that only learns of the follow-up later, for example because the underlying agent decides after the work ends, reports `running` when that work starts. Clients cover that gap with the grace period described below.
-- **Only background work is listed, and only once.** A terminal or tool call that foreground work is waiting on is foreground work and is not listed. Process-backed work is listed as its terminal, and the Agent **MUST NOT** also list a tool call whose only live work is a listed terminal.
+- **Each piece of work is listed once.** The Agent lists a background process as a terminal. If that process is the only remaining work for a tool call, the Agent **MUST NOT** also list the call.
 - **Unknown items still count.** An item with an unknown `type` does not invalidate the list. It still means background work is running.
 - **A background child is listed while it has anything running.** A detached child is listed while its state is not `idle`, or while its own `background` list is non-empty or not reported. An `idle` child with no background work of its own is not listed, even though it remains associated.
 
@@ -1242,6 +1253,8 @@ may carry a previous stop reason without creating another completion.
 | A local command finishes while other foreground work continues | Remain active with no idle boundary for the individual command                                                                          |
 | Cancellation while blocked                                     | `requires_action` → cancellation cleanup → `idle(cancelled)`. After completion, late answers **SHOULD NOT** resume that work            |
 | A listed tool call finishes after foreground cancellation      | `session/cancel` → `idle(cancelled)` with the call still listed → `tool_call_update(completed)` → `idle` with `background: []`          |
+| A test process exits in the background                         | `idle` with only the terminal listed → `terminal_update` with `exitStatus` → `idle` with `background: []`                               |
+| Foreground work starts waiting for a background test process   | `idle` with only the terminal listed → `running` with `background: []`. The process is still running, so it has no `exitStatus` yet.    |
 | A new prompt B arrives while foreground work A is stopping     | `session/cancel` → receive B → final updates for A → `idle(cancelled)` → `running` for B. B may already have its `messageId`.           |
 | Repeated snapshot                                              | `running, running` or `idle, idle` has one logical state, not two work intervals or completions                                         |
 | Same state with updated information                            | Apply the updated information without another state transition or completion                                                            |
