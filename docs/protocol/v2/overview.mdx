@@ -260,12 +260,12 @@ Either side can send [`$/cancel_request`](/protocol/v2/cancellation) to cancel a
 
 A request can take effect even if the sender never receives a response. The method's retry class tells the sender whether and how to retry.
 
-| Class       | Meaning                                                                                                                          | Retry rule                                                                                               |
-| ----------- | -------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| Idempotent  | The receiver **MUST** ensure that repeating a request has the same intended effect on protocol state as sending it once.         | The sender **MAY** retry with the same parameters.                                                       |
-| Keyed       | The request accepts an `idempotencyKey`. The Agent recognizes retries while it retains the key.                                  | The Client **MAY** retry with the same key. A missing or forgotten key makes the retry a new operation.  |
-| Duplicating | Each request creates something new, and an extra one does little harm.                                                           | The Client **MAY** send it again. If the first request also took effect, what it created is left unused. |
-| Not retried | Notifications, which have no response to lose, and messages that only have meaning on one connection or for one pending request. | The sender doesn't send it again. It recovers through `session/resume` or a new connection.              |
+| Class       | Meaning                                                                                                                                 | Retry rule                                                                                               |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Idempotent  | The receiver **MUST** ensure that repeating a request has the same intended effect on protocol state as sending it once.                | The sender **MAY** retry with the same parameters.                                                       |
+| Keyed       | The request accepts an `idempotencyKey`. The Agent recognizes retries while it retains the key.                                         | The Client **MAY** retry with the same key. A missing or forgotten key makes the retry a new operation.  |
+| Duplicating | Each request creates something new, and an extra one does little harm.                                                                  | The Client **MAY** send it again. If the first request also took effect, what it created is left unused. |
+| Not retried | Notifications have no response. Separate rules apply to [repeating `initialize`](/protocol/v2/initialization#repeating-initialization). | The sender **MUST NOT** retry a notification in this class, even after reconnecting.                     |
 
 The method's requirements apply to every attempt. For example, the Client **MUST NOT** retry `tool_call/cancel` unless the tool call still advertises `capabilities.cancel`.
 
@@ -300,15 +300,19 @@ Requests the Agent sends:
 | `session/request_permission` | Idempotent | The Client shows the request again. The response is the user's decision, and the action it allows stays with the Agent. After the connection is lost, the Agent [reestablishes or resolves](/protocol/v2/session-setup#current-state-synchronization) pending requests. |
 | `elicitation/create`         | Idempotent | The same as `session/request_permission`. A URL-mode request carries an `elicitationId` that links the completion notification.                                                                                                                                         |
 
-Notifications:
+## Notifications and replay
 
-| Method                 | Class       | Sending it again with the same parameters                                                                                                                                                                        |
-| ---------------------- | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `session/cancel`       | Not retried | A later copy can cancel newer foreground work or a newly held prompt. The Client does not resend it.                                                                                                             |
-| `$/cancel_request`     | Not retried | Receivers ignore a request ID that is unknown or already answered.                                                                                                                                               |
-| `session/update`       | Not retried | Upserts replace state by entity ID, but chunks append, so a resent chunk duplicates content. A Client that missed updates requests replay with [`session/resume`](/protocol/v2/session-setup#resuming-sessions). |
-| `elicitation/complete` | Not retried | Reports the same state again.                                                                                                                                                                                    |
-| `auth/status_update`   | Not retried | Reports the same state again.                                                                                                                                                                                    |
+Retrying a notification means sending it again because delivery is uncertain. Separate events can produce identical notifications. For example, an Agent can send two consecutive line breaks as two identical [`agent_message_chunk` updates](/protocol/v2/prompt-lifecycle#message-ids). The Client appends both line breaks.
+
+To recover missed updates, the Client can [request a full replay](/protocol/v2/session-setup#resuming-sessions) by setting `replayFrom` to `{ "type": "start" }` in `session/resume`. The Agent sends new `session/update` notifications for the retained history. These can include content the Client already received.
+
+| Notification           | Class       | Effect of a duplicate                                                                                                      |
+| ---------------------- | ----------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `session/cancel`       | Not retried | A late copy can cancel new foreground work or a newly held prompt.                                                         |
+| `$/cancel_request`     | Not retried | The receiver [ignores cancellations](/protocol/v2/cancellation) for unknown or already answered requests.                  |
+| `session/update`       | Not retried | A late update can overwrite newer state. A duplicate chunk can appear twice in the message.                                |
+| `elicitation/complete` | Not retried | The Client [ignores the notification](/protocol/v2/elicitation#url-completion) if it already handled that `elicitationId`. |
+| `auth/status_update`   | Not retried | An older [authentication status](/protocol/v2/authentication#status-updates) can replace a newer one.                      |
 
 ## Argument requirements
 

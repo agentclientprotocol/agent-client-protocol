@@ -60,12 +60,12 @@ Some methods already describe what happens on a retry. For example, `session/clo
 
 The overview page states one of four classes for each method:
 
-| Class       | Meaning                                                                                                                          | Retry rule                                                                                           |
-| ----------- | -------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| Idempotent  | The receiver **MUST** ensure that repeating a request has the same intended effect on protocol state as sending it once.         | The sender **MAY** retry with the same parameters.                                                   |
-| Keyed       | The request accepts an `idempotencyKey`. The Agent recognizes retries while it retains the key.                                  | The Client may retry with the same key. A missing or forgotten key makes the retry a new operation.  |
-| Duplicating | Each request creates something new, and an extra one does little harm.                                                           | The Client may send it again. If the first request also took effect, what it created is left unused. |
-| Not retried | Notifications, which have no response to lose, and messages that only have meaning on one connection or for one pending request. | The sender doesn't send it again. It recovers through `session/resume` or a new connection.          |
+| Class       | Meaning                                                                                                                                 | Retry rule                                                                                           |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Idempotent  | The receiver **MUST** ensure that repeating a request has the same intended effect on protocol state as sending it once.                | The sender **MAY** retry with the same parameters.                                                   |
+| Keyed       | The request accepts an `idempotencyKey`. The Agent recognizes retries while it retains the key.                                         | The Client may retry with the same key. A missing or forgotten key makes the retry a new operation.  |
+| Duplicating | Each request creates something new, and an extra one does little harm.                                                                  | The Client may send it again. If the first request also took effect, what it created is left unused. |
+| Not retried | Notifications have no response. Separate rules apply to [repeating `initialize`](/protocol/v2/initialization#repeating-initialization). | The sender **MUST NOT** retry a notification in this class, even after reconnecting.                 |
 
 The method's requirements apply to every attempt. For example, the Client **MUST NOT** retry `tool_call/cancel` unless the tool call still advertises `capabilities.cancel`.
 
@@ -178,7 +178,7 @@ Where the record has to live follows from the transport:
 
 ### Method audit
 
-This audit covers the stable and unstable v2 methods. "Sending it again" means the same parameters, without a key.
+This audit covers stable and unstable v2 methods. The request tables describe what happens when the sender repeats a request with the same parameters and no `idempotencyKey`.
 
 #### Client to Agent requests
 
@@ -217,13 +217,16 @@ This audit covers the stable and unstable v2 methods. "Sending it again" means t
 
 #### Notifications
 
-| Method                                       | Sending it again                                                                                                                                  | Class       |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
-| `session/cancel`                             | A later copy can cancel newer foreground work or a newly held prompt. The Client does not resend it.                                              | Not retried |
-| `$/cancel_request`                           | Receivers ignore a request ID that is unknown or already answered.                                                                                | Not retried |
-| `session/update`                             | Upserts replace state by entity ID, but chunks append, so a resent chunk duplicates content. A Client that missed updates calls `session/resume`. | Not retried |
-| `elicitation/complete`, `auth/status_update` | Reports the same state again.                                                                                                                     | Not retried |
-| `quota/status_update` (unstable)             | Reports the same state again.                                                                                                                     | Not retried |
+The [notification examples](/protocol/v2/overview#notifications-and-replay) show why matching parameters alone cannot identify a retry.
+
+| Notification           | Effect of a duplicate                                                                                                      | Class       |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------- | ----------- |
+| `session/cancel`       | A late copy can cancel new foreground work or a newly held prompt.                                                         | Not retried |
+| `$/cancel_request`     | The receiver [ignores cancellations](/protocol/v2/cancellation) for unknown or already answered requests.                  | Not retried |
+| `session/update`       | A late update can overwrite newer state. A duplicate chunk can appear twice in the message.                                | Not retried |
+| `elicitation/complete` | The Client [ignores the notification](/protocol/v2/elicitation#url-completion) if it already handled that `elicitationId`. | Not retried |
+| `auth/status_update`   | An older [authentication status](/protocol/v2/authentication#status-updates) can replace a newer one.                      | Not retried |
+| `quota/status_update`  | **Draft only.** An older quota snapshot can replace a newer one.                                                           | Not retried |
 
 When a connection ends, the Agent may insert or discard a held prompt. Discarding it before insertion leaves its key unused. If it was inserted, the [key lifetime](#how-long-a-key-lasts) determines whether a retry can insert it again.
 
