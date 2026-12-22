@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.39.1](https://github.com/agentclientprotocol/agent-client-protocol/compare/schema-v1.39.0...schema-v1.39.1) - 2026-12-22
+
+### Other
+
+- clarify how tool calls reference unavailable sessions during replay ([#3175](https://github.com/agentclientprotocol/agent-client-protocol/pull/3175))
+- clarify which snapshot to use for auth and quota updates ([#3174](https://github.com/agentclientprotocol/agent-client-protocol/pull/3174))
+- clarify how session/fork works without a cursor ([#3173](https://github.com/agentclientprotocol/agent-client-protocol/pull/3173))
+- clarify session/set_title errors for missing sessions ([#3171](https://github.com/agentclientprotocol/agent-client-protocol/pull/3171))
+- clarify history and cursor rules for session/fork ([#3168](https://github.com/agentclientprotocol/agent-client-protocol/pull/3168))
+- clarify querying options and forking inactive sessions ([#3166](https://github.com/agentclientprotocol/agent-client-protocol/pull/3166))
+- clarify renaming inactive sessions ([#3165](https://github.com/agentclientprotocol/agent-client-protocol/pull/3165))
+
 ## [1.39.0](https://github.com/agentclientprotocol/agent-client-protocol/compare/schema-v1.38.0...schema-v1.39.0) - 2026-12-16
 
 ### Added
