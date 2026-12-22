@@ -856,8 +856,11 @@ The ID of the cursor that marks the fork point. The fork point stays
 fixed as the source session continues.
 
 Optional. Omitted and `null` are equivalent. The Agent MUST NOT reject
-a request solely because it has no `cursorId`. Without a `cursorId`, the
-Agent chooses the fork point and SHOULD fork at the latest position it can.
+a request solely because it has no `cursorId`.
+
+Without a `cursorId`, the Agent chooses the fork point and SHOULD use
+the latest available position. When no work is running, this is the
+end of the history the Agent holds for the source session.
 
 Clients SHOULD send a `cursorId` when they have a cursor that advertises
 `capabilities.fork` for the position they want.
