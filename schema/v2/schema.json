@@ -8578,7 +8578,7 @@
       "x-method": "terminal/cancel"
     },
     "SetSessionConfigOptionRequest": {
-      "description": "Request parameters for setting a session configuration option.\n\nAgents MUST support this method for any session the Client created or resumed\nwhere they advertise config options. For a child session, the child's\ncapabilities decide whether the Client can send it, and none defined today\npermits it.\nAgents MUST reject an unknown `configId` or invalid value with `-32602` and leave the\nconfiguration unchanged.\n\nSee protocol docs: [Session Config Options](https://agentclientprotocol.com/protocol/v2/session-config-options#setting-a-config-option)",
+      "description": "Parameters for `session/set_config_option`.\n\nThe Agent MUST support this method when it advertises config options for a\nsession the Client created or resumed. Config options for child sessions are\nread-only. No child session capability currently permits this method.\n\nThe Agent MUST NOT reject the request solely because foreground work is active.\nThe Agent decides whether the change applies to work in progress or only to\nfuture work.\n\nIf the `configId` is unknown or the value is invalid, the Agent MUST return\n`-32602` (Invalid params) and leave the configuration unchanged.\n\nSee protocol docs: [Session Config Options](https://agentclientprotocol.com/protocol/v2/session-config-options#setting-a-config-option)",
       "type": "object",
       "properties": {
         "sessionId": {

@@ -245,17 +245,17 @@ Option `type` values can be custom or future variants. Custom option types **MUS
 
 ## Setting a config option
 
-The current value of a config option can be changed at any point during a session.
+The Agent **MUST** support `session/set_config_option` when it advertises config options for a session the Client created or resumed. Otherwise, the Client **MUST NOT** call this method.
 
-Agents that advertise config options for a session the Client created or resumed **MUST** support `session/set_config_option` for it. Clients **MUST NOT** call it otherwise and **MUST** only send an advertised `configId`. Agents **MUST** reject an unknown `configId` or invalid value, including an unsupported value `type` or a `type` that doesn't match the option, with `-32602` and leave the configuration unchanged.
+Config options for [child sessions](/protocol/v2/draft/subagents#restricted-methods) are read-only. No child session capability currently permits `session/set_config_option`.
 
-For a [child session](/protocol/v2/draft/subagents#restricted-methods), the child's `capabilities` decide which requests the Client can send. No capability defined today permits `session/set_config_option`, so a child's options are read-only.
+The Client can request a change at any time during an [active session](/protocol/v2/draft/session-setup#session-lifecycle). The Agent **MUST NOT** reject the request solely because [foreground work](/protocol/v2/draft/prompt-lifecycle#foreground-and-background-work) is active.
 
-Whether a change made while foreground work is active applies to that work or only to later work is up to the Agent. The response's `configOptions` is the complete list as of the response, and Clients replace their list with it. It may report a `currentValue` different from the one requested, for example when the Agent adjusted the value or another change applied concurrently. Clients apply responses and `config_option_update` notifications in the order received, each replacing the whole list.
+The Agent decides whether the change applies to work in progress or only to future work. For example, the Agent can accept a model change and finish the current reply with the original model.
 
 ### From the Client
 
-Clients can change a config option value by calling the `session/set_config_option` method:
+The Client **MUST** use a `configId` the Agent advertised for the session. This request sets the `mode` option to `code`.
 
 ```json
 {
@@ -272,25 +272,24 @@ Clients can change a config option value by calling the `session/set_config_opti
 ```
 
 <ParamField path="sessionId" type="SessionId" required>
-  The ID of the session
+  The ID of the active session.
 </ParamField>
 
 <ParamField path="configId" type="string" required>
-  The `configId` of the configuration option to change
+  The ID of the option to change.
 </ParamField>
 
 <ParamField path="type" type='"id" | "boolean"' required>
-  The shape of the value. Use `id` for `select` and other id-based options. Use
-  `boolean` for boolean options.
+  The type of `value`. Use `"id"` for `select` and other options that take a
+  value ID. Use `"boolean"` for `boolean` options.
 </ParamField>
 
 <ParamField path="value" type="string | boolean" required>
-  The new value to set. For `select` options, this **MUST** be one of the values
-  listed in the option's `options` array. For `boolean` options, this **MUST**
-  be a boolean.
+  For a `select` option, the Client **MUST** send a value ID from `options`. For
+  a `boolean` option, the Client **MUST** send `true` or `false`.
 </ParamField>
 
-For boolean options, Clients send `type: "boolean"` with a boolean `value`:
+This request turns on `brave_mode`, a `boolean` option.
 
 ```json
 {
@@ -306,7 +305,9 @@ For boolean options, Clients send `type: "boolean"` with a boolean `value`:
 }
 ```
 
-The Agent **MUST** respond with the complete list of all configuration options and their current values:
+If the `configId` is unknown or the value is invalid, the Agent **MUST** return `-32602` (Invalid params) and leave the configuration unchanged. A value is invalid if the Agent doesn't support its `type` or the option expects a different type.
+
+On success, the Agent **MUST** return the complete `configOptions` list with the values in effect when it responds. Changing one option can affect others. For example, switching models can change which reasoning levels are available.
 
 ```json
 {
@@ -382,11 +383,9 @@ The Agent **MUST** respond with the complete list of all configuration options a
 }
 ```
 
-<Note>
-  The response always contains the **complete** configuration state, so Agents
-  can report dependent changes. For example, changing the model may change the
-  available reasoning options.
-</Note>
+The returned `currentValue` can differ from the requested value if the Agent adjusted it or another change took effect before the response.
+
+The Client applies responses and `config_option_update` notifications in the order they arrive. Each replaces the entire list.
 
 ### From the Agent
 
