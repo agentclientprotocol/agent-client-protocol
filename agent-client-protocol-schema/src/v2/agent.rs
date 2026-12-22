@@ -3702,11 +3702,12 @@ impl SessionInfo {
 /// Only available if the Agent supports the `session.title` capability.
 ///
 /// The Agent MUST NOT reject the request solely because the session isn't
-/// active on this connection. A session that does not exist gets `-32002`
-/// (Resource not found).
+/// active on this connection. If the session does not exist, the Agent MUST
+/// respond with `-32002` (Resource not found) and copy `params.sessionId` to
+/// `data.sessionId`.
 ///
-/// The Agent responds once it has stored the title. After that, the Agent SHOULD NOT
-/// replace the title with one it generates.
+/// The Agent returns success only after storing the title. It SHOULD NOT
+/// replace the stored title with one it generates.
 ///
 /// See protocol docs: [Setting a title](https://agentclientprotocol.com/protocol/v2/session-titles#setting-a-title)
 #[serde_as]

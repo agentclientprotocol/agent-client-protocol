@@ -998,7 +998,7 @@ Agents and Clients **MUST** respond with `-32601` to a method they don't impleme
 
 Agents **MUST**:
 
-- respond with `-32002`, with `data.sessionId`, to a session-scoped request for a session that doesn't exist or isn't active on the connection
+- return `-32002` for [unknown sessions](/protocol/v2/error#unknown-sessions) and copy `params.sessionId` to `data.sessionId`
 - reject a request other than `initialize` that arrives before initialization completes with `-32600`, and also an `initialize` repeated after another request
 - reject a `systemPrompt` with an unadvertised mode, an unsupported content block type, or content that exceeds the Agent's limits with `-32602`
 - return `-32602` for an invalid `session/list` cursor
