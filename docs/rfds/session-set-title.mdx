@@ -116,7 +116,7 @@ The request is the same in v1 and v2:
   can't clear a title or switch back to a title the Agent generates.
 </ParamField>
 
-The response contains the title the Agent persisted:
+The response contains the title the Agent stored. The [v1 guide](/protocol/v1/session-titles#setting-a-title) and [v2 guide](/protocol/v2/session-titles#setting-a-title) describe the response and error rules.
 
 ```json
 {
@@ -137,7 +137,7 @@ The response contains the title the Agent persisted:
 #### Validation and normalization
 
 - The Agent **MAY** normalize the title before persisting it, for example by trimming surrounding whitespace, collapsing line breaks and repeated whitespace, or truncating it to a maximum length. The response reports the normalized title.
-- Other validation rules are defined by the Agent. If a title fails validation, including a title that is empty after normalization, the Agent returns `-32602` (Invalid params) with a message that explains why. For example:
+- A title that is empty after normalization is invalid. The Agent can apply additional validation rules. If the title fails validation, the Agent returns `-32602` (Invalid params) with a message that explains why.
 
   ```json
   {
@@ -150,7 +150,7 @@ The response contains the title the Agent persisted:
   }
   ```
 
-- The Agent returns success only after persisting the title. If it cannot do so, it returns an error.
+- The Agent returns success only after storing the title. If it cannot store the title, it returns an error.
 
 #### Errors
 

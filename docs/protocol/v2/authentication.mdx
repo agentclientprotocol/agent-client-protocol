@@ -319,7 +319,7 @@ sequenceDiagram
 
 <br />
 
-Agents advertise support during initialization:
+The Agent sets `capabilities.auth.status` to `{}` during initialization to advertise support for `auth/status` and [status updates](#status-updates).
 
 ```json highlight={7-9}
 {
@@ -341,7 +341,7 @@ Agents advertise support during initialization:
 }
 ```
 
-If `capabilities.auth.status` is omitted or `null`, the Agent does not support `auth/status` and Clients **MUST NOT** call it. Supplying `{}` means the Agent supports `auth/status` and can send `auth/status_update`.
+If the Agent omits `capabilities.auth.status` or sets it to `null`, the Client **MUST NOT** call `auth/status` and the Agent **MUST NOT** send `auth/status_update`.
 
 ### Querying the status
 

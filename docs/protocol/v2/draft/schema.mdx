@@ -920,7 +920,8 @@ rejects any other ID with `-32602` (Invalid params).
 
 </ResponseField>
 <ResponseField name="cwd" type={<a href="#absolutepath">AbsolutePath</a>} required>
-  The working directory for this session. Must be an absolute path.
+  The working directory for this session. The Client MUST send an absolute path.
+If `cwd` is relative, the Agent MUST reject the request with `-32602` (Invalid params).
 </ResponseField>
 <ResponseField name="mcpServers" type={<a href="#mcpserver">McpServer[]</a>} >
   List of MCP servers to connect to for this session.
@@ -999,6 +1000,8 @@ The Agent returns metadata about sessions, with optional filtering and paginatio
 
 Request parameters for listing existing sessions.
 
+`session/list` is read-only. It does not resume or modify any session.
+
 **Type:** Object
 
 **Properties:**
@@ -1030,13 +1033,15 @@ Omitted and `null` are equivalent and mean the first page is requested.
 
 </ResponseField>
 <ResponseField name="cwd" type={<><span><a href="#absolutepath">AbsolutePath</a></span><span> | null</span></>} >
-  Filter sessions by working directory. Must be an absolute path.
+  The absolute path of the working directory to match. The Agent MUST
+reject a relative path with `-32602` (Invalid params).
 
-Only sessions whose `cwd` is this same directory match. Subdirectories and
-`additionalDirectories` don't. Agents MAY normalize paths when comparing.
+Only sessions with the same `cwd` match. The filter excludes subdirectories
+and paths listed only in `additionalDirectories`. The Agent MAY normalize
+paths before comparing them.
 
-Omitted and `null` are equivalent and mean sessions are not filtered by working directory.
-Clients keep the same value when following `nextCursor`.
+Optional. Omitted and `null` both disable this filter. Clients keep the
+same value when following `nextCursor`.
 
 </ResponseField>
 
@@ -1133,7 +1138,8 @@ entries before it responds.
 
 </ResponseField>
 <ResponseField name="cwd" type={<a href="#absolutepath">AbsolutePath</a>} required>
-  The working directory for this session. Must be an absolute path.
+  The working directory for this session. The Client MUST send an absolute path.
+If `cwd` is relative, the Agent MUST reject the request with `-32602` (Invalid params).
 </ResponseField>
 <ResponseField name="mcpServers" type={<a href="#mcpserver">McpServer[]</a>} >
   List of MCP (Model Context Protocol) servers for the Agent to connect to.
@@ -1483,10 +1489,11 @@ the Agent SHOULD send `config_option_update` on those connections.
 
 </ResponseField>
 <ResponseField name="cwd" type={<a href="#absolutepath">AbsolutePath</a>} required>
-  The working directory for this session. Must be an absolute path.
+  The Client MUST send the absolute path to the session's working directory.
+The Agent MUST reject a relative path with `-32602` (Invalid params).
 
-Clients MUST send the session's working directory. Agents MAY reject a different directory
-with `-32602`, and MAY normalize paths when comparing.
+The Agent MAY normalize paths before comparing them. If the absolute path
+refers to a different directory, the Agent MAY reject the request with `-32602`.
 
 </ResponseField>
 <ResponseField name="mcpServers" type={<a href="#mcpserver">McpServer[]</a>} >
@@ -1787,8 +1794,9 @@ active on this connection. If the session does not exist, the Agent MUST
 respond with `-32002` (Resource not found) and copy `params.sessionId` to
 `data.sessionId`.
 
-The Agent returns success only after storing the title. It SHOULD NOT
-replace the stored title with one it generates.
+The Agent MUST store the title before returning success. If it cannot store
+the title, it returns an error. The Agent SHOULD NOT replace the stored
+title with one it generates.
 
 See protocol docs: [Setting a title](https://agentclientprotocol.com/protocol/v2/draft/session-titles#setting-a-title)
 
@@ -1810,9 +1818,12 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/d
 <ResponseField name="title" type={"string"} required>
   The new title for the session, in plain text.
 
-Required and non-null. The Agent MAY normalize the title before storing it, for
-example by trimming whitespace or truncating it. A title the Agent doesn't accept,
-including one that is empty after normalization, gets `-32602`.
+Required and non-null. The Agent MAY normalize the title before storing it,
+for example by trimming whitespace or truncating it.
+
+If the title is empty after normalization or fails the Agent's other
+validation rules, the Agent MUST respond with `-32602` (Invalid params).
+The error message explains why the title is invalid.
 
 </ResponseField>
 
@@ -2000,17 +2011,21 @@ The response means the Agent accepted the cancellation. A `terminal_update` with
 
 Request parameters for cancelling one terminal.
 
-Clients MUST NOT send it unless the terminal currently advertises `capabilities.cancel`.
+The Client MUST NOT send `terminal/cancel` unless the terminal currently
+advertises `capabilities.cancel`.
 
-The Agent responds once it has accepted the cancellation. The response does not mean
-the work has stopped. The Agent confirms it with a `terminal_update` that sets
-`exitStatus`. Cancelling stops the process but does not release the terminal, and does
-not change the status of a tool call that references it.
+An empty result means the Agent accepted the request. The process can
+still be running. The Agent confirms that it has stopped by setting
+`exitStatus` in a `terminal_update`.
 
-The Agent responds with `-32602` if the terminal is unknown, has already exited, or is not
-cancellable. Cancelling a terminal does not change the foreground state by itself.
+An Agent that implements `terminal/cancel` MUST respond with `-32602` (Invalid params)
+if the terminal is unknown, has exited, or cannot be cancelled.
+This includes a terminal that does not advertise `capabilities.cancel`.
 
-See protocol docs: [Cancelling Terminals](https://agentclientprotocol.com/protocol/v2/draft/tool-calls#cancelling-terminals)
+Cancelling a terminal does not release it, change the status of a tool
+call that references it, or change the foreground state by itself.
+
+See protocol docs: [Cancelling terminals](https://agentclientprotocol.com/protocol/v2/draft/tool-calls#cancelling-terminals)
 
 **Type:** Object
 
@@ -2061,16 +2076,21 @@ confirms it.
 
 Request parameters for cancelling one tool call.
 
-Clients MUST NOT send it unless the tool call currently advertises `capabilities.cancel`.
+The Client MUST NOT send `tool_call/cancel` unless the tool call currently
+advertises `capabilities.cancel`.
 
-The Agent responds once it has accepted the cancellation. The response does not mean
-the work has stopped. The Agent confirms it with a `tool_call_update` to a final
-status: normally `cancelled`, or `completed` or `failed` if the work finished first.
+An empty result means the Agent accepted the request. The tool call can
+still be running. A `tool_call_update` reports the final status, usually
+`cancelled`. If the work finished first, the Agent MAY report `completed`
+or `failed`.
 
-The Agent responds with `-32602` if the tool call is unknown, already final, or not
-cancellable. Cancelling a tool call does not change the foreground state by itself.
+An Agent that implements `tool_call/cancel` MUST respond with `-32602` (Invalid params)
+if the tool call is unknown, has a final status, or cannot be cancelled.
+This includes a tool call that does not advertise `capabilities.cancel`.
 
-See protocol docs: [Cancelling Tool Calls](https://agentclientprotocol.com/protocol/v2/draft/tool-calls#cancelling-tool-calls)
+Cancelling a tool call does not change the foreground state by itself.
+
+See protocol docs: [Cancelling tool calls](https://agentclientprotocol.com/protocol/v2/draft/tool-calls#cancelling-tool-calls)
 
 **Type:** Object
 
@@ -2121,7 +2141,7 @@ and control access to resources.
 
 Notification that the Agent's authentication status changed.
 
-Only sent by Agents that advertise the `auth.status` capability.
+An Agent that does not advertise `auth.status` MUST NOT send `auth/status_update`.
 
 See protocol docs: [Status updates](https://agentclientprotocol.com/protocol/v2/draft/authentication#status-updates)
 
@@ -6530,7 +6550,10 @@ range LSP reserves (-32899 to -32800).
 </ResponseField>
 
 <ResponseField name="-32602" type="int32">
-  **Invalid params**: Invalid method parameter(s).
+**Invalid params**: The parameters are malformed or contain a value the receiver does not support.
+
+See protocol docs: [Invalid parameters](https://agentclientprotocol.com/protocol/v2/draft/error#invalid-parameters)
+
 </ResponseField>
 
 <ResponseField name="-32603" type="int32">
@@ -7386,9 +7409,10 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/d
 defines are owned by the transport, and Agents use the transport's values for them.
 </ResponseField>
 <ResponseField name="name" type={"string"} required>
-  Human-readable name identifying this MCP server. MUST be unique within `mcpServers`.
+  A human-readable name for this MCP server.
 
-Agents reject a request with a duplicate `name` with `-32602`.
+The Client MUST give each server in `mcpServers` a unique `name`.
+The Agent MUST reject duplicate names with `-32602` (Invalid params).
 
 </ResponseField>
 <ResponseField name="type" type={"string"} required>
@@ -7425,9 +7449,10 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/d
 
 </ResponseField>
 <ResponseField name="name" type={"string"} required>
-  Human-readable name identifying this MCP server. MUST be unique within `mcpServers`.
+  A human-readable name for this MCP server.
 
-Agents reject a request with a duplicate `name` with `-32602`.
+The Client MUST give each server in `mcpServers` a unique `name`.
+The Agent MUST reject duplicate names with `-32602` (Invalid params).
 
 </ResponseField>
 <ResponseField name="serverId" type={<a href="#mcpserveracpid">McpServerAcpId</a>} required>
@@ -7463,19 +7488,19 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/d
   Command-line arguments to pass to the MCP server.
 </ResponseField>
 <ResponseField name="command" type={<a href="#absolutepath">AbsolutePath</a>} required>
-  Path to the MCP server executable. Must be an absolute path.
-
-Agents reject a request with a relative `command` with `-32602`.
-
+  The Client MUST supply an absolute path to the MCP server executable.
+If `command` is relative, the Agent MUST reject the request with
+`-32602` (Invalid params).
 </ResponseField>
 <ResponseField name="env" type={<a href="#envvariable">EnvVariable[]</a>} >
   Environment variables to set when launching the MCP server. Names SHOULD be unique.
 Agents MAY reject duplicates with `-32602`, and otherwise the last entry wins.
 </ResponseField>
 <ResponseField name="name" type={"string"} required>
-  Human-readable name identifying this MCP server. MUST be unique within `mcpServers`.
+  A human-readable name for this MCP server.
 
-Agents reject a request with a duplicate `name` with `-32602`.
+The Client MUST give each server in `mcpServers` a unique `name`.
+The Agent MUST reject duplicate names with `-32602` (Invalid params).
 
 </ResponseField>
 <ResponseField name="type" type={"string"} required>
@@ -7535,9 +7560,10 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/d
 
 </ResponseField>
 <ResponseField name="name" type={"string"} required>
-  Human-readable name identifying this MCP server. MUST be unique within `mcpServers`.
+  A human-readable name for this MCP server.
 
-Agents reject a request with a duplicate `name` with `-32602`.
+The Client MUST give each server in `mcpServers` a unique `name`.
+The Agent MUST reject duplicate names with `-32602` (Invalid params).
 
 </ResponseField>
 <ResponseField name="serverId" type={<a href="#mcpserveracpid">McpServerAcpId</a>} required>
@@ -7582,9 +7608,10 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/d
 defines are owned by the transport, and Agents use the transport's values for them.
 </ResponseField>
 <ResponseField name="name" type={"string"} required>
-  Human-readable name identifying this MCP server. MUST be unique within `mcpServers`.
+  A human-readable name for this MCP server.
 
-Agents reject a request with a duplicate `name` with `-32602`.
+The Client MUST give each server in `mcpServers` a unique `name`.
+The Agent MUST reject duplicate names with `-32602` (Invalid params).
 
 </ResponseField>
 <ResponseField name="url" type={"string"} required>
@@ -7614,19 +7641,19 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/d
   Command-line arguments to pass to the MCP server.
 </ResponseField>
 <ResponseField name="command" type={<a href="#absolutepath">AbsolutePath</a>} required>
-  Path to the MCP server executable. Must be an absolute path.
-
-Agents reject a request with a relative `command` with `-32602`.
-
+  The Client MUST supply an absolute path to the MCP server executable.
+If `command` is relative, the Agent MUST reject the request with
+`-32602` (Invalid params).
 </ResponseField>
 <ResponseField name="env" type={<a href="#envvariable">EnvVariable[]</a>} >
   Environment variables to set when launching the MCP server. Names SHOULD be unique.
 Agents MAY reject duplicates with `-32602`, and otherwise the last entry wins.
 </ResponseField>
 <ResponseField name="name" type={"string"} required>
-  Human-readable name identifying this MCP server. MUST be unique within `mcpServers`.
+  A human-readable name for this MCP server.
 
-Agents reject a request with a duplicate `name` with `-32602`.
+The Client MUST give each server in `mcpServers` a unique `name`.
+The Agent MUST reject duplicate names with `-32602` (Invalid params).
 
 </ResponseField>
 
@@ -9197,11 +9224,15 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/d
 
 ## <span class="font-mono">RequestId</span>
 
-A JSON-RPC request ID: a string or an integer. Unlike base JSON-RPC, it MUST NOT be `null`.
+A string or integer that identifies a JSON-RPC request.
 
-The receiver MUST reply with the same value in the response. Each side chooses IDs for its own
-requests, so the same ID can be in use in both directions. A sender MUST NOT reuse an ID while
-a request with it is still awaiting a response.
+The receiver MUST return the same ID in its response. Each side chooses
+IDs independently, so the same ID can be in use in both directions. A
+sender MUST NOT reuse an ID while a request with that ID is awaiting a response.
+
+A sender MUST NOT use `null` as a request ID. Notifications omit `id`.
+If a message includes both `method` and `id: null`, the receiver MUST
+respond with `-32600` (Invalid request) and `id: null`.
 
 **Type:** Union
 

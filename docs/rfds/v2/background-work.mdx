@@ -123,7 +123,7 @@ The Client cancels one tool call with a new `tool_call/cancel` request:
 
 - The Client **MUST NOT** send it unless the tool call currently advertises `capabilities.cancel`.
 - The Agent responds with an empty result once it has accepted the cancellation. The response does not mean the work has stopped. The Agent confirms that with a `tool_call_update` to a final status, normally `cancelled`, and may send `completed` or `failed` if the work finished first.
-- The Agent responds with `-32602` (Invalid params) if the tool call is unknown, already final, or not cancellable.
+- An Agent that implements `tool_call/cancel` **MUST** respond with `-32602` (Invalid params) if the tool call is unknown, has a final status, or cannot be cancelled.
 - Cancelling a tool call does not change the foreground state by itself. The Agent decides what, if anything, to tell the model about it.
 
 This works for foreground tool calls too. A user can stop one long-running step without cancelling the rest of the agent's work.
@@ -162,7 +162,7 @@ The Client stops the process with a new `terminal/cancel` request:
 
 - The Client **MUST NOT** send it unless the terminal currently advertises `capabilities.cancel`.
 - The Agent responds with an empty result once it has accepted the cancellation. The response does not mean the process has stopped. The Agent confirms that with a `terminal_update` that sets `exitStatus`, for example with the signal used to stop it.
-- The Agent responds with `-32602` (Invalid params) if the terminal is unknown, has already exited, or is not cancellable.
+- An Agent that implements `terminal/cancel` **MUST** respond with `-32602` (Invalid params) if the terminal is unknown, has exited, or cannot be cancelled.
 - Cancellation stops the process. It does not release the terminal: its output remains available for display and replay.
 - Cancelling a terminal does not change the foreground state or the status of any tool call that references it. If foreground work is waiting on the process, the Agent reports the tool call's outcome as it would for any other process exit.
 

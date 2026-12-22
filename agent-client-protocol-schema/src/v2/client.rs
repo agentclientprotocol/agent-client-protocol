@@ -6026,7 +6026,7 @@ pub enum AgentNotification {
     CompleteElicitationNotification(Box<CompleteElicitationNotification>),
     /// Notification that the Agent's authentication status changed.
     ///
-    /// Only sent by Agents that advertise the `auth.status` capability.
+    /// An Agent that does not advertise `auth.status` MUST NOT send `auth/status_update`.
     ///
     /// See protocol docs: [Status updates](https://agentclientprotocol.com/protocol/v2/authentication#status-updates)
     AuthStatusUpdateNotification(Box<AuthStatusUpdateNotification>),

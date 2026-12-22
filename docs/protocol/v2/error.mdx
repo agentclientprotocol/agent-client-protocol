@@ -43,13 +43,15 @@ Receivers **MUST** treat an unrecognized code as a generic failure. Senders **SH
 
 A receiver that does not implement a method, or receives a capability-gated method it did not advertise, **MUST** respond with `-32601`. This applies to custom and standard methods alike. Notifications can't be answered, so receivers **SHOULD** ignore unknown ones.
 
-`tool_call/cancel` and `terminal/cancel` are not gated by a capability in `initialize`. A tool call or terminal advertises `capabilities.cancel` itself. An Agent that implements the method answers `-32602`, not `-32601`, for an item that does not advertise it. See [Cancelling tool calls](/protocol/v2/tool-calls#cancelling-tool-calls) and [Cancelling terminals](/protocol/v2/tool-calls#cancelling-terminals).
+For [`tool_call/cancel`](/protocol/v2/tool-calls#cancelling-tool-calls) and [`terminal/cancel`](/protocol/v2/tool-calls#cancelling-terminals), the Agent advertises support on individual tool calls and terminals. Neither method requires a capability in `initialize`. If the Agent implements the method but the tool call or terminal does not advertise `capabilities.cancel`, the Agent **MUST** respond with `-32602` (Invalid params).
 
 ### Invalid parameters
 
-Malformed parameters and unsupported values get `-32602`. For example, an invalid `session/list` cursor, or in `session/set_config_option` an unknown `configId`, an invalid value, or a value `type` that is unsupported or doesn't match the option. So does a title the Agent rejects in `session/set_title`.
+`-32602` (Invalid params) covers malformed parameters and unsupported values. What the receiver accepts depends on the method and the [general validation rules](/protocol/v2/extensibility#validation).
 
-A `systemPrompt` with an unadvertised mode, an unsupported content block type, or content that exceeds the Agent's limits gets `-32602`. See [System prompt](/protocol/v2/session-setup#system-prompt).
+For example, [`session/set_config_option`](/protocol/v2/session-config-options#from-the-client) fails with `-32602` for an unknown `configId` or an invalid value. During [session setup](/protocol/v2/session-config-options#how-the-agent-handles-initial-values), the Agent ignores an unknown `configId` if the request is otherwise valid.
+
+The Agent also returns `-32602` for an [invalid `session/list` cursor](/protocol/v2/session-list#pagination) or a [title that fails validation](/protocol/v2/session-titles#errors). For [`systemPrompt`](/protocol/v2/session-setup#system-prompt), this error applies to an unadvertised mode, an unsupported content block type, or content that exceeds the Agent's limits.
 
 ### Unknown sessions
 

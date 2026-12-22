@@ -82,7 +82,7 @@ The Client sends the session ID and the new title:
   title or switch back to one the Agent generates.
 </ParamField>
 
-The Agent responds once it has stored the title. If it can't store the title, it returns an error instead.
+The Agent **MUST** store the title before returning success. If it cannot store the title, it returns an error.
 
 ```json
 {
@@ -109,7 +109,7 @@ Agents **MAY** normalize a title before they store it. For example, an Agent can
 The Agent **MUST NOT** reject `session/set_title` solely because the session isn't [active](/protocol/v2/session-setup#session-lifecycle) on this connection.
 
 - If the session does not exist, the Agent **MUST** respond with `-32002` (Resource not found) and copy `params.sessionId` to `data.sessionId`. See [Unknown sessions](/protocol/v2/error#unknown-sessions).
-- A title the Agent doesn't accept gets `-32602` (Invalid params), with a message that explains why. Agents choose their own rules for a valid title. A title that is empty after normalization always gets this error.
+- If the title is empty after [normalization](#normalization) or fails the Agent's other validation rules, the Agent **MUST** respond with `-32602` (Invalid params). The error message explains why the title is invalid.
 - Agents **MAY** refuse to rename a session they can't safely update, such as a session that isn't saved, or one that another process holds and would overwrite. The error message says why.
 
 ## Generated titles

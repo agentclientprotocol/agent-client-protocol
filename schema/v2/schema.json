@@ -180,7 +180,7 @@
       "x-docs-ignore": true
     },
     "RequestId": {
-      "description": "A JSON-RPC request ID: a string or an integer. Unlike base JSON-RPC, it MUST NOT be `null`.\n\nThe receiver MUST reply with the same value in the response. Each side chooses IDs for its own\nrequests, so the same ID can be in use in both directions. A sender MUST NOT reuse an ID while\na request with it is still awaiting a response.",
+      "description": "A string or integer that identifies a JSON-RPC request.\n\nThe receiver MUST return the same ID in its response. Each side chooses\nIDs independently, so the same ID can be in use in both directions. A\nsender MUST NOT reuse an ID while a request with that ID is awaiting a response.\n\nA sender MUST NOT use `null` as a request ID. Notifications omit `id`.\nIf a message includes both `method` and `id: null`, the receiver MUST\nrespond with `-32600` (Invalid request) and `id: null`.",
       "anyOf": [
         {
           "title": "Number",
@@ -4597,7 +4597,7 @@
         },
         {
           "title": "Invalid params",
-          "description": "**Invalid params**: Invalid method parameter(s).",
+          "description": "**Invalid params**: The parameters are malformed or contain a value the receiver does not support.\n\nSee protocol docs: [Invalid parameters](https://agentclientprotocol.com/protocol/v2/error#invalid-parameters)",
           "type": "integer",
           "format": "int32",
           "const": -32602
@@ -4752,7 +4752,7 @@
                 },
                 {
                   "title": "AuthStatusUpdateNotification",
-                  "description": "Notification that the Agent's authentication status changed.\n\nOnly sent by Agents that advertise the `auth.status` capability.\n\nSee protocol docs: [Status updates](https://agentclientprotocol.com/protocol/v2/authentication#status-updates)",
+                  "description": "Notification that the Agent's authentication status changed.\n\nAn Agent that does not advertise `auth.status` MUST NOT send `auth/status_update`.\n\nSee protocol docs: [Status updates](https://agentclientprotocol.com/protocol/v2/authentication#status-updates)",
                   "allOf": [
                     {
                       "$ref": "#/$defs/AuthStatusUpdateNotification"
@@ -7862,7 +7862,7 @@
       "type": "object",
       "properties": {
         "cwd": {
-          "description": "The working directory for this session. Must be an absolute path.",
+          "description": "The working directory for this session. The Client MUST send an absolute path.\nIf `cwd` is relative, the Agent MUST reject the request with `-32602` (Invalid params).",
           "allOf": [
             {
               "$ref": "#/$defs/AbsolutePath"
@@ -8015,7 +8015,7 @@
       "type": "object",
       "properties": {
         "name": {
-          "description": "Human-readable name identifying this MCP server. MUST be unique within `mcpServers`.\n\nAgents reject a request with a duplicate `name` with `-32602`.",
+          "description": "A human-readable name for this MCP server.\n\nThe Client MUST give each server in `mcpServers` a unique `name`.\nThe Agent MUST reject duplicate names with `-32602` (Invalid params).",
           "type": "string"
         },
         "url": {
@@ -8045,11 +8045,11 @@
       "type": "object",
       "properties": {
         "name": {
-          "description": "Human-readable name identifying this MCP server. MUST be unique within `mcpServers`.\n\nAgents reject a request with a duplicate `name` with `-32602`.",
+          "description": "A human-readable name for this MCP server.\n\nThe Client MUST give each server in `mcpServers` a unique `name`.\nThe Agent MUST reject duplicate names with `-32602` (Invalid params).",
           "type": "string"
         },
         "command": {
-          "description": "Path to the MCP server executable. Must be an absolute path.\n\nAgents reject a request with a relative `command` with `-32602`.",
+          "description": "The Client MUST supply an absolute path to the MCP server executable.\nIf `command` is relative, the Agent MUST reject the request with\n`-32602` (Invalid params).",
           "allOf": [
             {
               "$ref": "#/$defs/AbsolutePath"
@@ -8228,11 +8228,11 @@
       ]
     },
     "ListSessionsRequest": {
-      "description": "Request parameters for listing existing sessions.",
+      "description": "Request parameters for listing existing sessions.\n\n`session/list` is read-only. It does not resume or modify any session.",
       "type": "object",
       "properties": {
         "cwd": {
-          "description": "Filter sessions by working directory. Must be an absolute path.\n\nOnly sessions whose `cwd` is this same directory match. Subdirectories and\n`additionalDirectories` don't. Agents MAY normalize paths when comparing.\n\nOmitted and `null` are equivalent and mean sessions are not filtered by working directory.\nClients keep the same value when following `nextCursor`.",
+          "description": "The absolute path of the working directory to match. The Agent MUST\nreject a relative path with `-32602` (Invalid params).\n\nOnly sessions with the same `cwd` match. The filter excludes subdirectories\nand paths listed only in `additionalDirectories`. The Agent MAY normalize\npaths before comparing them.\n\nOptional. Omitted and `null` both disable this filter. Clients keep the\nsame value when following `nextCursor`.",
           "anyOf": [
             {
               "$ref": "#/$defs/AbsolutePath"
@@ -8329,7 +8329,7 @@
       "x-method": "session/options"
     },
     "SetSessionTitleRequest": {
-      "description": "Request parameters for setting the title of a session.\n\nOnly available if the Agent supports the `session.title` capability.\n\nThe Agent MUST NOT reject the request solely because the session isn't\nactive on this connection. If the session does not exist, the Agent MUST\nrespond with `-32002` (Resource not found) and copy `params.sessionId` to\n`data.sessionId`.\n\nThe Agent returns success only after storing the title. It SHOULD NOT\nreplace the stored title with one it generates.\n\nSee protocol docs: [Setting a title](https://agentclientprotocol.com/protocol/v2/session-titles#setting-a-title)",
+      "description": "Request parameters for setting the title of a session.\n\nOnly available if the Agent supports the `session.title` capability.\n\nThe Agent MUST NOT reject the request solely because the session isn't\nactive on this connection. If the session does not exist, the Agent MUST\nrespond with `-32002` (Resource not found) and copy `params.sessionId` to\n`data.sessionId`.\n\nThe Agent MUST store the title before returning success. If it cannot store\nthe title, it returns an error. The Agent SHOULD NOT replace the stored\ntitle with one it generates.\n\nSee protocol docs: [Setting a title](https://agentclientprotocol.com/protocol/v2/session-titles#setting-a-title)",
       "type": "object",
       "properties": {
         "sessionId": {
@@ -8341,7 +8341,7 @@
           ]
         },
         "title": {
-          "description": "The new title for the session, in plain text.\n\nRequired and non-null. The Agent MAY normalize the title before storing it, for\nexample by trimming whitespace or truncating it. A title the Agent doesn't accept,\nincluding one that is empty after normalization, gets `-32602`.",
+          "description": "The new title for the session, in plain text.\n\nRequired and non-null. The Agent MAY normalize the title before storing it,\nfor example by trimming whitespace or truncating it.\n\nIf the title is empty after normalization or fails the Agent's other\nvalidation rules, the Agent MUST respond with `-32602` (Invalid params).\nThe error message explains why the title is invalid.",
           "type": "string"
         },
         "_meta": {
@@ -8368,7 +8368,7 @@
           ]
         },
         "cwd": {
-          "description": "The working directory for this session. Must be an absolute path.\n\nClients MUST send the session's working directory. Agents MAY reject a different directory\nwith `-32602`, and MAY normalize paths when comparing.",
+          "description": "The Client MUST send the absolute path to the session's working directory.\nThe Agent MUST reject a relative path with `-32602` (Invalid params).\n\nThe Agent MAY normalize paths before comparing them. If the absolute path\nrefers to a different directory, the Agent MAY reject the request with `-32602`.",
           "allOf": [
             {
               "$ref": "#/$defs/AbsolutePath"
@@ -8516,7 +8516,7 @@
       "x-method": "session/close"
     },
     "CancelToolCallRequest": {
-      "description": "Request parameters for cancelling one tool call.\n\nClients MUST NOT send it unless the tool call currently advertises `capabilities.cancel`.\n\nThe Agent responds once it has accepted the cancellation. The response does not mean\nthe work has stopped. The Agent confirms it with a `tool_call_update` to a final\nstatus: normally `cancelled`, or `completed` or `failed` if the work finished first.\n\nThe Agent responds with `-32602` if the tool call is unknown, already final, or not\ncancellable. Cancelling a tool call does not change the foreground state by itself.\n\nSee protocol docs: [Cancelling Tool Calls](https://agentclientprotocol.com/protocol/v2/tool-calls#cancelling-tool-calls)",
+      "description": "Request parameters for cancelling one tool call.\n\nThe Client MUST NOT send `tool_call/cancel` unless the tool call currently\nadvertises `capabilities.cancel`.\n\nAn empty result means the Agent accepted the request. The tool call can\nstill be running. A `tool_call_update` reports the final status, usually\n`cancelled`. If the work finished first, the Agent MAY report `completed`\nor `failed`.\n\nAn Agent that implements `tool_call/cancel` MUST respond with `-32602` (Invalid params)\nif the tool call is unknown, has a final status, or cannot be cancelled.\nThis includes a tool call that does not advertise `capabilities.cancel`.\n\nCancelling a tool call does not change the foreground state by itself.\n\nSee protocol docs: [Cancelling tool calls](https://agentclientprotocol.com/protocol/v2/tool-calls#cancelling-tool-calls)",
       "type": "object",
       "properties": {
         "sessionId": {
@@ -8547,7 +8547,7 @@
       "x-method": "tool_call/cancel"
     },
     "CancelTerminalRequest": {
-      "description": "Request parameters for cancelling one terminal.\n\nClients MUST NOT send it unless the terminal currently advertises `capabilities.cancel`.\n\nThe Agent responds once it has accepted the cancellation. The response does not mean\nthe work has stopped. The Agent confirms it with a `terminal_update` that sets\n`exitStatus`. Cancelling stops the process but does not release the terminal, and does\nnot change the status of a tool call that references it.\n\nThe Agent responds with `-32602` if the terminal is unknown, has already exited, or is not\ncancellable. Cancelling a terminal does not change the foreground state by itself.\n\nSee protocol docs: [Cancelling Terminals](https://agentclientprotocol.com/protocol/v2/tool-calls#cancelling-terminals)",
+      "description": "Request parameters for cancelling one terminal.\n\nThe Client MUST NOT send `terminal/cancel` unless the terminal currently\nadvertises `capabilities.cancel`.\n\nAn empty result means the Agent accepted the request. The process can\nstill be running. The Agent confirms that it has stopped by setting\n`exitStatus` in a `terminal_update`.\n\nAn Agent that implements `terminal/cancel` MUST respond with `-32602` (Invalid params)\nif the terminal is unknown, has exited, or cannot be cancelled.\nThis includes a terminal that does not advertise `capabilities.cancel`.\n\nCancelling a terminal does not release it, change the status of a tool\ncall that references it, or change the foreground state by itself.\n\nSee protocol docs: [Cancelling terminals](https://agentclientprotocol.com/protocol/v2/tool-calls#cancelling-terminals)",
       "type": "object",
       "properties": {
         "sessionId": {

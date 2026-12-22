@@ -285,7 +285,7 @@ impl Error {
         ErrorCode::MethodNotFound.into()
     }
 
-    /// Invalid method parameter(s).
+    /// Returns an [`ErrorCode::InvalidParams`] error for malformed parameters or unsupported values.
     #[must_use]
     pub fn invalid_params() -> Self {
         ErrorCode::InvalidParams.into()
@@ -400,7 +400,9 @@ pub enum ErrorCode {
     #[cfg_attr(feature = "schemars", schemars(transform = error_code_transform))]
     #[strum(to_string = "Method not found")]
     MethodNotFound, // -32601
-    /// Invalid method parameter(s).
+    /// The parameters are malformed or contain a value the receiver does not support.
+    ///
+    /// See protocol docs: [Invalid parameters](https://agentclientprotocol.com/protocol/v2/error#invalid-parameters)
     #[cfg_attr(feature = "schemars", schemars(transform = error_code_transform))]
     #[strum(to_string = "Invalid params")]
     InvalidParams, // -32602

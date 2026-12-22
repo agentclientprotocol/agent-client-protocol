@@ -63,11 +63,12 @@ Clients discover existing sessions by calling the `session/list` method with opt
 All parameters are optional. A request with an empty `params` object returns the first page of sessions.
 
 <ParamField path="cwd" type="string">
-  Filter sessions by working directory. Must be an absolute path. Agents reject
-  a relative path with `-32602`. Only sessions whose `cwd` is this same
-  directory are returned. Sessions in subdirectories or with it in
-  `additionalDirectories` don't match. Agents **MAY** normalize paths when
-  comparing, for example ignoring a trailing separator.
+  The absolute path of the working directory to match. Omit `cwd` or send `null`
+  to disable this filter. The Agent **MUST** reject a relative path with
+  `-32602` (Invalid params). Only sessions with the same `cwd` match. The filter
+  excludes subdirectories and paths listed only in `additionalDirectories`. The
+  Agent **MAY** normalize paths before comparing them, for example by ignoring a
+  trailing separator.
 </ParamField>
 
 <ParamField path="cursor" type="string">
@@ -211,7 +212,7 @@ other sessions through `session/list`.
 
 ## Interaction with other session methods
 
-`session/list` only discovers sessions. It does **not** restore or modify them:
+`session/list` is read-only. It does not resume or modify any session.
 
 1. Client calls `session/list` to discover available sessions
 2. User selects a session from the list
