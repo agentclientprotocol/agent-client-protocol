@@ -1,0 +1,353 @@
+---
+title: "Quotas"
+description: "Reporting usage limits and how much of them is used"
+---
+
+Agents that advertise `agentCapabilities.quota` report the usage limits of the accounts they use, how much of each limit is used, and when it resets. Clients use this to show the user what is left and to say which limit stopped a prompt.
+
+The Client asks for the current quota with `quota/status`. The Agent sends `quota/status_update` when the quota changes. Both messages belong to the connection, not to a session.
+
+Quotas are unstable. See the [RFD](/rfds/quotas-and-limits).
+
+<br />
+
+```mermaid
+sequenceDiagram
+    participant Client
+    participant Agent
+
+    Client->>Agent: initialize
+    Agent-->>Client: initialize response (quota)
+
+    Client->>Agent: quota/status
+    Agent-->>Client: quota/status response (pools)
+
+    Client->>Agent: session/prompt
+    Note over Agent: Provider reports new usage
+    Agent-)Client: quota/status_update (pools)
+
+    Note over Agent: A limit stops the prompt
+    Agent-)Client: quota/status_update (pools)
+    Agent-->>Client: session/prompt error (-32003)
+```
+
+<br />
+
+## Checking support
+
+The Agent sets `agentCapabilities.quota` to `{}` during [initialization](/protocol/v1/draft/initialization#agent-capabilities) to advertise support for `quota/status` and `quota/status_update`.
+
+```json highlight={6-8}
+{
+  "jsonrpc": "2.0",
+  "id": 0,
+  "result": {
+    "protocolVersion": 1,
+    "agentCapabilities": {
+      "quota": {}
+    }
+  }
+}
+```
+
+If the Agent omits `agentCapabilities.quota` or sets it to `null`, the Client **MUST NOT** call `quota/status` and the Agent **MUST NOT** send `quota/status_update`. No Client capability is required.
+
+The Agent sends its capabilities before it knows which account the user will sign in with. It advertises `quota` if it can report quota for at least one kind of account it supports.
+
+## Querying the quota
+
+To get the current quota, the Client calls `quota/status`. The request has no parameters:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 7,
+  "method": "quota/status",
+  "params": {}
+}
+```
+
+The Agent responds with a snapshot. Here the user has reached the 5-hour limit of a plan. The weekly limit still has room, and extra usage is billed against a monthly spend limit:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 7,
+  "result": {
+    "pools": [
+      {
+        "poolId": "plan",
+        "label": "Plan usage",
+        "state": "exhausted",
+        "url": "https://example.com/settings/usage",
+        "meters": [
+          {
+            "meterId": "five_hour",
+            "label": "5-hour limit",
+            "usedPercent": 100,
+            "window": "PT5H",
+            "resetsAt": "2026-10-06T18:00:00Z",
+            "status": "exceeded"
+          },
+          {
+            "meterId": "seven_day",
+            "label": "Weekly limit",
+            "usedPercent": 64,
+            "window": "P7D",
+            "resetsAt": "2026-10-09T09:00:00Z",
+            "status": "ok"
+          }
+        ]
+      },
+      {
+        "poolId": "extra_usage",
+        "label": "Extra usage",
+        "state": "available",
+        "meters": [
+          {
+            "meterId": "monthly_cap",
+            "label": "Monthly spend limit",
+            "used": 12.4,
+            "limit": 50,
+            "unit": "USD",
+            "usedPercent": 24.8,
+            "resetsAt": "2026-11-01T00:00:00Z",
+            "status": "ok"
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+<ResponseField name="pools" type="QuotaPool[]" required>
+  Every pool the Agent knows about for the accounts it uses, in display order.
+  An empty list means the Agent has no quota data for those accounts. See
+  [Pools](#pools).
+</ResponseField>
+
+The Client can call `quota/status` at any time after `initialize`. It needs no session.
+
+The Agent **MAY** answer from data it already holds, or **MAY** ask its provider first.
+
+Until the user has signed in, an Agent that requires authentication can answer with `-32000` (Authentication required). If the Agent cannot get quota data, it returns an error. The Client **SHOULD** then treat the quota as unknown, and nothing else as failed.
+
+## Status updates
+
+The Agent sends `quota/status_update` when its quota data changes. For example, an API response can carry new usage, or the account can change through `authenticate` or `logout`.
+
+Here the plan's only limit is a 5-hour window, and the user is close to reaching it:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "method": "quota/status_update",
+  "params": {
+    "pools": [
+      {
+        "poolId": "plan",
+        "label": "Plan usage",
+        "state": "available",
+        "meters": [
+          {
+            "meterId": "five_hour",
+            "label": "5-hour limit",
+            "usedPercent": 82,
+            "window": "PT5H",
+            "resetsAt": "2026-10-06T18:00:00Z",
+            "status": "warning"
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+Each notification has the same fields as a `quota/status` result. It is a complete snapshot that replaces the quota data the Client holds for the whole connection. A pool or meter that is missing from the new snapshot no longer applies.
+
+Agents that advertise `agentCapabilities.quota` **MAY** send `quota/status_update` at any time after `initialize`. They **SHOULD** send it when the quota data they hold changes.
+
+The Agent **SHOULD NOT** send an update that would repeat the previous snapshot. The previous snapshot is the `quota/status` result or `quota/status_update` notification the Agent sent most recently on the same connection.
+
+`quota/status_update` is not a session update. It is not part of any session's history, and the Agent does not replay it. A new connection starts without a snapshot, and the Client calls `quota/status` to get one.
+
+### Ordering
+
+The Client keeps the snapshot it received last, whether it came from a result or a notification. It does not need to compare snapshots.
+
+The Agent can send `quota/status_update` while it is still handling a `quota/status` request. The Agent **MUST** answer `quota/status` with data at least as recent as the last snapshot it sent on the connection.
+
+## Pools
+
+A pool is an allowance that usage counts against, such as a plan, a credit balance, or a budget for extra usage. The Agent decides how to group limits into pools.
+
+<ResponseField name="poolId" type="QuotaPoolId" required>
+  Identifies the pool. It is unique within the snapshot.
+</ResponseField>
+
+<ResponseField name="label" type="string">
+  Name to show the user, for example `Plan usage`.
+</ResponseField>
+
+<ResponseField name="description" type="string">
+  Short description shown with the label, for example the reason the pool is
+  unavailable.
+</ResponseField>
+
+<ResponseField name="url" type="string">
+  Absolute URL of a page where the user can see the pool's usage or manage its
+  limits.
+</ResponseField>
+
+<ResponseField name="state" type="QuotaPoolState">
+  Whether the pool can be used now. See [Pool states](#pool-states).
+</ResponseField>
+
+<ResponseField name="meters" type="QuotaMeter[]" required>
+  The pool's measurements, in display order. The list can be empty, for example
+  for a pool that is not enabled. See [Meters](#meters).
+</ResponseField>
+
+The Agent chooses each `poolId` and **SHOULD** keep it the same across snapshots and connections. Clients do not interpret it.
+
+The `label` and `description` are plain text. The `url` is a link from Agent content, so the rules for [rendering Agent content](/protocol/v1/draft/security#rendering-agent-content) apply to it.
+
+A snapshot does not say which models a pool applies to. An Agent with a limit for one model can name the model in the `label`.
+
+### Pool states
+
+| `state`       | Meaning                                                                    |
+| ------------- | -------------------------------------------------------------------------- |
+| `available`   | The pool can be used.                                                      |
+| `exhausted`   | A limit of the pool has been reached, or its balance is used up.           |
+| `unavailable` | The pool cannot be used for another reason, such as a setting or a policy. |
+
+Omitting `state` or setting it to `null` means the Agent does not know.
+
+Values that begin with `_` are reserved for implementation-specific extensions. Other values that are not in the table are reserved for future ACP variants. Clients **MUST** treat a `state` they do not recognize as `unavailable`.
+
+## Meters
+
+A meter is one measurement of a pool, such as a 5-hour window, a weekly window, a balance, or a spend limit. Two windows of one pool are two meters.
+
+<ResponseField name="meterId" type="QuotaMeterId" required>
+  Identifies the meter. It is unique within its pool.
+</ResponseField>
+
+<ResponseField name="label" type="string">
+  Name to show the user, for example `5-hour limit`.
+</ResponseField>
+
+<ResponseField name="usedPercent" type="number">
+  Percentage of the limit that is used, from 0 to 100. It can be above 100 when
+  the provider reports usage over the limit.
+</ResponseField>
+
+<ResponseField name="used" type="number">
+  Amount used in the current window or period, in `unit`.
+</ResponseField>
+
+<ResponseField name="limit" type="number">
+  Size of the limit, in `unit`.
+</ResponseField>
+
+<ResponseField name="remaining" type="number">
+  Amount left, in `unit`, for example a balance.
+</ResponseField>
+
+<ResponseField name="unit" type="string">
+  Unit of `used`, `limit`, and `remaining`. See [Units](#units).
+</ResponseField>
+
+<ResponseField name="window" type="string">
+  Length of the window or period as an ISO 8601 duration, such as `PT5H`, `P7D`,
+  or `P1M`.
+</ResponseField>
+
+<ResponseField name="resetsAt" type="string">
+  RFC 3339 timestamp of when the window or period resets.
+</ResponseField>
+
+<ResponseField name="status" type="QuotaMeterStatus">
+  How close the meter is to its limit, as judged by the Agent or its provider.
+  See [Meter statuses](#meter-statuses).
+</ResponseField>
+
+The Agent chooses each `meterId` and keeps it stable, as it does for `poolId`. Clients do not interpret it. A Client that needs to tell windows apart reads `window`.
+
+Agents report what their provider reports:
+
+- The Agent **SHOULD** send `usedPercent` when the provider reports a percentage or a fraction, used or remaining. For example, a remaining fraction of `0.3` becomes `usedPercent: 70`.
+- The Agent **SHOULD** send `window` whenever the provider reports its length.
+- The Agent **MUST NOT** make up a value that the provider did not report. For example, it does not send `0` for an amount it does not know.
+
+For every optional field of a pool or a meter, omitted and `null` are equivalent and mean the value is not reported. Neither means zero or unlimited.
+
+### Units
+
+`unit` is an ISO 4217 currency code in uppercase, such as `USD`, or another unit in lowercase, such as `requests`, `tokens`, or `credits`. Units other than currencies are not a fixed list.
+
+A currency amount is in the currency's main unit: `12.5` with `USD`, not `1250` cents.
+
+The Agent **MUST NOT** guess a unit that the provider did not report. Clients can show an amount without a unit as a plain number.
+
+### Meter statuses
+
+| `status`   | Meaning                     |
+| ---------- | --------------------------- |
+| `ok`       | Within the limit.           |
+| `warning`  | Close to the limit.         |
+| `exceeded` | The limit has been reached. |
+
+A meter's `status` says how close one meter is to its limit. A pool's `state` says whether the pool can be used at all, which can depend on a setting or a policy that no meter measures.
+
+When `status` is omitted or `null`, a Client **MAY** work out its own warning from `usedPercent`.
+
+Values that begin with `_` are reserved for implementation-specific extensions. Other values that are not in the table are reserved for future ACP variants. Clients **SHOULD** show a meter with a `status` they do not recognize in a neutral way.
+
+## Quota exceeded error
+
+If a request fails because a quota limit was reached, the Agent returns `-32003` (Quota exceeded). For a prompt, it is the error response to `session/prompt`:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 3,
+  "error": {
+    "code": -32003,
+    "message": "5-hour limit reached",
+    "data": {
+      "poolId": "plan",
+      "meterId": "five_hour",
+      "resetsAt": "2026-10-06T18:00:00Z"
+    }
+  }
+}
+```
+
+The error's `data` is optional, and so is each of its fields:
+
+<ResponseField name="poolId" type="QuotaPoolId">
+  The pool whose limit was reached. It matches a `poolId` in the snapshot.
+</ResponseField>
+
+<ResponseField name="meterId" type="QuotaMeterId">
+  The meter whose limit was reached. It matches a `meterId` in that pool.
+</ResponseField>
+
+<ResponseField name="resetsAt" type="string">
+  RFC 3339 timestamp of when the limit resets. It repeats the meter's
+  `resetsAt`, so Clients can use the error without the snapshot.
+</ResponseField>
+
+When more than one meter has reached its limit, the Agent **SHOULD** report the meter whose `resetsAt` is the earliest time a retry can succeed. For a 5-hour and a weekly window of one pool, that is the window that resets last. For a plan and an extra-usage pool that the Agent uses when the plan is exhausted, that is the meter that resets first.
+
+When it can, the Agent **SHOULD** send a `quota/status_update` before the error, in which the meter has `status: "exceeded"` and the pool has the matching `state`. The IDs in the error then match the snapshot the Client holds.
+
+The Agent **MAY** report this error without advertising `agentCapabilities.quota`. It **SHOULD** then omit `poolId` and `meterId`, because the Client has no snapshot to match them against.
+
+A limit is not a failure if the Agent recovers from it and the work continues, for example by waiting or by switching to another pool.
+
+See the [draft schema](/protocol/v1/draft/schema#quotastatusresponse) for the full `QuotaStatusResponse`, `QuotaPool`, and `QuotaMeter` definitions.
