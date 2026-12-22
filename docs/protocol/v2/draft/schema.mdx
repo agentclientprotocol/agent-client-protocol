@@ -2153,9 +2153,8 @@ Each notification has the same fields as an `auth/status` result. It is a
 complete snapshot that replaces the status the Client holds for the
 whole connection.
 
-An Agent that advertises `auth.status` MAY send `auth/status_update` at any
-time after `initialize`. An Agent that does not advertise this capability
-MUST NOT send the notification.
+Agents that advertise `auth.status` MAY send `auth/status_update` at any
+time after `initialize`.
 
 After the first snapshot, the Agent SHOULD send an update only if the new
 snapshot differs from the previous one. The previous snapshot is the
