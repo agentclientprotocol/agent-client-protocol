@@ -1718,7 +1718,7 @@
       "required": ["terminalId"]
     },
     "SessionReference": {
-      "description": "A display-only reference to another session that this tool call operates on,\nsuch as a subagent it created, delegated to, or is waiting on.\n\nThe referenced session MUST already be known to the Client through ordinary\nsession setup or a `subagent_update` announcement. The reference does not\nestablish ownership, grant any Client-initiated controls, or report that the\nreferenced session received or finished any work.",
+      "description": "A display-only reference to a session the tool call operates on.\n\nFor example, a tool call that waits for several subagents can include\none reference for each child.\n\nThe Agent MUST use a session ID the Client already knows from session\nsetup or a `subagent_update` announcement, with one exception. A replayed\ntool call can keep the recorded ID of an unavailable session.\n\nA reference does not announce a session, establish ownership, or give\nthe Client control over it. It does not show whether the session received\nor finished any work.\n\nSee protocol docs: [Sessions](https://agentclientprotocol.com/protocol/v2/draft/tool-calls#sessions)",
       "type": "object",
       "properties": {
         "sessionId": {
