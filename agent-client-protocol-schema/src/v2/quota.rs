@@ -123,12 +123,19 @@ impl QuotaStatusResponse {
 ///
 /// This capability is not part of the spec yet, and may be removed or changed at any point.
 ///
-/// Notification sent by the Agent when the quota data it holds changes.
+/// Notification the Agent sends when its quota data changes.
 ///
-/// Carries the same fields as the `quota/status` response. Each notification is a full
-/// snapshot that replaces the one the Client holds. Agents that advertise the `quota`
-/// capability MAY send it at any time after `initialize`, and SHOULD NOT send a snapshot
-/// that is the same as the last one sent on the connection.
+/// Each notification has the same fields as a `quota/status` result. It is a
+/// complete snapshot that replaces the quota data the Client holds for the
+/// whole connection.
+///
+/// Agents that advertise `quota` MAY send `quota/status_update` at any time
+/// after `initialize`.
+///
+/// The Agent SHOULD NOT send `quota/status_update` if it would repeat the
+/// previous quota snapshot. The previous snapshot is the `quota/status`
+/// result or `quota/status_update` notification the Agent sent most recently
+/// on the same connection.
 #[serde_as]
 #[skip_serializing_none]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]

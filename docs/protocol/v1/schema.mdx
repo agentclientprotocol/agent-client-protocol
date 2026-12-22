@@ -1224,13 +1224,17 @@ See protocol docs: [Status updates](https://agentclientprotocol.com/protocol/v1/
 
 Notification the Agent sends when its authentication status changes.
 
-Carries the same fields as the `auth/status` response. Each notification is a
-complete snapshot that replaces the status the Client holds. It applies to the
-whole connection, not to one session.
+Each notification has the same fields as an `auth/status` result. It is a
+complete snapshot that replaces the status the Client holds for the
+whole connection.
 
-Agents that advertise the `auth.status` capability MAY send it at any time after
-`initialize`, and SHOULD only send it when the reported status differs from the
-last one sent on the connection.
+Agents that advertise `auth.status` MAY send `auth/status_update` at any
+time after `initialize`.
+
+After the first snapshot, the Agent SHOULD send an update only if the new
+snapshot differs from the previous one. The previous snapshot is the
+`auth/status` result or `auth/status_update` notification the Agent sent
+most recently on the same connection.
 
 See protocol docs: [Status updates](https://agentclientprotocol.com/protocol/v1/authentication#status-updates)
 
