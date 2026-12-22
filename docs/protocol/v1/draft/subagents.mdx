@@ -93,7 +93,7 @@ The Agent **MUST** send the announcing `subagent_update` before any request or n
 - `session/request_permission`, `elicitation/create`, `fs/read_text_file`, `fs/write_text_file`, and `terminal/*` requests for the child
 - an unstable `mcp/message` request whose `sessionId` names the child
 
-The rule also applies to short-lived work.
+The rule also applies to short-lived work. In [replayed history](#replayed-child-history), a `session_message` or a `session` reference in a tool call can name an unavailable child without an announcement.
 
 <ParamField path="sessionId" type="SessionId" required>
   The child session's ID. It is unique on the connection and identifies the same
@@ -535,10 +535,11 @@ For example, `root` owns `coordinator`, which owns `worker`, and only `worker` i
 
 `session/load` replays the parent's history as [Loading a session](/protocol/v1/draft/session-setup#loading-a-session) describes. The Agent **SHOULD** also replay the associations and child history it still has. Child history can be incomplete or missing. Complete child history is not required to expose subagents.
 
-- A Client that did not advertise `subagents` gets the parent's history without `subagent_update`, `session_message`, or `session_message_chunk`. The Agent can still replay the results and summaries recorded in the parent.
+- A Client that did not advertise `subagents` gets the parent's history without `subagent_update`, `session_message`, `session_message_chunk`, or `session` tool call content. The Agent can still replay the results and summaries recorded in the parent.
 - Replayed child updates **MUST** keep their original `sessionId`, their known parent, and their order within each session. A child's `subagent_update` precedes its other replayed updates.
 - If the Agent can recover a child's identity and parent but not its conversation, it can replay only the `subagent_update`. That is history. It does not show that the child is running or that its transcript is complete.
 - If the Agent cannot reconstruct an association truthfully, it **MUST NOT** guess the parent or send updates for a child it has not announced. It can omit that child's history.
+- A tool call in a known session's history can refer to an unavailable session. For example, if a parent waited for a child, `params.sessionId` names the parent. The [`session` item](/protocol/v1/draft/tool-calls#sessions) in `content` can keep the child's recorded ID without announcing the child.
 - A recorded `session_message` can still be replayed with the participant IDs and content the Agent has, even when the other participant's association or history is unavailable. Clients **MUST NOT** infer ownership, activity, or capabilities from such a message, and can show the other participant as unavailable. Agents **MUST NOT** invent a participant ID or report the content as a message to or from the user.
 - The Agent **MUST** send all history it selected for the replay before the response. It does not send recorded child state after the response as if it were current.
 - The Agent **SHOULD** report known gaps, for example with a [notice](/protocol/v1/draft/prompt-turn#session-notices) when the Client supports notices. Missing history does not show that a child never existed, stopped, failed, or was cancelled.
