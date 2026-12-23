@@ -52,7 +52,7 @@ On a connection, a session is **active** from a successful `session/new`, `sessi
 - Session-scoped requests such as `session/prompt` and `session/set_config_option` require an active session. Otherwise the Agent responds with `-32002`. See [Unknown Sessions](/protocol/v2/draft/error#unknown-sessions). Agents ignore `session/cancel` for a session that isn't active.
 - A [child session](/protocol/v2/draft/subagents) is not active in this sense. The Client does not create, resume, or close it. The Agent announces it with `subagent_update`, and the Client can then name it only in the requests that [Restricted methods](/protocol/v2/draft/subagents#restricted-methods) allows, until the child's root session stops being active.
 - Closing a session ends it on the connection but doesn't discard it. Whether a closed session stays listed and resumable depends on how long the Agent keeps it.
-- Resuming a session that is already active on the connection synchronizes it again, like any resume. Ongoing work continues, and the request's MCP servers and workspace roots replace the previous ones.
+- Resuming a session that is already active on the connection synchronizes it again, like any resume. Ongoing work continues, and the request's MCP servers and workspace roots replace the previous ones. If the resume fails, the session stays active and its work continues, but the request's MCP servers, workspace roots, and configuration values might already apply. The Client can send `session/resume` again to synchronize the session.
 - Whether a session can be active on more than one connection at once is up to the Agent. An Agent that doesn't allow it **MAY** reject a `session/resume` for a session active on another connection, or end the session's activity on that other connection as if it were closed, for example when a Client reconnects before the Agent notices the old connection is gone.
 - When the connection ends, its sessions stop being active. The Agent **MAY** continue or cancel their foreground work, and it **MAY** insert or discard the prompts it was [holding](/protocol/v2/draft/prompt-lifecycle#prompts-during-active-work). A later `session/resume` reports [current activity](#current-state-synchronization), not whether an unanswered prompt was inserted or its `idempotencyKey` was retained. Retrying with a forgotten key is a new submission. See [Retrying a prompt](/protocol/v2/draft/prompt-lifecycle#retrying-a-prompt).
 
@@ -384,7 +384,7 @@ The only required field in `params.update` is `sessionUpdate`, set to `"replay_c
 - The Agent **MUST NOT** send it when `replayFrom` is omitted or `null`, or for `session/new`.
 - The Agent **MUST NOT** send it when it cannot finish the replay.
 
-Once the Agent receives the replay request, it **MUST** hold live `session/update` notifications for that session until it sends `replay_complete`. This includes notices, changes to configuration options or available commands, and [current-state updates](#current-state-synchronization).
+Once the Agent receives the replay request, it **MUST** hold live `session/update` notifications for that session until it sends `replay_complete`, or the error response if it cannot finish the replay. This includes notices, changes to configuration options or available commands, and [current-state updates](#current-state-synchronization).
 
 For example, the Agent **SHOULD NOT** [replay earlier changes to the session title](#replay-contents). If the user renames the session during replay, a `session_info_update` with the new title is a live update. The Agent sends it after `replay_complete`.
 
@@ -393,6 +393,8 @@ Foreground work can continue during replay. For example, if a message is still s
 The Client cannot assume that every update it receives while waiting for `replay_complete` belongs to the replay. If the session is already active on the connection, the Agent might have sent a live update before it received `session/resume`. For example, a live `user_message` can arrive just before `replay_complete` even when the replay is empty.
 
 Agent requests such as `session/request_permission` and `elicitation/create` are not history, so they **SHOULD** also wait until after `replay_complete`. This includes a pending request that the Agent reestablishes after a connection loss. A Client applies the `toolCall` of a permission request's [`tool_call` subject](/protocol/v2/draft/tool-calls#requesting-permission) like a `tool_call_update`, so replayed updates that arrive after the request could overwrite that newer state.
+
+If the resume of an already active session fails without `replay_complete`, the session [stays active](#session-lifecycle). After the error response, the Agent **MUST** send the updates it held for that session, in order. Requests that waited for `replay_complete` also follow the error response. Updates sent any earlier would look like part of the truncated replay.
 
 `replay_complete` does not make the session [active](#session-lifecycle). A session that was not active before the request becomes active with the successful response, so `session/prompt` fails with `-32002` until then.
 
@@ -419,7 +421,7 @@ Clients **SHOULD NOT** send a second `session/resume` with a `replayFrom` cursor
 A resume with replay can also replay the history of [child sessions](/protocol/v2/draft/subagents#replayed-child-history), at any depth. Each session has its own `replay_complete` on its own `sessionId`, and the rules above apply to each session separately:
 
 - The Agent **MUST** send `replay_complete` exactly once on each child session that it announces with `subagent_update` between the request and the response. It sends it after the announcement and after the last replayed update for that child. An announced child with no replayed history gets one too, like the session named in the request. A child that the Agent does not announce gets none.
-- After receiving the resume request, the Agent holds live updates and requests for each announced child until that child's `replay_complete`. They do not wait for the replay of any other session.
+- After receiving the resume request, the Agent holds live updates and requests for each announced child until that child's `replay_complete`. They do not wait for the replay of any other session. If the resume of an already active session fails before then, they follow the error response instead.
 - A `subagent_update` is an update for the parent session, so the parent's `replay_complete` separates replayed associations from current ones. The `capabilities` and `state` in a replayed `subagent_update` are historical. See [Resuming](/protocol/v2/draft/subagents#resuming).
 - The `replay_complete` updates of different sessions have no required order. A parent's `replay_complete` says nothing about its children.
 - The table above applies to each session, with that session's `replay_complete` and the response to the request.

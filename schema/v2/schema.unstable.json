@@ -7001,7 +7001,7 @@
           ]
         },
         {
-          "description": "Marks the end of this session's history replay.\n\nOnce the Agent receives `session/resume` with a `replayFrom` cursor,\nit MUST hold live updates for this session until it sends `replay_complete`.\n\nIf the session is already active on the connection, the Client can\nstill receive a live update while waiting for the marker. The Agent\nsent that update before it received the request.",
+          "description": "Marks the end of this session's history replay.\n\nOnce the Agent receives `session/resume` with a `replayFrom` cursor,\nit MUST hold live updates for this session until it sends `replay_complete`,\nor the error response if it cannot finish the replay.\n\nIf the session is already active on the connection, the Client can\nstill receive a live update while waiting for the marker. The Agent\nsent that update before it received the request.",
           "type": "object",
           "properties": {
             "sessionUpdate": {
@@ -8574,7 +8574,7 @@
       "required": ["compactionId", "content"]
     },
     "ReplayComplete": {
-      "description": "Marks the end of the history replay requested by `session/resume`.\n\nThe Agent MUST send this exactly once on a session for each `session/resume` request\nwith a `replayFrom` cursor, after the last replayed update for that session\nand before the response, even for an empty replay. After receiving the\nrequest, the Agent MUST hold live updates for the session during replay.\nIf the session is already active on the connection, a live update the Agent\nsent earlier can still arrive after the Client sends the request. The marker\nsignals the end of the requested replay, not its start. A full replay covers\nall the history the Agent retained for that session.\n\nThe Agent MUST NOT send it when `replayFrom` is omitted or `null`, or when\nit cannot finish the replay. A replay that ends without it and without a\nsuccessful response is truncated.\n\nSee protocol docs: [Replay Complete](https://agentclientprotocol.com/protocol/v2/draft/session-setup#replay-complete)",
+      "description": "Marks the end of the history replay requested by `session/resume`.\n\nThe Agent MUST send this exactly once on a session for each `session/resume` request\nwith a `replayFrom` cursor, after the last replayed update for that session\nand before the response, even for an empty replay. After receiving the\nrequest, the Agent MUST hold live updates for the session during replay.\nIf the session is already active on the connection, a live update the Agent\nsent earlier can still arrive after the Client sends the request. The marker\nsignals the end of the requested replay, not its start. A full replay covers\nall the history the Agent retained for that session.\n\nThe Agent MUST NOT send it when `replayFrom` is omitted or `null`, or when\nit cannot finish the replay. A replay that ends without it and without a\nsuccessful response is truncated. If the session was already active, it stays\nactive. After the error response, the Agent MUST send the updates it held, in\norder.\n\nSee protocol docs: [Replay Complete](https://agentclientprotocol.com/protocol/v2/draft/session-setup#replay-complete)",
       "type": "object",
       "properties": {
         "_meta": {

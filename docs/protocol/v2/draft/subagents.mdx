@@ -459,7 +459,7 @@ When the Client sends `session/resume` for a session, it **MUST** discard the st
 
 - Each child's effective `capabilities` start empty, and its state starts unconfirmed. History the Client already shows can stay visible.
 - The Client **MUST NOT** send `session/cancel` for a child until the resume succeeds and a current `subagent_update` advertises `cancel`.
-- If the resume fails, the Client discards the child state and capabilities it received during that request.
+- If the resume fails, the Client discards the child state and capabilities it received during that request. If the session [stays active](/protocol/v2/draft/session-setup#session-lifecycle), the Client can send `session/resume` again to get the current state and capabilities.
 
 Which `subagent_update` notifications are current depends on the request:
 

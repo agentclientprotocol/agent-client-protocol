@@ -173,7 +173,8 @@ pub enum SessionUpdate {
     /// Marks the end of this session's history replay.
     ///
     /// Once the Agent receives `session/resume` with a `replayFrom` cursor,
-    /// it MUST hold live updates for this session until it sends `replay_complete`.
+    /// it MUST hold live updates for this session until it sends `replay_complete`,
+    /// or the error response if it cannot finish the replay.
     ///
     /// If the session is already active on the connection, the Client can
     /// still receive a live update while waiting for the marker. The Agent
@@ -1668,7 +1669,9 @@ impl SessionRewound {
 ///
 /// The Agent MUST NOT send it when `replayFrom` is omitted or `null`, or when
 /// it cannot finish the replay. A replay that ends without it and without a
-/// successful response is truncated.
+/// successful response is truncated. If the session was already active, it stays
+/// active. After the error response, the Agent MUST send the updates it held, in
+/// order.
 ///
 /// See protocol docs: [Replay Complete](https://agentclientprotocol.com/protocol/v2/session-setup#replay-complete)
 #[serde_as]
