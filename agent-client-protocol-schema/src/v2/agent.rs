@@ -1905,10 +1905,10 @@ impl RewindSessionResponse {
 
 // Resume session
 
-/// Request parameters for resuming an existing session.
+/// Resumes an existing session and optionally replays its retained history.
 ///
-/// Resumes an existing session and optionally replays retained conversation
-/// history according to `replayFrom`.
+/// A [failed resume](https://agentclientprotocol.com/protocol/v2/session-setup#when-resume-fails)
+/// does not change whether the session is active on this connection.
 #[serde_as]
 #[skip_serializing_none]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -1943,17 +1943,14 @@ pub struct ResumeSessionRequest {
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-null" = true)))]
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub mcp_servers: Vec<McpServer>,
-    /// Inclusive cursor describing where conversation replay begins.
+    /// Inclusive cursor for the first history entry to replay.
     ///
-    /// Optional. Omitted and `null` are equivalent, and the Agent MUST NOT replay
-    /// previous conversation history. Replay cursors are inclusive:
-    /// replay includes the position identified by the cursor. Supplying
-    /// `{ "type": "start" }` means the Agent MUST replay all retained
-    /// conversation history before responding.
+    /// Optional. If omitted or `null`, the Agent MUST NOT replay history.
+    /// For `{ "type": "start" }`, the Agent MUST replay all retained history
+    /// before returning a successful response.
     ///
-    /// Agents MUST reject unsupported cursor types or malformed cursor values
-    /// with `-32602` (Invalid params), rather than substituting another cursor
-    /// or resuming without replay.
+    /// The Agent MUST reject an unsupported or malformed cursor with
+    /// `-32602` (Invalid params). It MUST NOT change the cursor or skip replay.
     #[serde(default)]
     pub replay_from: Option<ReplayFrom>,
     /// System-level instructions for the resumed session.
@@ -1982,10 +1979,11 @@ pub struct ResumeSessionRequest {
     /// The Agent applies the entries to the restored configuration before it replays
     /// history for `replayFrom` and before it responds.
     ///
-    /// The Agent MUST return the session's current option values in `configOptions`.
-    /// It SHOULD NOT send `config_option_update` notifications for these entries on
-    /// the requesting connection. If the session is active on other connections,
-    /// the Agent SHOULD send `config_option_update` on those connections.
+    /// On success, the Agent MUST return the current values in `configOptions`
+    /// and SHOULD NOT send `config_option_update` for these entries on this connection.
+    /// If the resume fails and the session stays active, the Agent SHOULD send
+    /// a `config_option_update` for any changes that took effect. In either case,
+    /// it SHOULD report changes on other active connections with `config_option_update`.
     #[serde_as(deserialize_as = "DefaultOnNull")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-null" = true)))]
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -2036,13 +2034,7 @@ impl ResumeSessionRequest {
         self
     }
 
-    /// Inclusive cursor describing where conversation replay begins.
-    ///
-    /// Omitted and `null` are equivalent, and the Agent MUST NOT replay
-    /// previous conversation history. Replay cursors are inclusive: replay
-    /// includes the position identified by the cursor. Supplying
-    /// `{ "type": "start" }` means the Agent MUST replay all retained
-    /// conversation history before responding.
+    /// Sets the [replay cursor](#structfield.replay_from). Pass `None` to skip replay.
     #[must_use]
     pub fn replay_from(mut self, replay_from: impl IntoOption<ReplayFrom>) -> Self {
         self.replay_from = replay_from.into_option();
@@ -8146,11 +8138,7 @@ pub enum ClientRequest {
     /// session first. The Agent returns the title it stored, which can differ
     /// from the requested title.
     SetSessionTitleRequest(Box<SetSessionTitleRequest>),
-    /// Resumes an existing session.
-    ///
-    /// The Agent resumes the session context so that the conversation
-    /// can continue. If `replayFrom` is set, the Agent replays
-    /// retained conversation history before responding.
+    /// Resumes an existing session and optionally replays its retained history.
     ResumeSessionRequest(Box<ResumeSessionRequest>),
     /// Closes an active session and frees up any resources associated with it.
     ///

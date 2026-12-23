@@ -273,7 +273,7 @@ impl Error {
         ErrorCode::ParseError.into()
     }
 
-    /// The JSON sent is not a valid Request object.
+    /// The request object is invalid or the request arrived out of order.
     #[must_use]
     pub fn invalid_request() -> Self {
         ErrorCode::InvalidRequest.into()
@@ -392,7 +392,7 @@ pub enum ErrorCode {
     #[cfg_attr(feature = "schemars", schemars(transform = error_code_transform))]
     #[strum(to_string = "Parse error")]
     ParseError, // -32700
-    /// The JSON sent is not a valid Request object.
+    /// The request object is invalid or the request arrived out of order.
     #[cfg_attr(feature = "schemars", schemars(transform = error_code_transform))]
     #[strum(to_string = "Invalid request")]
     InvalidRequest, // -32600
