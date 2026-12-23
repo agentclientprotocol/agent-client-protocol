@@ -431,11 +431,7 @@ The Agent sends `auth/status_update` when its authentication status changes. For
 
 Each notification has the same fields as an `auth/status` result. It is a complete snapshot that replaces the status the Client holds for the whole connection.
 
-Agents that advertise `agentCapabilities.auth.status` **MAY** send `auth/status_update` at any time after `initialize`. They **SHOULD** send it when their status changes, including after `authenticate` or `logout`.
-
-After the first snapshot, the Agent **SHOULD** send an update only if the new snapshot differs from the previous one. The previous snapshot is the `auth/status` result or `auth/status_update` notification the Agent sent most recently on the same connection.
-
-Suppose the Agent reports `state: "authenticated"` in a notification, then returns `{ "state": "unauthenticated" }` from `auth/status`. Sending the notification above would repeat that result.
+Agents that advertise `agentCapabilities.auth.status` **MAY** send `auth/status_update` at any time after `initialize`. They **SHOULD** send it when their status changes, including after `authenticate` or `logout`. An update can repeat the status the Client already holds.
 
 A Client that remembered an outcome under an earlier snapshot, such as a `-32000` (Authentication required) error, **MAY** check it again when a new snapshot differs. A change does not identify an account or prove that the credentials are valid. An unchanged snapshot does not prove that the credentials are unchanged.
 

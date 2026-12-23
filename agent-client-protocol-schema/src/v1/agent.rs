@@ -584,12 +584,8 @@ impl AuthStatusResponse {
 /// whole connection.
 ///
 /// Agents that advertise `auth.status` MAY send `auth/status_update` at any
-/// time after `initialize`.
-///
-/// After the first snapshot, the Agent SHOULD send an update only if the new
-/// snapshot differs from the previous one. The previous snapshot is the
-/// `auth/status` result or `auth/status_update` notification the Agent sent
-/// most recently on the same connection.
+/// time after `initialize`. An update can repeat the status the Client already
+/// holds.
 ///
 /// See protocol docs: [Status updates](https://agentclientprotocol.com/protocol/v1/authentication#status-updates)
 #[serde_as]

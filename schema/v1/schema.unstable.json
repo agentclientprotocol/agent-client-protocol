@@ -7141,7 +7141,7 @@
       "x-method": "elicitation/complete"
     },
     "AuthStatusUpdateNotification": {
-      "description": "Notification the Agent sends when its authentication status changes.\n\nEach notification has the same fields as an `auth/status` result. It is a\ncomplete snapshot that replaces the status the Client holds for the\nwhole connection.\n\nAgents that advertise `auth.status` MAY send `auth/status_update` at any\ntime after `initialize`.\n\nAfter the first snapshot, the Agent SHOULD send an update only if the new\nsnapshot differs from the previous one. The previous snapshot is the\n`auth/status` result or `auth/status_update` notification the Agent sent\nmost recently on the same connection.\n\nSee protocol docs: [Status updates](https://agentclientprotocol.com/protocol/v1/draft/authentication#status-updates)",
+      "description": "Notification the Agent sends when its authentication status changes.\n\nEach notification has the same fields as an `auth/status` result. It is a\ncomplete snapshot that replaces the status the Client holds for the\nwhole connection.\n\nAgents that advertise `auth.status` MAY send `auth/status_update` at any\ntime after `initialize`. An update can repeat the status the Client already\nholds.\n\nSee protocol docs: [Status updates](https://agentclientprotocol.com/protocol/v1/draft/authentication#status-updates)",
       "type": "object",
       "properties": {
         "state": {
@@ -7173,7 +7173,7 @@
       "x-method": "auth/status_update"
     },
     "QuotaStatusUpdateNotification": {
-      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nNotification the Agent sends when its quota data changes.\n\nEach notification has the same fields as a `quota/status` result. It is a\ncomplete snapshot that replaces the quota data the Client holds for the\nwhole connection.\n\nAgents that advertise `quota` MAY send `quota/status_update` at any time\nafter `initialize`.\n\nThe Agent SHOULD NOT send `quota/status_update` if it would repeat the\nprevious quota snapshot. The previous snapshot is the `quota/status`\nresult or `quota/status_update` notification the Agent sent most recently\non the same connection.",
+      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nNotification the Agent sends when its quota data changes.\n\nEach notification has the same fields as a `quota/status` result. It is a\ncomplete snapshot that replaces the quota data the Client holds for the\nwhole connection.\n\nAgents that advertise `quota` MAY send `quota/status_update` at any time\nafter `initialize`. An update can repeat the data the Client already holds.",
       "type": "object",
       "properties": {
         "pools": {

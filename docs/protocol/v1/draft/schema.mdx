@@ -1883,12 +1883,8 @@ complete snapshot that replaces the status the Client holds for the
 whole connection.
 
 Agents that advertise `auth.status` MAY send `auth/status_update` at any
-time after `initialize`.
-
-After the first snapshot, the Agent SHOULD send an update only if the new
-snapshot differs from the previous one. The previous snapshot is the
-`auth/status` result or `auth/status_update` notification the Agent sent
-most recently on the same connection.
+time after `initialize`. An update can repeat the status the Client already
+holds.
 
 See protocol docs: [Status updates](https://agentclientprotocol.com/protocol/v1/draft/authentication#status-updates)
 
@@ -2516,12 +2512,7 @@ complete snapshot that replaces the quota data the Client holds for the
 whole connection.
 
 Agents that advertise `quota` MAY send `quota/status_update` at any time
-after `initialize`.
-
-The Agent SHOULD NOT send `quota/status_update` if it would repeat the
-previous quota snapshot. The previous snapshot is the `quota/status`
-result or `quota/status_update` notification the Agent sent most recently
-on the same connection.
+after `initialize`. An update can repeat the data the Client already holds.
 
 **Type:** Object
 

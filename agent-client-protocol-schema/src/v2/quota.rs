@@ -130,12 +130,7 @@ impl QuotaStatusResponse {
 /// whole connection.
 ///
 /// Agents that advertise `quota` MAY send `quota/status_update` at any time
-/// after `initialize`.
-///
-/// The Agent SHOULD NOT send `quota/status_update` if it would repeat the
-/// previous quota snapshot. The previous snapshot is the `quota/status`
-/// result or `quota/status_update` notification the Agent sent most recently
-/// on the same connection.
+/// after `initialize`. An update can repeat the data the Client already holds.
 #[serde_as]
 #[skip_serializing_none]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
