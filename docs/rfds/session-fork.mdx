@@ -97,7 +97,7 @@ The agent says which cursors it can fork at with a `fork` capability on the curs
 ```
 
 - `fork` is an optional, nullable capability object. Omitted or `null` means unsupported, and `{}` advertises support. It may carry `_meta`.
-- The client **MUST NOT** send a `cursorId` unless that cursor currently advertises `capabilities.fork`. The agent rejects any other `cursorId` with `-32602`, as the [session cursors RFD](./session-cursors.mdx#passing-a-cursor-to-a-method) requires.
+- The Client **MUST NOT** send a `cursorId` unless the Agent announced the cursor for the source session and it currently advertises `capabilities.fork`. An [invalid cursor](./session-cursors.mdx#passing-a-cursor-to-a-method) gets `-32602` (Invalid params).
 
 With a cursor, a client can build:
 
@@ -199,11 +199,11 @@ A client can only send a cursor that the agent announced. claude-agent-acp and c
 
 Both adapters now announce one ([claude-agent-acp#1792](https://github.com/agentclientprotocol/claude-agent-acp/pull/1792), [codex-acp#856](https://github.com/agentclientprotocol/codex-acp/pull/856)). Building them confirmed this and found the cases with no cursor. Claude Code does not report the IDs of the entries a compaction stores, so the adapter has no cursor for the end until the next reply. In v1, a turn with no output gives the client no new entity to anchor to. The agent is therefore recommended, not required, to announce the cursor, and a client without one forks without a `cursorId`.
 
-**Q: Does a fork inherit the source session's cursors?**
+**Q: Can a Client reuse a cursor ID from the source session in a fork?**
 
-No. If the same `cursorId` appears in both sessions, it identifies a separate cursor in each. The Client learns the new session's cursors from `cursor_update` notifications for that session.
+Only after the Agent announces the ID in the fork. The Client uses the anchor and capabilities from the fork's own `cursor_update`. Even for copied history, message IDs can differ between sessions.
 
-The new session has its own `sessionId`, and its message IDs can differ from those in the source session. How to retrieve the new IDs and cursors without replaying the history is still an open question.
+How to retrieve the new IDs and cursors without replaying the history is still an open question.
 
 ### What alternative approaches did you consider, and why did you settle on this one?
 
@@ -222,3 +222,4 @@ The questions above cover the alternatives for the fork point.
 - 2026-12-08: Recommended that clients send a `cursorId` and that agents announce a cursor for the end of the session, when work ends and at the end of a replay. Defined what an agent does with a fork that has no `cursorId`. The rules are the same in v1 and v2. Added a survey of what has shipped and a stabilization plan. The draft protocol pages and the `cursorId` schema description state the rules.
 - 2026-12-09: Stated that the `session/fork` response carries none of the copied history, and how a client replays it. Updated the survey: claude-agent-acp and codex-acp announce a cursor for the end of the session. The draft protocol pages describe `session/fork` on its own Session Fork page.
 - 2026-12-10: Recommended that a v1 agent that advertises `sessionCapabilities.fork` also advertises `loadSession`, so a client can replay a fork's history. Brought the method description and the FAQ up to date with the request and response in the schema, and linked the draft Session Fork pages.
+- 2026-12-23: Clarified when a Client can reuse a cursor ID in a fork.

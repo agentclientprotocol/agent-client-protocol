@@ -9024,11 +9024,11 @@
       "required": ["cursorId"]
     },
     "SessionRewound": {
-      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nReports a rewind to a previously announced cursor (`session_rewound`).\n\nThe Agent MUST send this update for every rewind on each connection where\nthe session is active and the Client advertised `capabilities.session.rewind`.\nThis includes rewinds the Agent initiates. For `session/rewind`, the Agent\nMUST send the update before the success response.\n\nThe Client removes every entity after the cursor. It discards the named\ncursor and every cursor anchored to a removed entity. The Agent sends no\nseparate `cursor_update` for those cursors. After `session_rewound`, the\nAgent MUST NOT send updates for removed entities.\n\nSee [Applying a rewind](https://agentclientprotocol.com/protocol/v2/draft/session-rewind#applying-a-rewind).",
+      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nReports the position of a rewind (`session_rewound`).\n\nThe Agent MUST send this update for every rewind on each connection where\nthe session is active and the Client advertised `capabilities.session.rewind`.\nThis includes rewinds the Agent initiates. For `session/rewind`, the Agent\nMUST send the update before the success response.\n\nThe Client removes every entity after the cursor. If it can't place the\ncursor, it MUST NOT guess what to remove. It SHOULD request a full replay\nwith `session/resume` and `replayFrom` set to `{ \"type\": \"start\" }`.\n\nThe Client discards the named cursor and every cursor anchored to a removed\nentity. The Agent sends no separate `cursor_update` for those cursors and\nMUST NOT send further updates for removed entities.\n\nSee [Applying a rewind](https://agentclientprotocol.com/protocol/v2/draft/session-rewind#applying-a-rewind).",
       "type": "object",
       "properties": {
         "cursorId": {
-          "description": "The ID of the cursor at the rewind point.\n\nIf the Agent initiated the rewind, the cursor does not need to\nadvertise `capabilities.rewind`.",
+          "description": "The ID of the cursor at the rewind point.\n\nWhen the Agent initiates a rewind, it uses a cursor it announced for\nthis session, even if the cursor lacks `capabilities.rewind`.",
           "allOf": [
             {
               "$ref": "#/$defs/CursorId"
@@ -10678,7 +10678,7 @@
       "x-method": "session/delete"
     },
     "ForkSessionRequest": {
-      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nParameters for [forking a session](https://agentclientprotocol.com/protocol/v2/draft/session-fork)\nwith an Agent that advertises `session.fork`.\n\nThe Agent MUST copy all of the source session's history before the fork\npoint and nothing after it. The Agent MUST NOT change the source session\nor invalidate its cursors as part of the fork.\n\nFor requests on the new session, the Agent MUST NOT accept a `cursorId`\nit issued only for the source session. If the same `cursorId` appears\nin both sessions, it identifies a separate cursor in each.",
+      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nParameters for [forking a session](https://agentclientprotocol.com/protocol/v2/draft/session-fork)\nwith an Agent that advertises `session.fork`.\n\nThe Agent MUST copy all of the source session's history before the fork\npoint and nothing after it. The Agent MUST NOT change the source session\nor invalidate its cursors as part of the fork.\n\nA fork has its own cursors. Even if both sessions use the same `cursorId`,\nthe Client waits for the fork's `cursor_update` before using that ID there.",
       "type": "object",
       "properties": {
         "sessionId": {
@@ -10690,7 +10690,7 @@
           ]
         },
         "cursorId": {
-          "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nThe ID of the cursor that marks the fork point. If the Agent accepts\na `cursorId`, it MUST fork at the cursor's original position, even if\nthe source session now contains later messages.\n\nOptional. Omitted and `null` are equivalent. The Agent MUST NOT reject\na request solely because it has no `cursorId`.\n\nWithout a `cursorId`, the Agent chooses the fork point and SHOULD use\nthe latest available position. When no work is running, this is the\nend of the history the Agent holds for the source session.\n\nClients SHOULD send a `cursorId` when they have a cursor that advertises\n`capabilities.fork` for the position they want.\nClients MUST only send the ID of a cursor that the Agent announced on the\nsource session and that currently advertises `capabilities.fork`. The Agent\nrejects any other ID with `-32602` (Invalid params).",
+          "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nThe ID of the cursor that marks the fork point. If the Agent accepts\na `cursorId`, it MUST fork at the cursor's original position, even if\nthe source session now contains later messages.\n\nOptional. Omitted and `null` are equivalent. The Agent MUST NOT reject\na request solely because it has no `cursorId`.\n\nWithout a `cursorId`, the Agent chooses the fork point and SHOULD use\nthe latest available position. When no work is running, this is the\nend of the history the Agent holds for the source session.\n\nClients MUST use only cursors announced for the source session that\ncurrently advertise `capabilities.fork`. When they have such a cursor\nat the desired position, they SHOULD send its ID.\n\nThe Agent MUST return `-32602` (Invalid params) for an\n[invalid cursor](https://agentclientprotocol.com/protocol/v2/draft/prompt-lifecycle#session-cursors-unstable).",
           "anyOf": [
             {
               "$ref": "#/$defs/CursorId"
@@ -10755,7 +10755,7 @@
       "x-method": "session/fork"
     },
     "RewindSessionRequest": {
-      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nRequests a rewind to a cursor in the active session (`session/rewind`).\n\nThe Agent removes the history after the cursor and keeps the same session ID.\nA rewind does not restore files or start new work. The Client can send\n`session/prompt` after the response to continue from the remaining history.\n\nBefore rewinding, the Agent MUST cancel any foreground work as if the\nClient had sent `session/cancel`. If a removed tool call or other entity\nstarted background work, the Agent MUST stop that work.\n\nThe Agent MUST send `session_rewound` before the success response.\nThe Client applies the rewind when it receives the update.\n\nThe Client advertises `capabilities.session.rewind` during initialization.\nThe Agent advertises `capabilities.rewind` on each cursor it accepts.\n\nSee [Session rewind](https://agentclientprotocol.com/protocol/v2/draft/session-rewind).",
+      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nRequests a rewind to a cursor in the active session (`session/rewind`).\n\nThe Agent removes the history after the cursor and keeps the same session ID.\nA rewind does not restore files or start new work. The Client can send\n`session/prompt` after the response to continue from the remaining history.\n\nBefore rewinding, the Agent MUST cancel any foreground work as if the\nClient had sent `session/cancel`. If a removed tool call or other entity\nstarted background work, the Agent MUST stop that work.\n\nThe Agent MUST send `session_rewound` before the success response.\nThe Client applies the rewind when it receives the update.\n\nThe Client advertises `capabilities.session.rewind` during initialization.\n\nSee [Session rewind](https://agentclientprotocol.com/protocol/v2/draft/session-rewind).",
       "type": "object",
       "properties": {
         "sessionId": {
@@ -10767,7 +10767,7 @@
           ]
         },
         "cursorId": {
-          "description": "The ID of the cursor at the desired position.\n\nClients MUST use a cursor that the Agent announced for this session\nand that currently advertises `capabilities.rewind`. The Agent MUST\nreject any other cursor with `-32602` (Invalid params).",
+          "description": "The ID of the cursor that marks the rewind point.\n\nClients MUST use only cursors announced for this session that\ncurrently advertise `capabilities.rewind`. The Agent MUST return\n`-32602` (Invalid params) for an [invalid cursor](https://agentclientprotocol.com/protocol/v2/draft/prompt-lifecycle#session-cursors-unstable).",
           "allOf": [
             {
               "$ref": "#/$defs/CursorId"

@@ -850,9 +850,8 @@ The Agent MUST copy all of the source session's history before the fork
 point and nothing after it. The Agent MUST NOT change the source session
 or invalidate its cursors as part of the fork.
 
-For requests on the new session, the Agent MUST NOT accept a `cursorId`
-it issued only for the source session. If the same `cursorId` appears
-in both sessions, it identifies a separate cursor in each.
+A fork has its own cursors. Even if both sessions use the same `cursorId`,
+the Client waits for the fork's `cursor_update` before using that ID there.
 
 **Type:** Object
 
@@ -912,11 +911,12 @@ Without a `cursorId`, the Agent chooses the fork point and SHOULD use
 the latest available position. When no work is running, this is the
 end of the history the Agent holds for the source session.
 
-Clients SHOULD send a `cursorId` when they have a cursor that advertises
-`capabilities.fork` for the position they want.
-Clients MUST only send the ID of a cursor that the Agent announced on the
-source session and that currently advertises `capabilities.fork`. The Agent
-rejects any other ID with `-32602` (Invalid params).
+Clients MUST use only cursors announced for the source session that
+currently advertise `capabilities.fork`. When they have such a cursor
+at the desired position, they SHOULD send its ID.
+
+The Agent MUST return `-32602` (Invalid params) for an
+[invalid cursor](https://agentclientprotocol.com/protocol/v2/draft/prompt-lifecycle#session-cursors-unstable).
 
 </ResponseField>
 <ResponseField name="cwd" type={<a href="#absolutepath">AbsolutePath</a>} required>
@@ -1597,7 +1597,6 @@ The Agent MUST send `session_rewound` before the success response.
 The Client applies the rewind when it receives the update.
 
 The Client advertises `capabilities.session.rewind` during initialization.
-The Agent advertises `capabilities.rewind` on each cursor it accepts.
 
 See [Session rewind](https://agentclientprotocol.com/protocol/v2/draft/session-rewind).
 
@@ -1614,11 +1613,11 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/d
 
 </ResponseField>
 <ResponseField name="cursorId" type={<a href="#cursorid">CursorId</a>} required>
-  The ID of the cursor at the desired position.
+  The ID of the cursor that marks the rewind point.
 
-Clients MUST use a cursor that the Agent announced for this session
-and that currently advertises `capabilities.rewind`. The Agent MUST
-reject any other cursor with `-32602` (Invalid params).
+Clients MUST use only cursors announced for this session that
+currently advertise `capabilities.rewind`. The Agent MUST return
+`-32602` (Invalid params) for an [invalid cursor](https://agentclientprotocol.com/protocol/v2/draft/prompt-lifecycle#session-cursors-unstable).
 
 </ResponseField>
 <ResponseField name="sessionId" type={<a href="#sessionid">SessionId</a>} required>
@@ -10429,17 +10428,20 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/d
 
 This capability is not part of the spec yet, and may be removed or changed at any point.
 
-Reports a rewind to a previously announced cursor (`session_rewound`).
+Reports the position of a rewind (`session_rewound`).
 
 The Agent MUST send this update for every rewind on each connection where
 the session is active and the Client advertised `capabilities.session.rewind`.
 This includes rewinds the Agent initiates. For `session/rewind`, the Agent
 MUST send the update before the success response.
 
-The Client removes every entity after the cursor. It discards the named
-cursor and every cursor anchored to a removed entity. The Agent sends no
-separate `cursor_update` for those cursors. After `session_rewound`, the
-Agent MUST NOT send updates for removed entities.
+The Client removes every entity after the cursor. If it can't place the
+cursor, it MUST NOT guess what to remove. It SHOULD request a full replay
+with `session/resume` and `replayFrom` set to `{ "type": "start" }`.
+
+The Client discards the named cursor and every cursor anchored to a removed
+entity. The Agent sends no separate `cursor_update` for those cursors and
+MUST NOT send further updates for removed entities.
 
 See [Applying a rewind](https://agentclientprotocol.com/protocol/v2/draft/session-rewind#applying-a-rewind).
 
@@ -10458,8 +10460,8 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/d
 <ResponseField name="cursorId" type={<a href="#cursorid">CursorId</a>} required>
   The ID of the cursor at the rewind point.
 
-If the Agent initiated the rewind, the cursor does not need to
-advertise `capabilities.rewind`.
+When the Agent initiates a rewind, it uses a cursor it announced for
+this session, even if the cursor lacks `capabilities.rewind`.
 
 </ResponseField>
 
@@ -11725,8 +11727,8 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/d
 <ResponseField name="cursorId" type={<a href="#cursorid">CursorId</a>} required>
   The ID of the cursor at the rewind point.
 
-If the Agent initiated the rewind, the cursor does not need to
-advertise `capabilities.rewind`.
+When the Agent initiates a rewind, it uses a cursor it announced for
+this session, even if the cursor lacks `capabilities.rewind`.
 
 </ResponseField>
 <ResponseField name="sessionUpdate" type={"string"} required>

@@ -1031,9 +1031,11 @@ The Client **MUST NOT** guess a place for such a cursor. A
 
 A method that accepts a cursor takes its `cursorId`:
 
-- Clients **MUST** only pass a cursor that the Agent announced on that session and that currently advertises the capability for the method.
+- Clients **MUST** use only cursors that the Agent announced for the requested session and that currently advertise the method's capability.
 - Clients **MUST** pass the `cursorId`. They **MUST NOT** pass the anchor's entity ID in its place.
-- The Agent **MUST** reject the request with `-32602` (Invalid params) when it did not issue the `cursorId` for that session, when it no longer accepts the cursor, or when the cursor does not support that method. It **MUST NOT** act at a different position, and it **MUST NOT** handle the request as if the `cursorId` had been omitted.
+- The Agent **MUST** reject the request with `-32602` (Invalid params) if the cursor does not identify a position in that session, is no longer valid, or does not support the method. It **MUST NOT** use a different position. It **MUST NOT** treat an invalid `cursorId` as omitted.
+
+An Agent can validate a `cursorId` against the session's stored history without tracking which cursors it announced.
 
 A cursor belongs to its session, not to a connection or a Client. It stays valid
 until the Agent invalidates it. The end of a connection, `session/close`, and `session/resume` do not

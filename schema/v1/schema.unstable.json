@@ -8594,7 +8594,7 @@
       "x-method": "session/delete"
     },
     "ForkSessionRequest": {
-      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nParameters for [forking a session](https://agentclientprotocol.com/protocol/v1/draft/session-fork)\nwith an Agent that advertises `sessionCapabilities.fork`.\n\nThe new session starts with all of the source session's history before the\nfork point and nothing after it.\n\nForking leaves the source session and its cursors unchanged. The new\nsession does not inherit those cursors. If the same `cursorId` appears\nin both sessions, it identifies a separate cursor in each.",
+      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nParameters for [forking a session](https://agentclientprotocol.com/protocol/v1/draft/session-fork)\nwith an Agent that advertises `sessionCapabilities.fork`.\n\nThe new session contains all history before the fork point and nothing after it.\nForking leaves the source session and its cursors unchanged.\n\nA fork has its own cursors. Even if both sessions use the same `cursorId`,\nthe Client waits for the fork's `cursor_update` before using that ID there.",
       "type": "object",
       "properties": {
         "sessionId": {
@@ -8606,7 +8606,7 @@
           ]
         },
         "cursorId": {
-          "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nThe ID of the cursor that marks the fork point. The fork point stays\nfixed as the source session continues.\n\nOptional. Omitted and `null` are equivalent. The Agent MUST NOT reject\na request solely because it has no `cursorId`.\n\nWithout a `cursorId`, the Agent chooses the fork point and SHOULD use\nthe latest available position. When no work is running, this is the\nend of the history the Agent holds for the source session.\n\nClients SHOULD send a `cursorId` when they have a cursor that advertises\n`capabilities.fork` for the position they want.\nClients MUST only send the ID of a cursor that the Agent announced on the\nsource session and that currently advertises `capabilities.fork`. The Agent\nrejects any other ID with `-32602` (Invalid params).",
+          "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nThe ID of the cursor that marks the fork point. The fork point stays\nfixed as the source session continues.\n\nOptional. Omitted and `null` are equivalent. The Agent MUST NOT reject\na request solely because it has no `cursorId`.\n\nWithout a `cursorId`, the Agent chooses the fork point and SHOULD use\nthe latest available position. When no work is running, this is the\nend of the history the Agent holds for the source session.\n\nClients MUST use only cursors announced for the source session that\ncurrently advertise `capabilities.fork`. When they have such a cursor\nat the desired position, they SHOULD send its ID.\n\nThe Agent MUST return `-32602` (Invalid params) for an\n[invalid cursor](https://agentclientprotocol.com/protocol/v1/draft/prompt-turn#session-cursors-unstable).",
           "anyOf": [
             {
               "$ref": "#/$defs/CursorId"

@@ -1590,17 +1590,20 @@ fn other_cursor_anchor_schema(schema: &mut Schema) {
 ///
 /// This capability is not part of the spec yet, and may be removed or changed at any point.
 ///
-/// Reports a rewind to a previously announced cursor (`session_rewound`).
+/// Reports the position of a rewind (`session_rewound`).
 ///
 /// The Agent MUST send this update for every rewind on each connection where
 /// the session is active and the Client advertised `capabilities.session.rewind`.
 /// This includes rewinds the Agent initiates. For `session/rewind`, the Agent
 /// MUST send the update before the success response.
 ///
-/// The Client removes every entity after the cursor. It discards the named
-/// cursor and every cursor anchored to a removed entity. The Agent sends no
-/// separate `cursor_update` for those cursors. After `session_rewound`, the
-/// Agent MUST NOT send updates for removed entities.
+/// The Client removes every entity after the cursor. If it can't place the
+/// cursor, it MUST NOT guess what to remove. It SHOULD request a full replay
+/// with `session/resume` and `replayFrom` set to `{ "type": "start" }`.
+///
+/// The Client discards the named cursor and every cursor anchored to a removed
+/// entity. The Agent sends no separate `cursor_update` for those cursors and
+/// MUST NOT send further updates for removed entities.
 ///
 /// See [Applying a rewind](https://agentclientprotocol.com/protocol/v2/draft/session-rewind#applying-a-rewind).
 #[cfg(feature = "unstable_session_rewind")]
@@ -1613,8 +1616,8 @@ fn other_cursor_anchor_schema(schema: &mut Schema) {
 pub struct SessionRewound {
     /// The ID of the cursor at the rewind point.
     ///
-    /// If the Agent initiated the rewind, the cursor does not need to
-    /// advertise `capabilities.rewind`.
+    /// When the Agent initiates a rewind, it uses a cursor it announced for
+    /// this session, even if the cursor lacks `capabilities.rewind`.
     pub cursor_id: CursorId,
     /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
     /// metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
