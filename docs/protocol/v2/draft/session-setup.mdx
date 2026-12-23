@@ -649,7 +649,7 @@ On `session/resume`, `mcpServers` is the complete set of Client-provided servers
 
 ### Transport types
 
-Every MCP server object has a `type` discriminator that identifies its transport. Custom implementation-specific transport types **MUST** begin with `_`. Unknown non-underscore transport types are reserved for future ACP variants.
+Every MCP server object has a `name` and a `type`, including objects with a custom or future transport type. The `type` identifies the transport. Custom implementation-specific transport types **MUST** begin with `_`. Unknown non-underscore transport types are reserved for future ACP variants.
 
 #### Stdio transport
 

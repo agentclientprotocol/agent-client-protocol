@@ -5443,6 +5443,13 @@ with `-32602`.
 
 <Expandable title="Properties">
 
+<ResponseField name="name" type={"string"} required>
+  A human-readable name for this MCP server.
+
+The Client MUST give each server in `mcpServers` a unique `name`.
+The Agent MUST reject duplicate names with `-32602` (Invalid params).
+
+</ResponseField>
 <ResponseField name="type" type={"string"} required>
   Custom or future MCP server transport type.
 
@@ -7005,6 +7012,9 @@ data, and otherwise ignore the option. The Agent keeps using its `currentValue`.
 
 <Expandable title="Properties">
 
+<ResponseField name="currentValue" type={"any"} required>
+  The current value of the option. The option's `type` determines what kind of JSON value this is.
+</ResponseField>
 <ResponseField name="type" type={"string"} required>
   Custom or future session configuration option type.
 

@@ -117,7 +117,8 @@ An Agent whose session has configuration options **MUST** include them, with the
 
 <ResponseField name="currentValue" type="string | boolean" required>
   The current value for this option. For `select` options this is a string value
-  ID. For `boolean` options this is a boolean.
+  ID. For `boolean` options this is a boolean. Custom or future option types can
+  use other JSON values.
 </ResponseField>
 
 <ResponseField
