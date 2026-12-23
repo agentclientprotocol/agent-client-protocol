@@ -792,7 +792,7 @@ roster and the child's own stream carry the information.
 
 These are two reports of one logical child state, not independent lifecycles.
 Mirrored reports use the same `StateUpdate` snapshot and are idempotent: a
-second copy does not represent additional work, completion, or token usage.
+second copy does not represent additional work or completion.
 Copies of a transition precede later transitions on either path, so a delayed
 mirror cannot overwrite newer state.
 
@@ -1403,7 +1403,7 @@ implementation of child routing or the replay freshness boundary.
   ID, use distinct message IDs, and allow `running → idle → running`.
 - Mirror v2 child work state to the parent association. Verify that both
   streams converge on the same state and duplicate snapshots do not count
-  work completion or usage twice.
+  work completion twice.
 - Report child configuration after announcement, then change its model or
   reasoning level between assignments. Verify that complete snapshots replace
   the displayed configuration, missing values are not inherited from the parent,
