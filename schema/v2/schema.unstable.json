@@ -4700,9 +4700,12 @@
             "type": {
               "description": "Custom or future session configuration option type.\n\nValues beginning with `_` are reserved for implementation-specific\nextensions. Unknown values that do not begin with `_` are reserved for\nfuture ACP variants.",
               "type": "string"
+            },
+            "currentValue": {
+              "description": "The current value of the option. The option's `type` determines what kind of JSON value this is."
             }
           },
-          "required": ["type"],
+          "required": ["type", "currentValue"],
           "not": {
             "anyOf": [
               {
@@ -10271,9 +10274,13 @@
             "type": {
               "description": "Custom or future MCP server transport type.\n\nValues beginning with `_` are reserved for implementation-specific\nextensions. Unknown values that do not begin with `_` are reserved for\nfuture ACP variants.",
               "type": "string"
+            },
+            "name": {
+              "description": "A human-readable name for this MCP server.\n\nThe Client MUST give each server in `mcpServers` a unique `name`.\nThe Agent MUST reject duplicate names with `-32602` (Invalid params).",
+              "type": "string"
             }
           },
-          "required": ["type"],
+          "required": ["type", "name"],
           "not": {
             "anyOf": [
               {
