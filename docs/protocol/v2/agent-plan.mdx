@@ -117,8 +117,6 @@ Agents can remove a plan by sending `plan_removed` with the plan ID:
 
 Agents **SHOULD** send `plan_removed` when a plan is cancelled, for example when the user rejects it or the Agent abandons it. A finished plan doesn't need to be removed. Clients **MUST** ignore `plan_removed` for a `planId` they don't know.
 
-To clear the plan for older Clients that don't recognize `plan_removed`, Agents can first send an `items` update with the same `planId` and `entries: []`.
-
 ## Extensibility
 
 `plan.type` values can be custom or future variants when Clients can preserve or display them generically. Custom plan content types **MUST** begin with `_`. Unknown non-underscore plan content types are reserved for future ACP variants.
