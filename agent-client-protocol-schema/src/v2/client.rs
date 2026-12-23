@@ -172,13 +172,8 @@ pub enum SessionUpdate {
     CompactionSummaryChunk(CompactionSummaryChunk),
     /// Marks the end of this session's history replay.
     ///
-    /// Once the Agent receives `session/resume` with a `replayFrom` cursor,
-    /// it MUST hold live updates for this session until it sends `replay_complete`,
-    /// or the error response if it cannot finish the replay.
-    ///
-    /// If the session is already active on the connection, the Client can
-    /// still receive a live update while waiting for the marker. The Agent
-    /// sent that update before it received the request.
+    /// The [marker](https://agentclientprotocol.com/protocol/v2/session-setup#replay-complete)
+    /// confirms that replay finished even if `session/resume` later fails.
     #[cfg_attr(feature = "schemars", schemars(extend("x-state" = {})))]
     ReplayComplete(ReplayComplete),
     /// **UNSTABLE**
@@ -1658,22 +1653,19 @@ impl SessionRewound {
 
 /// Marks the end of the history replay requested by `session/resume`.
 ///
-/// The Agent MUST send this exactly once on a session for each `session/resume` request
-/// with a `replayFrom` cursor, after the last replayed update for that session
-/// and before the response, even for an empty replay. After receiving the
-/// request, the Agent MUST hold live updates for the session during replay.
-/// If the session is already active on the connection, a live update the Agent
-/// sent earlier can still arrive after the Client sends the request. The marker
-/// signals the end of the requested replay, not its start. A full replay covers
-/// all the history the Agent retained for that session.
+/// The Agent MUST send this marker exactly once per completed replay, after
+/// the last replayed update and before the response, even for an empty replay.
+/// It MUST NOT send the marker for `session/new`, when `replayFrom` is omitted
+/// or `null`, or when it cannot finish the replay.
 ///
-/// The Agent MUST NOT send it when `replayFrom` is omitted or `null`, or when
-/// it cannot finish the replay. A replay that ends without it and without a
-/// successful response is truncated. If the session was already active, it stays
-/// active. After the error response, the Agent MUST send the updates it held, in
-/// order.
+/// From the [start of replay](https://agentclientprotocol.com/protocol/v2/session-setup#replay-complete),
+/// the Agent MUST hold live updates for this session until it sends the marker
+/// or the error response. Earlier live updates can still be in flight.
 ///
-/// See protocol docs: [Replay Complete](https://agentclientprotocol.com/protocol/v2/session-setup#replay-complete)
+/// If [resume fails](https://agentclientprotocol.com/protocol/v2/session-setup#when-resume-fails)
+/// before the marker and the session was already active, the Agent MUST send
+/// held updates in order after the error response. It MUST restore incomplete
+/// fields before sending live chunks or patches that depend on them.
 #[serde_as]
 #[skip_serializing_none]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -2420,9 +2412,9 @@ impl UsageUpdate {
 /// responses for work that has already ended rather than use them to resume it.
 ///
 /// A new session defaults to idle until a state update reports otherwise.
-/// Resume MUST send a current-state snapshot after any replay and before its
-/// response. The snapshot reports foreground state after resuming.
-/// The response alone does not imply idle.
+/// The Agent MUST send a snapshot of the current foreground state after any
+/// replay and before a successful `session/resume` response. The response
+/// alone does not imply idle.
 /// Repeated snapshots are idempotent, not additional work or completions.
 /// A repeated state may carry updated information without another state transition.
 /// The Agent MUST report `idle` when no foreground activity remains. Completing

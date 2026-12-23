@@ -5375,7 +5375,7 @@
       ]
     },
     "StateUpdate": {
-      "description": "A snapshot of the session's aggregate foreground activity.\n\nForeground work is the Agent's active response or workflow in the session,\nincluding model processing, tool execution, and waiting for user action needed\nto continue that work. It can start with a prompt or be Agent-initiated, for\nexample to pursue an ongoing goal or follow up on a completed background task.\nEither way, the Agent MUST report `running` when foreground work starts,\nor `requires_action` if it starts blocked on user action, and `idle` when it\nends. The Agent SHOULD include a stop reason on that idle update.\nAgent-initiated work does not require a prompt request or a synthetic user\nmessage.\n\n`running` may precede user-message insertion, for example during a foreground\nhook. It is not acknowledgment of insertion, and rejecting a prompt does not\nitself end foreground work.\n\nBackground activity can continue and emit other `session/update` notifications\nwhile `idle`. Those notifications, including a detached task's progress or\ncompletion, do not by themselves change this state. A permission request only\nwarrants `requires_action` when foreground work is blocked on user action.\n\nThe Agent SHOULD report `requires_action` when the foreground workflow as a\nwhole cannot progress without user action, including permissions or elicitations.\nOnce reported, it MUST report `running` when progress resumes, or `idle` when\nwork ends without resuming.\nIf other foreground work can progress, the state remains `running`. Resolving\none of several requests does not itself change the state. Agents SHOULD ignore\nresponses for work that has already ended rather than use them to resume it.\n\nA new session defaults to idle until a state update reports otherwise.\nResume MUST send a current-state snapshot after any replay and before its\nresponse. The snapshot reports foreground state after resuming.\nThe response alone does not imply idle.\nRepeated snapshots are idempotent, not additional work or completions.\nA repeated state may carry updated information without another state transition.\nThe Agent MUST report `idle` when no foreground activity remains. Completing\nan individual activity while other foreground work continues does not require\nan idle boundary. Local commands use the same lifecycle even without model work.\n\nSee protocol docs: [Session States](https://agentclientprotocol.com/protocol/v2/draft/prompt-lifecycle#session-states)",
+      "description": "A snapshot of the session's aggregate foreground activity.\n\nForeground work is the Agent's active response or workflow in the session,\nincluding model processing, tool execution, and waiting for user action needed\nto continue that work. It can start with a prompt or be Agent-initiated, for\nexample to pursue an ongoing goal or follow up on a completed background task.\nEither way, the Agent MUST report `running` when foreground work starts,\nor `requires_action` if it starts blocked on user action, and `idle` when it\nends. The Agent SHOULD include a stop reason on that idle update.\nAgent-initiated work does not require a prompt request or a synthetic user\nmessage.\n\n`running` may precede user-message insertion, for example during a foreground\nhook. It is not acknowledgment of insertion, and rejecting a prompt does not\nitself end foreground work.\n\nBackground activity can continue and emit other `session/update` notifications\nwhile `idle`. Those notifications, including a detached task's progress or\ncompletion, do not by themselves change this state. A permission request only\nwarrants `requires_action` when foreground work is blocked on user action.\n\nThe Agent SHOULD report `requires_action` when the foreground workflow as a\nwhole cannot progress without user action, including permissions or elicitations.\nOnce reported, it MUST report `running` when progress resumes, or `idle` when\nwork ends without resuming.\nIf other foreground work can progress, the state remains `running`. Resolving\none of several requests does not itself change the state. Agents SHOULD ignore\nresponses for work that has already ended rather than use them to resume it.\n\nA new session defaults to idle until a state update reports otherwise.\nThe Agent MUST send a snapshot of the current foreground state after any\nreplay and before a successful `session/resume` response. The response\nalone does not imply idle.\nRepeated snapshots are idempotent, not additional work or completions.\nA repeated state may carry updated information without another state transition.\nThe Agent MUST report `idle` when no foreground activity remains. Completing\nan individual activity while other foreground work continues does not require\nan idle boundary. Local commands use the same lifecycle even without model work.\n\nSee protocol docs: [Session States](https://agentclientprotocol.com/protocol/v2/draft/prompt-lifecycle#session-states)",
       "anyOf": [
         {
           "description": "Foreground work is in progress.",
@@ -5741,7 +5741,7 @@
         },
         {
           "title": "Invalid request",
-          "description": "**Invalid request**: The JSON sent is not a valid Request object.",
+          "description": "**Invalid request**: The request object is invalid or the request arrived out of order.",
           "type": "integer",
           "format": "int32",
           "const": -32600
@@ -7004,7 +7004,7 @@
           ]
         },
         {
-          "description": "Marks the end of this session's history replay.\n\nOnce the Agent receives `session/resume` with a `replayFrom` cursor,\nit MUST hold live updates for this session until it sends `replay_complete`,\nor the error response if it cannot finish the replay.\n\nIf the session is already active on the connection, the Client can\nstill receive a live update while waiting for the marker. The Agent\nsent that update before it received the request.",
+          "description": "Marks the end of this session's history replay.\n\nThe [marker](https://agentclientprotocol.com/protocol/v2/draft/session-setup#replay-complete)\nconfirms that replay finished even if `session/resume` later fails.",
           "type": "object",
           "properties": {
             "sessionUpdate": {
@@ -8577,7 +8577,7 @@
       "required": ["compactionId", "content"]
     },
     "ReplayComplete": {
-      "description": "Marks the end of the history replay requested by `session/resume`.\n\nThe Agent MUST send this exactly once on a session for each `session/resume` request\nwith a `replayFrom` cursor, after the last replayed update for that session\nand before the response, even for an empty replay. After receiving the\nrequest, the Agent MUST hold live updates for the session during replay.\nIf the session is already active on the connection, a live update the Agent\nsent earlier can still arrive after the Client sends the request. The marker\nsignals the end of the requested replay, not its start. A full replay covers\nall the history the Agent retained for that session.\n\nThe Agent MUST NOT send it when `replayFrom` is omitted or `null`, or when\nit cannot finish the replay. A replay that ends without it and without a\nsuccessful response is truncated. If the session was already active, it stays\nactive. After the error response, the Agent MUST send the updates it held, in\norder.\n\nSee protocol docs: [Replay Complete](https://agentclientprotocol.com/protocol/v2/draft/session-setup#replay-complete)",
+      "description": "Marks the end of the history replay requested by `session/resume`.\n\nThe Agent MUST send this marker exactly once per completed replay, after\nthe last replayed update and before the response, even for an empty replay.\nIt MUST NOT send the marker for `session/new`, when `replayFrom` is omitted\nor `null`, or when it cannot finish the replay.\n\nFrom the [start of replay](https://agentclientprotocol.com/protocol/v2/draft/session-setup#replay-complete),\nthe Agent MUST hold live updates for this session until it sends the marker\nor the error response. Earlier live updates can still be in flight.\n\nIf [resume fails](https://agentclientprotocol.com/protocol/v2/draft/session-setup#when-resume-fails)\nbefore the marker and the session was already active, the Agent MUST send\nheld updates in order after the error response. It MUST restore incomplete\nfields before sending live chunks or patches that depend on them.",
       "type": "object",
       "properties": {
         "_meta": {
@@ -9575,7 +9575,7 @@
                 },
                 {
                   "title": "ResumeSessionRequest",
-                  "description": "Resumes an existing session.\n\nThe Agent resumes the session context so that the conversation\ncan continue. If `replayFrom` is set, the Agent replays\nretained conversation history before responding.",
+                  "description": "Resumes an existing session and optionally replays its retained history.",
                   "allOf": [
                     {
                       "$ref": "#/$defs/ResumeSessionRequest"
@@ -10924,7 +10924,7 @@
       "x-method": "session/set_title"
     },
     "ResumeSessionRequest": {
-      "description": "Request parameters for resuming an existing session.\n\nResumes an existing session and optionally replays retained conversation\nhistory according to `replayFrom`.",
+      "description": "Resumes an existing session and optionally replays its retained history.\n\nA [failed resume](https://agentclientprotocol.com/protocol/v2/draft/session-setup#when-resume-fails)\ndoes not change whether the session is active on this connection.",
       "type": "object",
       "properties": {
         "sessionId": {
@@ -10960,7 +10960,7 @@
           "x-deserialize-default-on-null": true
         },
         "replayFrom": {
-          "description": "Inclusive cursor describing where conversation replay begins.\n\nOptional. Omitted and `null` are equivalent, and the Agent MUST NOT replay\nprevious conversation history. Replay cursors are inclusive:\nreplay includes the position identified by the cursor. Supplying\n`{ \"type\": \"start\" }` means the Agent MUST replay all retained\nconversation history before responding.\n\nAgents MUST reject unsupported cursor types or malformed cursor values\nwith `-32602` (Invalid params), rather than substituting another cursor\nor resuming without replay.",
+          "description": "Inclusive cursor for the first history entry to replay.\n\nOptional. If omitted or `null`, the Agent MUST NOT replay history.\nFor `{ \"type\": \"start\" }`, the Agent MUST replay all retained history\nbefore returning a successful response.\n\nThe Agent MUST reject an unsupported or malformed cursor with\n`-32602` (Invalid params). It MUST NOT change the cursor or skip replay.",
           "anyOf": [
             {
               "$ref": "#/$defs/ReplayFrom"
@@ -10982,7 +10982,7 @@
           ]
         },
         "configOptions": {
-          "description": "Initial values for the resumed session's configuration options.\n\nClients MUST NOT send `configOptions` unless the Agent advertises `session.options`.\nIf a Client includes this field, it MUST send an array. Omit the field or\nsend `[]` to keep the session's restored values.\n\nThe Agent MUST reject the request with `-32602` (Invalid params) for a\nmalformed entry, a duplicate `configId`, or a value `type` it does not support.\nThese checks apply even when the `configId` is unknown.\n\nIf the request passes these checks, the Agent applies the entries in order.\nIt MUST ignore an entry if the `configId` is unknown, the option expects a\ndifferent value type, or the option does not accept the value at that point.\n\nThe Agent applies the entries to the restored configuration before it replays\nhistory for `replayFrom` and before it responds.\n\nThe Agent MUST return the session's current option values in `configOptions`.\nIt SHOULD NOT send `config_option_update` notifications for these entries on\nthe requesting connection. If the session is active on other connections,\nthe Agent SHOULD send `config_option_update` on those connections.",
+          "description": "Initial values for the resumed session's configuration options.\n\nClients MUST NOT send `configOptions` unless the Agent advertises `session.options`.\nIf a Client includes this field, it MUST send an array. Omit the field or\nsend `[]` to keep the session's restored values.\n\nThe Agent MUST reject the request with `-32602` (Invalid params) for a\nmalformed entry, a duplicate `configId`, or a value `type` it does not support.\nThese checks apply even when the `configId` is unknown.\n\nIf the request passes these checks, the Agent applies the entries in order.\nIt MUST ignore an entry if the `configId` is unknown, the option expects a\ndifferent value type, or the option does not accept the value at that point.\n\nThe Agent applies the entries to the restored configuration before it replays\nhistory for `replayFrom` and before it responds.\n\nOn success, the Agent MUST return the current values in `configOptions`\nand SHOULD NOT send `config_option_update` for these entries on this connection.\nIf the resume fails and the session stays active, the Agent SHOULD send\na `config_option_update` for any changes that took effect. In either case,\nit SHOULD report changes on other active connections with `config_option_update`.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/InitialSessionConfigOption"

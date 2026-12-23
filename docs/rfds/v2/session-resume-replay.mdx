@@ -46,9 +46,9 @@ The initial replay cursor is:
 }
 ```
 
-`replayFrom: { "type": "start" }` means the Agent replays all retained
-conversation history through `session/update` notifications before responding to the
-`session/resume` request.
+For `replayFrom: { "type": "start" }`, the Agent **MUST** replay all retained
+conversation history as `session/update` notifications before returning a
+successful response. See [When resume fails](/protocol/v2/session-setup#when-resume-fails).
 
 The schema accepts custom and future cursor types for preservation by
 intermediaries. An Agent that does not support the supplied cursor type
@@ -56,9 +56,9 @@ intermediaries. An Agent that does not support the supplied cursor type
 substituting another cursor or resuming without replay. Malformed cursors also
 result in `-32602`.
 
-This does not require the Agent to retain every inserted user message.
-Live-only or discarded messages may be absent; retained user messages must
-preserve the ID returned on insertion, as defined by the [Prompt Lifecycle RFD](./prompt.mdx#correlation-and-replay).
+The Agent can discard user messages. If it retains and replays a user message,
+it **MUST** reuse the `messageId` returned on insertion. See the
+[Prompt Lifecycle RFD](./prompt.mdx#user-message-reported-to-clients).
 
 Replay uses the same updates as live delivery. The Agent can send each entity's updates or only its current state, such as a terminal `output` snapshot instead of every chunk.
 
