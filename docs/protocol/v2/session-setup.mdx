@@ -494,7 +494,7 @@ A [child session](/protocol/v2/subagents#restricted-methods) is the exception. A
 Agents that advertise `session.additionalDirectories` allow Clients
 to include `additionalDirectories` on supported session lifecycle requests to
 expand the session's effective workspace root set. The supported stable requests
-are `session/new` and `session/resume`.
+are `session/new` and `session/resume`. When supported, [`session/options`](/protocol/v2/session-config-options#options-before-a-session-exists) also accepts `additionalDirectories` with the same rules and returns the options a session with those roots would have.
 
 ```json
 {

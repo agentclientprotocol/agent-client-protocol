@@ -509,7 +509,7 @@ A [child session](/protocol/v2/draft/subagents#restricted-methods) is the except
 
 Agents that advertise `session.additionalDirectories` allow Clients
 to include `additionalDirectories` on supported session lifecycle requests to
-expand the session's effective workspace root set. The supported stable requests are `session/new` and `session/resume`. When supported, `session/fork` also accepts `additionalDirectories` with the same rules. Its list is the complete root set for the new session and is not inherited from the source session.
+expand the session's effective workspace root set. The supported stable requests are `session/new` and `session/resume`. When supported, [`session/options`](/protocol/v2/draft/session-config-options#options-before-a-session-exists) and `session/fork` also accept `additionalDirectories` with the same rules. `session/options` returns the options a session with those roots would have. On `session/fork`, the list is the complete root set for the new session and is not inherited from the source session.
 
 ```json
 {

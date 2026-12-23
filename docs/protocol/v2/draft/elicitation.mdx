@@ -311,11 +311,9 @@ complete independently. Cancellation can finish without waiting for it.
 
 ## URL security
 
-Agents and Clients implementing URL mode follow these requirements:
-
-These requirements adapt MCP's
+Agents and Clients implementing URL mode follow these requirements, which adapt MCP's
 [Safe URL Handling](https://modelcontextprotocol.io/specification/2026-07-28/client/elicitation#safe-url-handling)
-rules to ACP.
+rules to ACP:
 
 - Agents **MUST NOT** put credentials, personal data, or pre-authenticated
   access in the URL and **SHOULD** use HTTPS outside development.

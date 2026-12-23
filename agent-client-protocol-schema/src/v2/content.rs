@@ -70,7 +70,10 @@ impl_media_type_option_conversion!(Cow<'_, str>);
 /// - User prompts sent via `session/prompt`
 /// - Language model output reported through `session/update` notifications as
 ///   message updates or streamed chunks
+/// - Session-directed messages
+/// - Summaries of compacted context
 /// - Progress updates and results from tool calls
+/// - System prompts sent on session setup requests
 ///
 /// This structure is compatible with the Model Context Protocol (MCP), so Agents can
 /// forward content from MCP tool outputs without transformation.
