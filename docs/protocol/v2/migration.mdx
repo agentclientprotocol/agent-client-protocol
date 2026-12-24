@@ -29,7 +29,7 @@ A legacy v1-only Agent can return `"protocolVersion": 1` to a Client requesting 
 
 Treat v2 support as additive. Keep serving `protocolVersion: 1` peers when you add v2: an Agent that drops v1 cuts itself off from existing Clients, and a Client that drops v1 loses access to existing Agents. Each side picks its v1 or v2 handlers per connection based on the negotiated version.
 
-v2 keeps the underlying JSON-RPC framing, except that request IDs can no longer be `null` and JSON-RPC batches are not used (see [Transports](/protocol/v2/transports#no-batches)), so a single connection always speaks exactly one negotiated version after `initialize`.
+After `initialize`, the connection uses a single negotiated version. In v2, send each request separately and give it a [request ID](/protocol/v2/overview#request-ids). Use strings for integers outside the inclusive range `-9007199254740991` to `9007199254740991`. Neither `null` request IDs nor [JSON-RPC batches](/protocol/v2/transports#no-batches) are valid.
 
 ## At a glance
 
@@ -1074,7 +1074,7 @@ These rules are new or stricter than in v1:
 4. **Preserve what you don't understand.** Round-trip `_`-prefixed extension values, unknown future variants, and `_meta` when storing, replaying, proxying, or forwarding.
 5. **Fixtures.** Cover the full prompt lifecycle, resume replay, cancellation, permission flow, message replacement and clearing, tool-call content chunks, terminal snapshot replacement, split and invalid UTF-8 bytes, exit state, command subjects, structured diffs, and child session announcements, routing, and resume.
 6. **Stop reasons.** Don't remove or mark the user's message on `refusal`. Model the idle update's stop reason as a union tagged by `stopReason` and flattened into the update, so a stop reason can carry fields of its own, such as the `error` stop reason's `error`. Keep unknown stop reasons with their fields, and treat a missing or `null` `stopReason` as no stop reason.
-7. **JSON-RPC messages.** Use a string or integer for each [request ID](/protocol/v2/overview#communication-model). Omit `id` for notifications. Do not send [batches](/protocol/v2/transports#no-batches). For a batch or a message with both `method` and `id: null`, return `-32600` (Invalid request) with `id: null`.
+7. **JSON-RPC messages.** Use a string or an integer in the [request ID range](/protocol/v2/overview#request-ids), including for `initialize`. Preserve the ID's value and type in responses, cancellations and request-scoped elicitations. Omit `id` for notifications. For a [batch](/protocol/v2/transports#no-batches) or a request with an invalid ID, return `-32600` (Invalid request) with `id: null`.
 
 ## Supporting v1 and v2 side by side
 

@@ -88,9 +88,9 @@ With `requestId`, the Agent **MUST NOT** send `toolCallId`.
 </ParamField>
 
 <ParamField path="requestId" type="RequestId">
-  For a request-scoped interaction outside a session. It **MUST** be the ID of a
-  Client-to-Agent request on the same connection that the Agent has not yet
-  responded to.
+  Outside a session, the Agent **MUST** copy the [request
+  ID](/protocol/v2/overview#request-ids) of a pending Client-to-Agent request on
+  this connection, including its type.
 </ParamField>
 
 The Agent **MUST** cancel any pending request-scoped elicitations before it

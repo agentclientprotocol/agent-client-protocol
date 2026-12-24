@@ -124,7 +124,7 @@
       "type": "object",
       "properties": {
         "id": {
-          "description": "The request id used to correlate the matching response.",
+          "description": "The ID the receiver returns in its response.",
           "allOf": [
             {
               "$ref": "#/$defs/RequestId"
@@ -180,13 +180,15 @@
       "x-docs-ignore": true
     },
     "RequestId": {
-      "description": "A string or integer that identifies a JSON-RPC request.\n\nThe receiver MUST return the same ID in its response. Each side chooses\nIDs independently, so the same ID can be in use in both directions. A\nsender MUST NOT reuse an ID while a request with that ID is awaiting a response.\n\nA sender MUST NOT use `null` as a request ID. Notifications omit `id`.\nIf a message includes both `method` and `id: null`, the receiver MUST\nrespond with `-32600` (Invalid request) and `id: null`.",
+      "description": "The ID of a JSON-RPC request.\n\nA sender MUST use a string or an integer from `-9007199254740991` to\n`9007199254740991` inclusive. Use a string for values outside this range.\n\nEach side chooses IDs independently. A sender MUST NOT reuse an ID\nwhile waiting for the response. The receiver MUST preserve the value\nand type of a valid ID in its response. The number `1` and the string\n`\"1\"` identify different requests.\n\nNotifications omit `id`. If a message has a `method` and an invalid `id`,\nincluding `null`, the receiver MUST return `-32600` (Invalid request)\nwith `id: null`.",
       "anyOf": [
         {
           "title": "Number",
           "description": "A numeric request ID.",
           "type": "integer",
-          "format": "int64"
+          "format": "int64",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
         },
         {
           "title": "Str",
@@ -1997,11 +1999,11 @@
       }
     },
     "ElicitationRequestScope": {
-      "description": "Request-scoped elicitation, tied to a specific JSON-RPC request outside of a session\n(e.g., during auth/configuration phases before any session is started).",
+      "description": "An elicitation for a pending request outside a session, such as a login request.",
       "type": "object",
       "properties": {
         "requestId": {
-          "description": "The pending Client-to-Agent request this elicitation is tied to.",
+          "description": "The Agent MUST copy the ID of a pending Client-to-Agent request on\nthis connection, including its type.",
           "allOf": [
             {
               "$ref": "#/$defs/RequestId"
@@ -2695,7 +2697,7 @@
           "type": "object",
           "properties": {
             "id": {
-              "description": "The id of the request this response answers.",
+              "description": "The ID of the request this response answers.",
               "allOf": [
                 {
                   "$ref": "#/$defs/RequestId"
@@ -2860,13 +2862,15 @@
           "type": "object",
           "properties": {
             "id": {
-              "description": "The id of the request this response answers.\n\nRequired. `null` only when the request's id could not be determined, such as\nfor a parse error or an invalid request.",
+              "description": "The ID of the request this response answers.\n\nRequired. Use `null` only when the receiver cannot determine a valid\nrequest ID, for example after a parse error.",
               "anyOf": [
                 {
                   "title": "Number",
                   "description": "A numeric request ID.",
                   "type": "integer",
-                  "format": "int64"
+                  "format": "int64",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
                 },
                 {
                   "title": "Str",
@@ -7464,7 +7468,7 @@
       "type": "object",
       "properties": {
         "id": {
-          "description": "The request id used to correlate the matching response.",
+          "description": "The ID the receiver returns in its response.",
           "allOf": [
             {
               "$ref": "#/$defs/RequestId"
@@ -8748,7 +8752,7 @@
           "type": "object",
           "properties": {
             "id": {
-              "description": "The id of the request this response answers.",
+              "description": "The ID of the request this response answers.",
               "allOf": [
                 {
                   "$ref": "#/$defs/RequestId"
@@ -8796,13 +8800,15 @@
           "type": "object",
           "properties": {
             "id": {
-              "description": "The id of the request this response answers.\n\nRequired. `null` only when the request's id could not be determined, such as\nfor a parse error or an invalid request.",
+              "description": "The ID of the request this response answers.\n\nRequired. Use `null` only when the receiver cannot determine a valid\nrequest ID, for example after a parse error.",
               "anyOf": [
                 {
                   "title": "Number",
                   "description": "A numeric request ID.",
                   "type": "integer",
-                  "format": "int64"
+                  "format": "int64",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
                 },
                 {
                   "title": "Str",
@@ -9182,7 +9188,7 @@
       "type": "object",
       "properties": {
         "requestId": {
-          "description": "The ID of the request to cancel: a request that the sender of this notification issued.\nReceivers match it only against requests they received from that sender.",
+          "description": "The ID of the request to cancel, with its original value and type.\nThe receiver matches it only against requests from the sender.",
           "allOf": [
             {
               "$ref": "#/$defs/RequestId"
