@@ -1499,9 +1499,8 @@ impl NewSessionResponse {
 /// point and nothing after it. The Agent MUST NOT change the source session
 /// or invalidate its cursors as part of the fork.
 ///
-/// For requests on the new session, the Agent MUST NOT accept a `cursorId`
-/// it issued only for the source session. If the same `cursorId` appears
-/// in both sessions, it identifies a separate cursor in each.
+/// A fork has its own cursors. Even if both sessions use the same `cursorId`,
+/// the Client waits for the fork's `cursor_update` before using that ID there.
 #[cfg(feature = "unstable_session_fork")]
 #[serde_as]
 #[skip_serializing_none]
@@ -1532,11 +1531,12 @@ pub struct ForkSessionRequest {
     /// the latest available position. When no work is running, this is the
     /// end of the history the Agent holds for the source session.
     ///
-    /// Clients SHOULD send a `cursorId` when they have a cursor that advertises
-    /// `capabilities.fork` for the position they want.
-    /// Clients MUST only send the ID of a cursor that the Agent announced on the
-    /// source session and that currently advertises `capabilities.fork`. The Agent
-    /// rejects any other ID with `-32602` (Invalid params).
+    /// Clients MUST use only cursors announced for the source session that
+    /// currently advertise `capabilities.fork`. When they have such a cursor
+    /// at the desired position, they SHOULD send its ID.
+    ///
+    /// The Agent MUST return `-32602` (Invalid params) for an
+    /// [invalid cursor](https://agentclientprotocol.com/protocol/v2/draft/prompt-lifecycle#session-cursors-unstable).
     #[cfg(feature = "unstable_session_cursors")]
     #[serde(default)]
     pub cursor_id: Option<CursorId>,
@@ -1623,13 +1623,7 @@ impl ForkSessionRequest {
     ///
     /// This capability is not part of the spec yet, and may be removed or changed at any point.
     ///
-    /// Sets the [cursor ID](#structfield.cursor_id) for the fork point.
-    /// Leave it unset to let the Agent choose the position.
-    ///
-    /// Clients SHOULD send a `cursorId` when they have a cursor that advertises
-    /// `capabilities.fork` for the position they want.
-    /// Clients MUST only send the ID of a cursor that the Agent announced on the
-    /// source session and that currently advertises `capabilities.fork`.
+    /// Sets the [fork point](#structfield.cursor_id). Pass `None` to let the Agent choose.
     #[cfg(feature = "unstable_session_cursors")]
     #[must_use]
     pub fn cursor_id(mut self, cursor_id: impl IntoOption<CursorId>) -> Self {
@@ -1796,7 +1790,6 @@ impl ForkSessionResponse {
 /// The Client applies the rewind when it receives the update.
 ///
 /// The Client advertises `capabilities.session.rewind` during initialization.
-/// The Agent advertises `capabilities.rewind` on each cursor it accepts.
 ///
 /// See [Session rewind](https://agentclientprotocol.com/protocol/v2/draft/session-rewind).
 #[cfg(feature = "unstable_session_rewind")]
@@ -1810,11 +1803,11 @@ impl ForkSessionResponse {
 pub struct RewindSessionRequest {
     /// The ID of a session active on this connection.
     pub session_id: SessionId,
-    /// The ID of the cursor at the desired position.
+    /// The ID of the cursor that marks the rewind point.
     ///
-    /// Clients MUST use a cursor that the Agent announced for this session
-    /// and that currently advertises `capabilities.rewind`. The Agent MUST
-    /// reject any other cursor with `-32602` (Invalid params).
+    /// Clients MUST use only cursors announced for this session that
+    /// currently advertise `capabilities.rewind`. The Agent MUST return
+    /// `-32602` (Invalid params) for an [invalid cursor](https://agentclientprotocol.com/protocol/v2/draft/prompt-lifecycle#session-cursors-unstable).
     pub cursor_id: CursorId,
     /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
     /// metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.

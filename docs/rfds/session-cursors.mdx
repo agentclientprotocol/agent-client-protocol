@@ -159,10 +159,14 @@ Clients show actions on entities, and an anchor stays correct when the session c
 
 These rules apply to every method that accepts a cursor:
 
-- Clients **MUST** only pass a cursor that the Agent announced on that session and that currently advertises the capability for the method.
+- Clients **MUST** use only cursors that the Agent announced for the requested session and that currently advertise the method's capability.
 - Clients **MUST** pass the `cursorId`. They **MUST NOT** pass the anchor's entity ID in its place.
-- The Agent **MUST** reject the request with `-32602` (Invalid params) when it did not issue the `cursorId` for that session, when it no longer accepts the cursor, or when the cursor does not support that method. It **MUST NOT** act at a different position, and it **MUST NOT** handle the request as if the `cursorId` had been omitted.
+- The Agent **MUST** reject the request with `-32602` (Invalid params) if the cursor does not identify a position in that session, is no longer valid, or does not support the method. It **MUST NOT** use a different position. It **MUST NOT** treat an invalid `cursorId` as omitted.
 - Proxies and conductors forward `cursorId` values unchanged in `cursor_update` notifications and in requests.
+
+An Agent can validate a `cursorId` against the session's stored history without tracking which cursors it announced.
+
+For example, a fork copies messages A and B but leaves out C. The Agent can recognize the same `cursorId` before B in both sessions. The Client still needs the fork's own `cursor_update` before using that ID there. The cursor after C is invalid in the fork.
 
 ### What each method defines
 
@@ -291,7 +295,7 @@ Not determined: whether Claude Code accepts a fork that ends on a tool use witho
    - `ClientSessionCapabilities.cursors` in v1.
 2. **Docs.** Describe cursors in the draft prompt lifecycle and session setup pages for both versions: the `cursor_update` update, the rules for passing a `cursorId`, and cursors in replay contents. Add `cursor_update` to the session update tables. Next to the v2 entity ID table, say that a cursor is updated by ID but takes its place from its anchor, not from receive order.
 3. **SDKs.** Expose the types. A Client SDK can track the cursors of a session and drop them on a full replay.
-4. **Validation.** Implement cursors together with the first method that adopts them, in at least one Agent adapter and one Client before Preview. Cover a cursor announced after its entity, a cursor announced again in replay, a cursor whose capabilities were cleared, a `cursorId` passed to a method the cursor does not advertise, and a `cursorId` from another session. In v1, also cover a cursor for a live prompt that is anchored `after` the preceding entity, and the same position after a `session/load`.
+4. **Validation.** Before Preview, test the first method that uses cursors with at least one Agent adapter and one Client. Cover a cursor announced after its entity, a replayed cursor, and a cursor whose capabilities were cleared. Check that the Agent rejects cursors invalid for the session or method and that the Client waits for the fork's own `cursor_update` even when the IDs match. In v1, test a live prompt's cursor anchored `after` the preceding entity and the same position after `session/load`.
 5. **Stabilization.** Decide on the v1 part separately from the v2 part, after that validation.
 
 ## Frequently asked questions
@@ -364,6 +368,7 @@ A fork-specific `forkPoint` update was considered in [PR #629](https://github.co
 
 ## Revision history
 
+- 2026-12-23: Clarified how Agents can validate cursors from stored history.
 - 2026-12-16: Kept `session/fork` at a cursor in both versions. [Session rewind](./session-rewind.mdx#why-only-v2) is v2-only because several live prompts can share an anchor.
 - 2026-12-11: Linked the [session rewind RFD](./session-rewind.mdx), which proposes `session/rewind` at a cursor. It leaves file restore as an open question.
 - 2026-11-20: The v1 `session_message` anchor no longer needs `unstable_subagents`. Subagent Sessions moved to Completed and the feature flag was removed.

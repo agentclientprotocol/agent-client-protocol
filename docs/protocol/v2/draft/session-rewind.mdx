@@ -24,7 +24,7 @@ The Client advertises `capabilities.session.rewind` during [initialization](/pro
 }
 ```
 
-The Agent advertises `capabilities.rewind` on each cursor it accepts for `session/rewind`. There is no Agent capability for rewind in `initialize`.
+The Agent advertises `capabilities.rewind` on cursors the Client can use for `session/rewind`. There is no Agent capability for rewind in `initialize`.
 
 Both `rewind` fields are optional and nullable. An object, including `{}`, advertises support. Omitting `rewind` or setting it to `null` means unsupported.
 
@@ -117,6 +117,8 @@ The `session_rewound` update requires a non-null `cursorId`. The Client looks up
 
 The Client also removes anything it shows only as part of a removed item, such as a tool call's terminal. After `session_rewound`, the Agent **MUST NOT** send updates for removed entities.
 
+If the Client can't place the cursor, it **MUST NOT** guess which history to remove. It **SHOULD** [request a full replay](/protocol/v2/draft/session-setup#resuming-sessions) with `session/resume` and `replayFrom` set to `{ "type": "start" }`.
+
 The rewind invalidates the named cursor, even when its anchor points to a message that remains. It also invalidates every cursor anchored to a removed entity. The Client discards these cursors immediately. The Agent sends no separate `cursor_update` for them.
 
 A rewind leaves the session's title, config options, plan, and usage in place. The Agent reports any changes to those values through the usual updates. A [replay](/protocol/v2/draft/session-setup#replay-contents) or a subsequent fork includes only the remaining history, even after an Agent restart.
@@ -138,6 +140,6 @@ The Agent **MUST** report the end of any work it stops before sending `session_r
 ## Errors
 
 - `-32002` (Resource not found) means the [session is unknown or inactive](/protocol/v2/draft/error#unknown-sessions) on this connection. The Agent includes the requested ID in `data.sessionId`.
-- `-32602` (Invalid params) applies if the cursor is unknown, belongs to another session, is no longer valid, or lacks `capabilities.rewind`. A [retry](/protocol/v2/draft/overview#retrying-requests) after a successful rewind gets this error because the rewind invalidated the cursor.
+- `-32602` (Invalid params) means the [cursor](/protocol/v2/draft/prompt-lifecycle#session-cursors-unstable) is invalid for this session or method. A successful rewind invalidates its cursor, so a [retry](/protocol/v2/draft/overview#retrying-requests) gets this error.
 
 The Agent can cancel work before it checks the cursor. Even if the request fails, the Client can receive updates reporting that work has stopped.
