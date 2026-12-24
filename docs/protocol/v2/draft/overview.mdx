@@ -14,11 +14,19 @@ The protocol follows the [JSON-RPC 2.0](https://www.jsonrpc.org/specification) s
 - Methods are request-response pairs that expect a result or error.
 - Notifications are one-way messages that don't expect a response.
 
-A sender **MUST** use a string or an integer as the request ID. Each side chooses IDs independently, so the same ID can be in use in both directions. A sender **MUST NOT** reuse an ID while a request with that ID is awaiting a response.
+ACP does not use [JSON-RPC batches](/protocol/v2/draft/transports#no-batches).
 
-Notifications omit `id`. If a message includes both `method` and `id: null`, the receiver **MUST** respond with `-32600` (Invalid request) and `id: null`. An error response uses `id: null` only when the receiver cannot determine a valid request ID.
+### Request IDs
 
-Unlike base JSON-RPC, ACP does not use batches. See [Transports](/protocol/v2/draft/transports#no-batches).
+For each request, the sender **MUST** set `id` to a string or an integer from `-9007199254740991` to `9007199254740991` inclusive.
+
+Use a string such as `"9007199254740993"` for values outside the [integer range in RFC 8259 §6](https://www.rfc-editor.org/rfc/rfc8259#section-6). Some JSON parsers read `9007199254740992` and `9007199254740993` as the same number.
+
+Each side chooses IDs independently, so the same ID can be in use in both directions. A sender **MUST NOT** reuse an ID while waiting for the response.
+
+The receiver **MUST** preserve the value and type of a valid ID in its response. The number `1` and the string `"1"` identify different requests. This distinction also applies to `requestId` in [cancellation notifications](/protocol/v2/draft/cancellation) and [request-scoped elicitations](/protocol/v2/draft/elicitation).
+
+Notifications omit `id`. If a message has a `method` and an invalid `id`, including `null`, the receiver **MUST** return `-32600` (Invalid request) with `id: null`. An error response uses `id: null` only when the receiver cannot determine a valid request ID.
 
 ## Message flow
 

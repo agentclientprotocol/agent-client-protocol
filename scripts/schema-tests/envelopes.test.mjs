@@ -48,6 +48,26 @@ for (const file of schemaFiles) {
     }
   });
 
+  test(`${file}: numeric request IDs stay within the safe integer range`, () => {
+    const responses = ["AgentResponse", "ClientResponse"];
+    if (index.proxy) responses.push("ProxyResponse");
+    const error = { code: -32600, message: "Invalid request" };
+    for (const [id, valid] of [
+      [Number.MIN_SAFE_INTEGER, true],
+      [Number.MAX_SAFE_INTEGER, true],
+      [Number.MIN_SAFE_INTEGER - 1, false],
+      [Number.MAX_SAFE_INTEGER + 1, false],
+      ["9007199254740993", true],
+    ]) {
+      check(root, frame({ id, method: "session/list", params: {} }), valid);
+      check(root, frame({ id, result: {} }), valid);
+      check(root, frame({ ...protocol, params: { requestId: id } }), valid);
+      check(at("/$defs/ElicitationRequestScope"), { requestId: id }, valid);
+      for (const name of responses)
+        check(at(`/$defs/${name}`), { id, error }, valid);
+    }
+  });
+
   test(`${file}: route by sender, method and presence of id, not params shape`, () => {
     const call = frame({
       id: 0,

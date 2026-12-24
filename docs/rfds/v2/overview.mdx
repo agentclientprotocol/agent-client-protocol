@@ -73,7 +73,7 @@ This list tracks every breaking change in v2. Smaller changes without their own 
 - Report foreground activity with [`state_update`](./prompt.mdx) (`running`, `idle`, `requires_action`), and move the stop reason from the `session/prompt` response to the idle update. A fourth state, `unknown`, reports that the Agent can no longer observe the foreground work.
 - Report [failures after prompt insertion](./prompt.mdx#report-failures-after-insertion) by ending foreground work with an idle `state_update` whose `stopReason` is `error`, carrying an optional JSON-RPC error object. A JSON-RPC error on `session/prompt` always means the message was not inserted.
 - Do not use JSON-RPC 2.0 batches. Each transport message is a single request, notification, or response, and receivers reject an array with `-32600`, as MCP does since 2025-06-18.
-- Require a string or integer request ID. See the [request ID rules](/protocol/v2/overview#communication-model) for how a receiver handles `id: null`.
+- Limit [request IDs](/protocol/v2/overview#request-ids) to strings and integers in the interoperable range defined in [RFC 8259 §6](https://www.rfc-editor.org/rfc/rfc8259#section-6). Reject invalid IDs, including `null`, with `-32600` (Invalid request) and `id: null`.
 - Make five error rules requirements that v1 only recommended: `-32601` for a method the receiver does not implement or did not advertise, `-32002` for a session that does not exist or is not active on the connection, `-32600` for a request other than `initialize` before initialization completes, `-32602` for a `systemPrompt` the Agent cannot accept, and `-32602` for an invalid `session/list` cursor. Agents also reject an `initialize` repeated after another request with `-32600`.
 - Make [enums and tagged unions open](./enum-variant-extension.mdx) where a safe fallback exists: `_`-prefixed values are for extensions, and other unknown values are reserved for future ACP versions.
 - Add the `cancelled` status for tool calls and plan entries.
@@ -157,6 +157,7 @@ These were checked on 2026-11-20.
 
 ## Revision history
 
+- 2026-12-23: Limited numeric request IDs to the range that peers can exchange without rounding.
 - 2026-12-09: Made `used` and `size` on `usage_update` patch fields, so an update can carry only the usage values that changed.
 - 2026-11-20: Moved to Preview with the fifteen RFDs this one tracks. Replaced the plan for publishing the schemas with the Preview rollout guidance and added the implementations.
 - 2026-11-20: Added changes that the list missed and the migration guide already records: two more error rules that became requirements, the elicitation scope and capability rules, the `id` to `configId` rename, session deletion, the narrower `refusal`, the prompt content type rejection, the uniqueness rules, late `$/cancel_request`, and the MCP server `name` and `command` rules. Corrected the terminal output entry, which said there are no control methods.

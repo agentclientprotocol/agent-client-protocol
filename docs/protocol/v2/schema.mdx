@@ -1546,7 +1546,8 @@ Tied to a specific JSON-RPC request outside of a session
   type={<a href="#requestid">RequestId</a>}
   required
 >
-  The pending Client-to-Agent request this elicitation is tied to.
+  The Agent MUST copy the ID of a pending Client-to-Agent request on this
+  connection, including its type.
 </ResponseField>
 
 </Expandable>
@@ -1606,7 +1607,8 @@ Tied to a specific JSON-RPC request outside of a session
   type={<a href="#requestid">RequestId</a>}
   required
 >
-  The pending Client-to-Agent request this elicitation is tied to.
+  The Agent MUST copy the ID of a pending Client-to-Agent request on this
+  connection, including its type.
 </ResponseField>
 
 </Expandable>
@@ -1670,7 +1672,8 @@ Tied to a specific JSON-RPC request outside of a session
   type={<a href="#requestid">RequestId</a>}
   required
 >
-  The pending Client-to-Agent request this elicitation is tied to.
+  The Agent MUST copy the ID of a pending Client-to-Agent request on this
+  connection, including its type.
 </ResponseField>
 
 </Expandable>
@@ -1946,8 +1949,8 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/e
 
 </ResponseField>
 <ResponseField name="requestId" type={<a href="#requestid">RequestId</a>} required>
-  The ID of the request to cancel: a request that the sender of this notification issued.
-Receivers match it only against requests they received from that sender.
+  The ID of the request to cancel, with its original value and type.
+The receiver matches it only against requests from the sender.
 </ResponseField>
 
 ## <span class="font-mono">AbsolutePath</span>
@@ -3986,7 +3989,8 @@ Tied to a specific JSON-RPC request outside of a session
   type={<a href="#requestid">RequestId</a>}
   required
 >
-  The pending Client-to-Agent request this elicitation is tied to.
+  The Agent MUST copy the ID of a pending Client-to-Agent request on this
+  connection, including its type.
 </ResponseField>
 
 </Expandable>
@@ -4302,8 +4306,7 @@ future ACP variants.
 
 ## <span class="font-mono">ElicitationRequestScope</span>
 
-Request-scoped elicitation, tied to a specific JSON-RPC request outside of a session
-(e.g., during auth/configuration phases before any session is started).
+An elicitation for a pending request outside a session, such as a login request.
 
 **Type:** Object
 
@@ -4314,7 +4317,8 @@ Request-scoped elicitation, tied to a specific JSON-RPC request outside of a ses
   type={<a href="#requestid">RequestId</a>}
   required
 >
-  The pending Client-to-Agent request this elicitation is tied to.
+  The Agent MUST copy the ID of a pending Client-to-Agent request on this
+  connection, including its type.
 </ResponseField>
 
 ## <span class="font-mono">ElicitationSchema</span>
@@ -4463,7 +4467,8 @@ Tied to a specific JSON-RPC request outside of a session
   type={<a href="#requestid">RequestId</a>}
   required
 >
-  The pending Client-to-Agent request this elicitation is tied to.
+  The Agent MUST copy the ID of a pending Client-to-Agent request on this
+  connection, including its type.
 </ResponseField>
 
 </Expandable>
@@ -6392,15 +6397,19 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/e
 
 ## <span class="font-mono">RequestId</span>
 
-A string or integer that identifies a JSON-RPC request.
+The ID of a JSON-RPC request.
 
-The receiver MUST return the same ID in its response. Each side chooses
-IDs independently, so the same ID can be in use in both directions. A
-sender MUST NOT reuse an ID while a request with that ID is awaiting a response.
+A sender MUST use a string or an integer from `-9007199254740991` to
+`9007199254740991` inclusive. Use a string for values outside this range.
 
-A sender MUST NOT use `null` as a request ID. Notifications omit `id`.
-If a message includes both `method` and `id: null`, the receiver MUST
-respond with `-32600` (Invalid request) and `id: null`.
+Each side chooses IDs independently. A sender MUST NOT reuse an ID
+while waiting for the response. The receiver MUST preserve the value
+and type of a valid ID in its response. The number `1` and the string
+`"1"` identify different requests.
+
+Notifications omit `id`. If a message has a `method` and an invalid `id`,
+including `null`, the receiver MUST return `-32600` (Invalid request)
+with `id: null`.
 
 **Type:** Union
 
