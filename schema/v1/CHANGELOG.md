@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.39.2](https://github.com/agentclientprotocol/agent-client-protocol/compare/schema-v1.39.1...schema-v1.39.2) - 2026-12-26
+
+### Other
+
+- *(unstable)* clarify cursor validation for forks and rewinds ([#3190](https://github.com/agentclientprotocol/agent-client-protocol/pull/3190))
+- allow repeated auth and quota snapshots ([#3181](https://github.com/agentclientprotocol/agent-client-protocol/pull/3181))
+
 ## [1.39.1](https://github.com/agentclientprotocol/agent-client-protocol/compare/schema-v1.39.0...schema-v1.39.1) - 2026-12-22
 
 ### Other
