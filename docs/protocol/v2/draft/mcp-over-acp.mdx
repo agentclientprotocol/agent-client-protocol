@@ -5,9 +5,7 @@ description: "Serving MCP tools over the ACP connection"
 
 A Client can provide its own tools to the Agent as an [MCP](https://modelcontextprotocol.io) server. With the `acp` transport, the Agent reaches that server over the ACP connection they already share. The Client doesn't need to start a process or open a network port.
 
-The Client declares the server when it sets up a session. The Agent sends each MCP request to the Client in an `mcp/message` request, and the Client answers with the MCP result.
-
-The transport carries MCP version `2026-07-28` only.
+The Client declares the server when it sets up a session. The Agent sends each MCP request to the Client in an `mcp/message` request, and the Client answers with the MCP result. The transport carries MCP version `2026-07-28` only.
 
 MCP over ACP is unstable. See the [RFD](/rfds/mcp-over-acp), which also covers proxies and connecting an Agent that only supports MCP over HTTP.
 
@@ -99,7 +97,7 @@ The Client adds the server to the [`mcpServers`](/protocol/v2/draft/session-setu
 
 The Agent can use the server before it responds to the setup request, for example to list its tools. The Client **MUST** be ready to answer `mcp/message` for the server when it sends the setup request.
 
-The Client can stop serving a server at any time. It stops the requests that are still running for the server and answers new ones with `-32002` (Resource not found). There is no message that announces this to the Agent.
+The Client can stop serving a server at any time, without telling the Agent. It stops the requests that are still running for the server and answers new ones with `-32002` (Resource not found).
 
 ### Choosing server IDs
 
@@ -161,18 +159,20 @@ The Agent calls `mcp/message` to send an MCP request to the server. The MCP requ
 </ParamField>
 
 <ParamField path="params" type="object">
-  The parameters of the MCP method. Omitted and `null` are equivalent.
+  The parameters of the MCP method
 </ParamField>
 
 <ParamField path="sessionId" type="SessionId">
-  The session that the request is for. See [Sessions and tool
-  calls](#sessions-and-tool-calls).
+  The session that the request is for. It is the ID that the Agent uses on
+  `session/update` for the same work.
 </ParamField>
 
 <ParamField path="toolCallId" type="ToolCallId">
-  The tool call that the request is part of. See [Sessions and tool
-  calls](#sessions-and-tool-calls).
+  The tool call that the request is part of. It is the ID that the Agent uses to
+  report the [tool call](/protocol/v2/draft/tool-calls) in that session.
 </ParamField>
+
+For the optional fields, omitted and `null` are equivalent. See [Sessions and tool calls](#sessions-and-tool-calls) for when to send `sessionId` and `toolCallId`.
 
 There is no MCP connection to open first. MCP `2026-07-28` has no `initialize` request, and each request carries its MCP version and client capabilities in `params._meta`. The Agent can call a tool without sending `server/discover` or `tools/list` before it.
 
@@ -226,35 +226,28 @@ The Agent collects the input, for example with an [elicitation](/protocol/v2/dra
 
 ## Sessions and tool calls
 
-A `serverId` doesn't say which session or tool call a request is for. Two fields on the request do:
+`sessionId` and `toolCallId` tell the Client which work a request belongs to. The Client can use `sessionId` to run a tool in the right working directory, and `toolCallId` to show the tool's output where the Agent reports the call. More than one request can name the same tool call.
 
-- **`sessionId`** names the session. It is the ID that the Agent uses on `session/update` for the same work.
-- **`toolCallId`** names the tool call. It is the ID that the Agent uses to report that [tool call](/protocol/v2/draft/tool-calls) in the session.
+A session can use a server when the session is [active](/protocol/v2/draft/session-setup#session-lifecycle) on the connection and its latest setup request declared the server. A [child session](/protocol/v2/draft/subagents) can use the servers of its ancestors once the Agent has [announced](/protocol/v2/draft/subagents#announcing-a-child-session) it.
 
-Both fields are optional. Omitted and `null` are equivalent. The Client can use `sessionId` to run a tool in the right working directory, and `toolCallId` to show the tool's output where the Agent reports the call. More than one request can name the same tool call.
-
-A session can use a server when the session is [active](/protocol/v2/draft/session-setup#session-lifecycle) on the connection and its latest setup request declared the server. A [child session](#child-sessions) can also use the servers of its ancestors.
-
-### Sending the IDs
+### What the Agent sends
 
 - The Agent **SHOULD** send each ID that it knows. If it can't tell which session or tool call a request is for, it omits the ID. It **MUST NOT** send a guess, such as the ID of the root session or of the latest tool call.
 - The Agent **MUST NOT** send `toolCallId` without `sessionId`.
 - The Agent **MUST NOT** send a `sessionId` unless that session can use the server. A request that the Agent sends before it responds to the setup request has no `sessionId`, because the session isn't active yet.
 - The Agent **SHOULD** report the tool call before it sends a request that names it.
 
-### Using the IDs
+### What the Client does
 
 - The Client **MAY** ignore both fields.
 - Before the Client uses `sessionId` to choose where a request runs or where its output is shown, it **MUST** check that the session can use the server. If it can't, the Client **MUST** reject the request with `-32602` (Invalid params). It **MUST NOT** run the request for another session instead.
-- If the Client needs the session to run a request and `sessionId` is missing, it **MAY** reject the request with `-32602`.
+- If the Client needs the session to run a request and `sessionId` is missing, it **MAY** reject the request with `-32602`. Requests such as `tools/list` often have no `sessionId`. A Client that needs the session for those too declares a [separate `serverId` for each session](#choosing-server-ids).
 - The Client **MUST NOT** reject or delay a request because `toolCallId` is missing or names a tool call that it doesn't know. The report of the tool call can arrive after the request.
 - The Client **MUST NOT** treat either field as permission to run the request, as a way to detect duplicate requests, or as a sign that a tool call started or finished. The Agent reports the status of a tool call in `session/update`.
 
-Agents often send `server/discover` and `tools/list` without a `sessionId`. A Client that needs to know the session for those requests declares a [separate `serverId` for each session](#choosing-server-ids).
-
 ### Child sessions
 
-A [child session](/protocol/v2/draft/subagents) can use the servers that were declared to its parent or to another ancestor. Requests for the child carry the same `serverId` as requests for the parent, so only `sessionId` tells them apart. The Agent sends the child's own ID, after it [announces the child](/protocol/v2/draft/subagents#announcing-a-child-session).
+Requests for a child session carry the same `serverId` as requests for its parent, so only `sessionId` tells them apart. It is the child's ID, not the parent's.
 
 A Client that gives a child fewer tools, or runs them in another directory, checks the `sessionId` of each `tools/call` request. It **SHOULD NOT** rely on the tool list to limit what a child can do, because the Agent can give the child the list that the parent already has.
 
@@ -279,7 +272,7 @@ While a request is active, the Client can send MCP notifications for it. It send
 }
 ```
 
-The Client **MUST NOT** send a notification for a request after it has responded to it.
+The Client **MUST NOT** send notifications for a request after it has sent the response.
 
 To receive notifications that don't belong to another request, such as changes to the tool list, the Agent sends an MCP [`subscriptions/listen`](https://modelcontextprotocol.io/specification/2026-07-28/basic/patterns/subscriptions) request. The request stays active until the subscription ends. The `io.modelcontextprotocol/subscriptionId` in the `_meta` of each notification is the `requestId` of that request.
 
