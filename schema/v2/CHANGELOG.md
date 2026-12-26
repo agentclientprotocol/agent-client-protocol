@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.0.0-beta.10](https://github.com/agentclientprotocol/agent-client-protocol/compare/schema-v2.0.0-beta.9...schema-v2.0.0-beta.10) - 2026-12-26
+
+### Fixed
+
+- *(unstable-v2)* limit numeric request IDs to safe integers ([#3192](https://github.com/agentclientprotocol/agent-client-protocol/pull/3192))
+- *(unstable-v2)* require name and currentValue on unknown types ([#3184](https://github.com/agentclientprotocol/agent-client-protocol/pull/3184))
+
+### Other
+
+- *(unstable-v2)* settle the open questions on session rewind ([#3202](https://github.com/agentclientprotocol/agent-client-protocol/pull/3202))
+- *(unstable-v2)* clarify message IDs for prompt retries ([#3198](https://github.com/agentclientprotocol/agent-client-protocol/pull/3198))
+- *(unstable)* clarify cursor validation for forks and rewinds ([#3190](https://github.com/agentclientprotocol/agent-client-protocol/pull/3190))
+- *(unstable-v2)* clarify replay and recovery after a failed resume ([#3188](https://github.com/agentclientprotocol/agent-client-protocol/pull/3188))
+- fix small v2 wording gaps ([#3187](https://github.com/agentclientprotocol/agent-client-protocol/pull/3187))
+- allow repeated auth and quota snapshots ([#3181](https://github.com/agentclientprotocol/agent-client-protocol/pull/3181))
+- define what happens when resuming an active session fails ([#3182](https://github.com/agentclientprotocol/agent-client-protocol/pull/3182))
+
 ## [2.0.0-beta.9](https://github.com/agentclientprotocol/agent-client-protocol/compare/schema-v2.0.0-beta.8...schema-v2.0.0-beta.9) - 2026-12-22
 
 ### Other
