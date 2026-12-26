@@ -335,7 +335,7 @@ To recover missed updates, the Client can [request a full replay](/protocol/v2/d
 | `session/update`       | Not retried | A late update can overwrite newer state. A duplicate chunk can appear twice in the message.                                      |
 | `elicitation/complete` | Not retried | The Client [ignores the notification](/protocol/v2/draft/elicitation#url-completion) if it already handled that `elicitationId`. |
 | `auth/status_update`   | Not retried | An older [authentication status](/protocol/v2/draft/authentication#status-updates) can replace a newer one.                      |
-| `quota/status_update`  | Not retried | **Draft only.** An older quota snapshot can replace a newer one.                                                                 |
+| `quota/status_update`  | Not retried | **Draft only.** An older [quota snapshot](/protocol/v2/draft/quotas#status-updates) can replace a newer one.                     |
 
 ## Argument requirements
 
@@ -382,8 +382,8 @@ The draft schema also defines experimental features that may change or be remove
 | Session rewind     | `session/rewind`, `session_rewound`                                  | Client `session.rewind`                                       | [Session rewind](/protocol/v2/draft/session-rewind), [RFD](/rfds/session-rewind)                                       |
 | Session archive    | `session/archive`, `session/unarchive`, `archived` on `session/list` | Agent `session.archive`                                       | [Archived Sessions](/protocol/v2/draft/session-list#archived-sessions-unstable), [RFD](/rfds/session-archive)          |
 | Session status     | `session/status`                                                     | Agent `session.status`                                        | [RFD](/rfds/session-status)                                                                                            |
-| Quota status       | `quota/status`, `quota/status_update`                                | Agent `quota` capability                                      | [Initialization](/protocol/v2/draft/initialization#agent-capabilities), [RFD](/rfds/quotas-and-limits)                 |
-| Quota exceeded     | `-32003`                                                             | None                                                          | [Errors](/protocol/v2/draft/error#unstable-features), [RFD](/rfds/quotas-and-limits#quota-exceeded-error)              |
+| Quota status       | `quota/status`, `quota/status_update`                                | Agent `quota` capability                                      | [Quotas](/protocol/v2/draft/quotas), [RFD](/rfds/quotas-and-limits)                                                    |
+| Quota exceeded     | `-32003`                                                             | None                                                          | [Quotas](/protocol/v2/draft/quotas#quota-exceeded-error), [RFD](/rfds/quotas-and-limits#quota-exceeded-error)          |
 | MCP over ACP       | `mcp/message` in both directions, `acp` MCP server transport         | Agent `session.mcp.acp`                                       | [RFD](/rfds/mcp-over-acp)                                                                                              |
 | Token usage        | `token_usage`, `cumulativeUsage` on `usage_update`                   | None                                                          | [Token Usage](/protocol/v2/draft/prompt-lifecycle#token-usage-unstable), [RFD](/rfds/token-usage)                      |
 | Prompt suggestions | `prompt_suggestions_update`                                          | Client `session.promptSuggestions`                            | [Prompt suggestions](/protocol/v2/draft/prompt-lifecycle#prompt-suggestions-unstable), [RFD](/rfds/prompt-suggestions) |
