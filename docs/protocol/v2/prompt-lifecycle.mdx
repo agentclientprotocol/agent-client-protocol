@@ -479,20 +479,21 @@ The Agent looks the key up in the session:
 | A prompt with this key that is not inserted yet, such as a [held prompt](#prompts-during-active-work) | Doesn't hold a second prompt. Answers this request when it answers the first one, with the same outcome. |
 
 - **A recognized insertion.** The Agent returns the original `messageId` without inserting another message or starting a second round of work. Whether it continues work that stopped before it finished is up to the Agent. The Client learns the session's current activity from live updates or from the [`session/resume` snapshot](/protocol/v2/session-setup#current-state-synchronization).
-- **Errors leave the key unused.** An error response to `session/prompt` means the message was not inserted. The Agent records nothing, and the Client can send the same prompt with the same key again.
+- **Failed insertions.** If the Agent rejects a new submission before insertion, the key stays unused. The Client can retry with the same prompt and key.
 - **A reused key.** The Agent **MUST NOT** insert a second message for a key it has recorded. If a request carries a recorded key with a different prompt, the Agent either answers as for a retry or, if it notices the difference, rejects the request with `-32602`. Agents are not required to compare prompts. After such a `-32602`, the key stays recorded for the first prompt.
 - **Cancelling.** An Agent that honors [`$/cancel_request`](/protocol/v2/cancellation) for any pending request with the key withdraws the prompt if it is not inserted yet. It then answers every pending request for that key with `-32800`. `session/cancel` and `session/close` answer held prompts as described in [Prompts during active work](#prompts-during-active-work).
 - **Keys stay private.** The Agent doesn't echo keys in session updates, `session/list` results, or replayed history. A key is not a credential. It only has meaning in a session the caller can already prompt.
 
 A key is scoped to the session named by `sessionId`. The same key string in another session names an unrelated submission.
 
-Key retention depends on whether the Agent keeps the inserted message:
+How long the Agent recognizes a key depends on whether it keeps the message.
 
-- For a prompt whose inserted message the Agent retains, the Agent **MUST** recognize the key for as long as it retains the message. This holds across connections and Agent restarts.
-- For a prompt whose message the Agent doesn't retain, such as a [locally handled command](/protocol/v2/slash-commands#running-commands), the Agent **MUST** recognize the key while the session stays active on a connection. After that it **MAY** forget it.
-- Once these retention requirements end, the Agent **MAY** forget the key. A prompt with a forgotten key is a new submission.
+- The Agent **MUST** recognize the key for as long as it retains the message, even across connections and Agent restarts.
+- If the Agent does not retain the message, as with some [locally handled commands](/protocol/v2/slash-commands#running-commands), it **MUST** recognize the key while the session stays active on the connection.
 
-Agents **SHOULD** store the key in the same step as the message, for example by deriving the message's ID from the key with a one-way function such as UUIDv5. If a restart loses a message that was never written to the stored session, the key is lost with it, and the retry inserts the message.
+After that period, the Agent **MAY** forget the key. A retry with a forgotten key counts as a new submission. The Agent **MUST** assign a new `messageId` if it inserts the prompt again.
+
+Agents **SHOULD** store the key and message in the same step. For example, an Agent can store a hash of `sessionId` and `idempotencyKey` alongside the message to look up its `messageId` on retry. Using the hash alone as the ID would reuse it after the Agent forgets the key.
 
 On a new connection, the Client calls `initialize` and `session/resume` before retrying. A successful resume, with or without replay, does not tell the Client which keys survived a close or disconnect. For example, the Agent can run a live-only command and lose the connection before its response arrives. If it forgets the key, even an immediate retry can run that command again.
 

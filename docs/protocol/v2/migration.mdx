@@ -416,7 +416,9 @@ Clients reconcile their submitted input with the response's `(sessionId, message
 
 An Agent may know it is idle without knowing why the work stopped. Clients **MUST** recognize idle even when the stop reason is omitted, `null`, or unknown. They cannot infer success or failure without a recognized stop reason.
 
-User messages, including [locally handled commands](/protocol/v2/slash-commands#running-commands), **MUST** be reported live but need not be retained. If an Agent retains and replays an inserted user message, it **MUST** reuse the response's ID. A lost prompt response is ambiguous. Neither replay omission nor an identical message proves which submission was inserted. v2 adds an optional `idempotencyKey` to `session/prompt`. If the Agent still recognizes the key for an inserted message, a retry returns the original `messageId`. Without a key, or after the Agent forgets it, a retry can insert another message and run the work again. See [Retrying a prompt](/protocol/v2/prompt-lifecycle#retrying-a-prompt).
+Agents **MUST** report each inserted user message live, including [locally handled commands](/protocol/v2/slash-commands#running-commands). Agents need not retain these messages. If an Agent replays a message, it **MUST** use the original `messageId`.
+
+If a prompt response is lost, replay alone cannot tell the Client whether the Agent inserted that submission. Replay can omit the message or contain identical input from another submission. In v2, the Client can send an `idempotencyKey` with `session/prompt`. While the Agent recognizes the key for an inserted message, a retry returns the original `messageId`. With a missing or forgotten key, a retry can insert a message with a new ID and run the work again. See [Retrying a prompt](/protocol/v2/prompt-lifecycle#retrying-a-prompt).
 
 Pre-insertion rejection receives a JSON-RPC error response with no user-message updates for that submission. State updates still describe actual foreground work, independently of the request outcome. See [Prompts that are never inserted](/protocol/v2/prompt-lifecycle#prompts-that-are-never-inserted).
 

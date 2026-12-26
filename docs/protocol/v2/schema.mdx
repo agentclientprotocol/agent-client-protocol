@@ -817,23 +817,21 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/e
 <ResponseField name="idempotencyKey" type={<><span><a href="#idempotencykey">IdempotencyKey</a></span><span> | null</span></>} >
   Identifies one prompt submission within this session.
 
-Optional. Omitted and `null` are equivalent and mean no key. The Agent then handles
-the prompt without duplicate detection.
+Optional. Omitted and `null` are equivalent and disable duplicate detection.
+A key is an opaque, case-sensitive string of 1 to 255 characters. Agents MUST
+reject invalid keys with `-32602` (Invalid params) and MUST NOT treat them as omitted.
 
-The Client generates the key and sends the same key on every attempt for the same
-submission. Agents that advertise `capabilities.session` MUST support the key.
-A retry of a recorded insertion returns the original `messageId` without inserting
-another message.
+Agents that advertise `capabilities.session` MUST support the key. The Client
+generates one key per submission and reuses it on every retry. A retry of a
+recorded insertion returns the original `messageId` without inserting another message.
 
-The Agent MUST recognize the key for as long as it retains the message, including
-across connections and Agent restarts. For a live-only message, it MUST recognize
-the key while the session stays active on a connection. A retry with a forgotten
-key is a new submission, even immediately after reconnecting. If a duplicate
-would matter and the Client cannot rule it out, it SHOULD NOT retry automatically.
+The Agent MUST recognize the key for as long as it retains the message, even across
+connections and restarts. For a live-only message, the Agent MUST recognize the key
+while the session stays active on the connection.
 
-When present, the value is an opaque, case-sensitive string of 1 to 255 characters.
-Agents MUST reject any other value with `-32602` (Invalid params) and MUST NOT treat
-it as omitted.
+A retry with a forgotten key counts as a new submission. The Agent MUST assign a
+new `messageId` if it inserts the prompt again. The Client SHOULD NOT retry
+automatically if a duplicate would matter and it cannot rule one out.
 
 See protocol docs: [Retrying a prompt](https://agentclientprotocol.com/protocol/v2/prompt-lifecycle#retrying-a-prompt)
 
@@ -887,13 +885,14 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/e
 
 </ResponseField>
 <ResponseField name="messageId" type={<a href="#messageid">MessageId</a>} required>
-  Identifies the user message inserted into the ACP conversation.
+  Required, non-null ID of the inserted user message.
 
-Required and non-null. Omission and explicit `null` are both invalid.
+Within a session, the Agent MUST assign a distinct ID to each insertion, even
+for identical input. A recognized retry returns the original ID.
 
-The corresponding user-message session update carries this same identifier and may arrive
-before or after this response. Agents MUST echo the message during the live session, but are
-not required to retain it. If retained and replayed, the message keeps this identifier.
+The Agent MUST report the message live with this ID. Updates can arrive before
+or after the response. The Agent need not retain the message. If the Agent
+replays the message, it MUST use the same ID.
 
 </ResponseField>
 
