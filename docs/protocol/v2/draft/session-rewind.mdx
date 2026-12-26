@@ -115,7 +115,11 @@ The `session_rewound` update requires a non-null `cursorId`. The Client looks up
 - With `position: "before"`, the Client removes the anchored message, tool call, or compaction and everything that follows it.
 - With `position: "after"`, the Client keeps the anchored item and removes everything that follows it.
 
-The Client also removes anything it shows only as part of a removed item, such as a tool call's terminal. After `session_rewound`, the Agent **MUST NOT** send updates for removed entities.
+The Client also removes anything it shows only as part of a removed item, such as a tool call's terminal.
+
+The first `subagent_update` for a [child session](/protocol/v2/draft/subagents) gives that child a position in the parent's history. The Client removes each child whose position follows the cursor, together with its descendants. A child announced before the cursor stays, and its own history does not change, even if a removed message gave it more work.
+
+After `session_rewound`, the Agent **MUST NOT** send updates for removed entities. It can use a removed child again, for example when the model gives that child more work. The [announcement rule](/protocol/v2/draft/subagents#announcing-a-child-session) then applies again.
 
 If the Client can't place the cursor, it **MUST NOT** guess which history to remove. It **SHOULD** [request a full replay](/protocol/v2/draft/session-setup#resuming-sessions) with `session/resume` and `replayFrom` set to `{ "type": "start" }`.
 
@@ -133,7 +137,7 @@ The Client applies the update even when it has no request pending. The Agent **S
 
 Before rewinding, the Agent **MUST** cancel any [foreground work](/protocol/v2/draft/prompt-lifecycle#foreground-and-background-work) as if the Client had sent `session/cancel`. The Client sees `idle` with `stopReason: "cancelled"` before `session_rewound`.
 
-If a removed tool call or other entity started background work, the Agent **MUST** stop that work. It **MAY** also stop other background work if it cannot keep that work running across the rewind.
+If a removed tool call or other entity started background work, the Agent **MUST** stop that work. It **MAY** also stop other background work if it cannot keep that work running across the rewind. The Client can check the session's [`background` list](/protocol/v2/draft/prompt-lifecycle#background-work) and warn the user before it sends the request.
 
 The Agent **MUST** report the end of any work it stops before sending `session_rewound`. If the Agent stops work in a child session, that session goes `idle` with `stopReason: "cancelled"`. The Agent **SHOULD** wait for the work to stop before responding.
 
