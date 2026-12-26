@@ -56,9 +56,9 @@ The client checks the agent's ACP MCP capability, then includes a declaration in
 }
 ```
 
-The provider generates the opaque `serverId`. A server ID identifies one registration for the lifetime of the ACP connection and must not be rebound to a different registration, including after removal. The same registration may be offered to multiple ACP sessions; distinct offerings use distinct server IDs rather than hidden per-MCP-connection catalogs.
+The provider generates the opaque `serverId`. A server ID identifies one registration for the lifetime of the ACP connection. The provider MUST NOT rebind it to a different registration, including after removal. The same registration may be offered to multiple ACP sessions; distinct offerings use distinct server IDs rather than hidden per-MCP-connection catalogs.
 
-The provider must be ready to serve requests when it publishes the declaration. An agent may invoke tools or discover the server before returning the ACP session ID. Those requests carry no `sessionId`. A provider that needs to know which session they are for declares a separate `serverId` for each session. See [Choosing a server ID](#choosing-a-server-id).
+The provider MUST be ready to serve requests when it publishes the declaration. An agent may invoke tools or discover the server before returning the ACP session ID. Those requests carry no `sessionId`. A provider that needs to know which session they are for declares a separate `serverId` for each session. See [Choosing a server ID](#choosing-a-server-id).
 
 Only the owning provider claims requests for its registered IDs. Intermediaries without a matching registration forward the request. If no provider can resolve the ID, the final recipient returns `-32002` (Resource not found).
 
@@ -186,9 +186,9 @@ An inner MCP protocol error is also a successful **outer ACP response**, using t
 }
 ```
 
-This preserves error-domain provenance. An inner error code is an MCP code; it must not be interpreted as an ACP error, even if the numerical codes collide. For example, an inner `-32000` must not trigger ACP authentication. An MCP tool-execution error remains a result with `isError`, not either kind of protocol error.
+This preserves error-domain provenance. An inner error code is an MCP code. The agent MUST NOT interpret it as an ACP error, even if the numerical codes collide. For example, an inner `-32000` must not trigger ACP authentication. An MCP tool-execution error remains a result with `isError`, not either kind of protocol error.
 
-Senders MUST include exactly one of `result` or `error` in the carrier. `result` must be present on the result branch and accepts any JSON value, including explicit `null`. `error` is a non-null object with required integer `code` and string `message`; optional `data` distinguishes omission from explicit `null`. Receivers ignore unknown outer carrier fields and prefer `result` if both outcome keys are present, matching the existing JSON-RPC response handling. Unknown inner result and error fields remain opaque and are preserved. An optional carrier `_meta` contains ACP metadata and is separate from the inner outcome's metadata; omission, `null`, and invalid non-object values are all treated as absent.
+Senders MUST include exactly one of `result` or `error` in the carrier. `result` must be present on the result branch and accepts any JSON value, including explicit `null`. `error` is a non-null object with required integer `code` and string `message`; optional `data` distinguishes omission from explicit `null`. Unknown inner result and error fields remain opaque and are preserved. An optional carrier `_meta` contains ACP metadata and is separate from the inner outcome's metadata. Omission and `null` are equivalent.
 
 ### Binding failures
 
@@ -210,7 +210,7 @@ Discovery's `supportedVersions` describes the revisions available through this b
 
 ### Fields and metadata
 
-`serverId`, `requestId`, and `method` are required non-null strings on both requests and notifications. A caller uses a fresh `requestId` for each operation, including an MRTR retry, and must not reuse an active ID for the same server on the same ACP connection.
+`serverId`, `requestId`, and `method` are required non-null strings on both requests and notifications. A caller uses a fresh `requestId` for each operation, including an MRTR retry, and MUST NOT reuse an active ID for the same server on the same ACP connection.
 
 The inner `params` field accepts an object or `null` and is optional at the envelope level. Omission and `null` both mean no inner parameters; positional arrays are invalid. This does not relax MCP's requirements: a valid 2026-07-28 request must include its required metadata in `params._meta`.
 
@@ -314,11 +314,9 @@ A provider that rejects every request without a `sessionId` therefore also rejec
 - **Matching a request to a tool call by name and arguments.** A client could compare the tool name and arguments of a request with the raw input of the tool calls the agent reports. The agent chooses the title and raw input it reports, and can leave the raw input out. Two concurrent calls can have the same name and arguments.
 - **A session ID in the tool's arguments.** The model would have to copy the value correctly on every call. The value would say which session to act on, not which session made the call.
 - **A marker on the tool call.** A tool call update could say that an `mcp/message` request will follow. That ties what the agent reports to the transport one tool uses, and the provider still has to match the two.
-
-### Open questions
-
-- Which error a provider returns for a `sessionId` it rejects, and for a missing one it needs. `-32602` matches the other envelope failures of this binding. `-32002` is the code for an unknown session, but ACP defines it only for requests the client sends. A code of its own for the missing `sessionId` would tell the agent that the request can succeed with attribution.
-- Whether an agent should advertise that it attributes requests, for example inside the `acp` MCP capability. A provider that needs `sessionId` could then tell at `initialize` that an agent never sends it, and declare a separate `serverId` for each session or no server at all.
+- **`-32002` for a `sessionId` that the provider rejects.** ACP defines `-32002` for an unknown session only in requests that the client sends. On `mcp/message`, `-32002` always means that the server registration is gone. If it also covered a rejected session, the agent could not tell from the code whether it can still use the server.
+- **A separate code for a missing `sessionId`.** An agent that knows the session already sends its ID. An agent that does not know it cannot add it, so a separate code would not change what the agent does.
+- **A capability for attribution.** The agent could advertise that it sends `sessionId`, for example inside the `acp` MCP capability. Whether an agent knows the session can differ between requests. For example, it can know the session for `tools/call` but not for `tools/list`, and one flag cannot say that. A provider that needs the session for every request declares a [separate `serverId` for each session](#choosing-a-server-id), which works with any agent. A provider that needs it only for some requests rejects the ones that lack it.
 
 ## Request-scoped notifications
 
@@ -343,7 +341,7 @@ While a request is active, its provider can send a notification with the same se
 
 The outer notification has no JSON-RPC ID and receives no response. It belongs only to the identified request; a consumer must not deliver unknown or late notifications to a different operation.
 
-Progress tokens and other MCP metadata are preserved. Progress and any supported logging notifications belong to their original request, not an unrelated subscription. A provider stops forwarding notifications for a request once its final result or error has been sent.
+Progress tokens and other MCP metadata are preserved. Progress and any supported logging notifications belong to their original request, not an unrelated subscription. A provider MUST NOT send notifications for a request after it has sent the final result or error.
 
 ### Subscriptions
 
@@ -461,4 +459,4 @@ The Rust reference implementation supervises cancellation and joins owned backen
 
 Normative MCP references: [2026-07-28 specification](https://modelcontextprotocol.io/specification/2026-07-28), [versioning](https://modelcontextprotocol.io/specification/2026-07-28/basic/lifecycle), [MRTR](https://modelcontextprotocol.io/specification/2026-07-28/basic/patterns/mrtr), [subscriptions](https://modelcontextprotocol.io/specification/2026-07-28/basic/patterns/subscriptions), [cancellation](https://modelcontextprotocol.io/specification/2026-07-28/basic/patterns/cancellation), and [Streamable HTTP](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http).
 
-This proposal was split from the [proxy-chain RFD](./proxy-chains). Earlier drafts used server `id`/`acpId`, an MCP connection ID, connect/disconnect methods, and reverse requests. Those drafts and the stateful implementation checkpoint are not compatibility commitments. This revision replaces them with server-addressed requests and request-scoped notifications targeting MCP 2026-07-28 only. A later revision added the optional `sessionId` and `toolCallId` fields that attribute a request to an ACP session and tool call. Another replaced the binding's own `-33000` through `-33002` codes with the ACP codes `-32004` (Overloaded), `-32002` (Resource not found), and `-32603` (Internal error).
+This proposal was split from the [proxy-chain RFD](./proxy-chains). Earlier drafts used server `id`/`acpId`, an MCP connection ID, connect/disconnect methods, and reverse requests. Those drafts and the stateful implementation checkpoint are not compatibility commitments. This revision replaces them with server-addressed requests and request-scoped notifications targeting MCP 2026-07-28 only. A later revision added the optional `sessionId` and `toolCallId` fields that attribute a request to an ACP session and tool call. Another replaced the binding's own `-33000` through `-33002` codes with the ACP codes `-32004` (Overloaded), `-32002` (Resource not found), and `-32603` (Internal error). The latest revision settled how a provider answers a missing or rejected `sessionId`, and that agents do not advertise attribution. It also added draft protocol pages for [v1](/protocol/v1/draft/mcp-over-acp) and [v2](/protocol/v2/draft/mcp-over-acp).
