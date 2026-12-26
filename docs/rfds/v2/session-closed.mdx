@@ -14,13 +14,13 @@ Add `session_closed` to `session/update` so the Client knows when a session is [
 
 > How do things work today and what problems does this cause? Why would we change things?
 
-When a Client calls [`session/delete`](/protocol/v2/session-delete#semantics) for an active session, the Agent closes it before removing it from history. Either step can fail with `-32603` (Internal error). The Client can't tell whether it needs to resume the session before the next prompt.
+When a Client calls [`session/delete`](/protocol/v2/session-delete#semantics) for an active session, the Agent closes it before removing it from history. Either step can fail with `-32603` (Internal error). The error alone doesn't tell the Client whether it needs to resume the session before sending another prompt.
 
 ## What we propose to do about it
 
 > What are you proposing to improve the situation?
 
-When an active root session closes and the connection stays open, the Agent **MUST** send exactly one `session_closed` update unless a successful response on that connection confirms the close.
+When a root session becomes inactive while the connection stays open, the Agent **MUST** send exactly one `session_closed` update unless a successful response on that connection confirms the close.
 
 For example, a successful `session/close` or `session/delete` response is enough. If deletion fails after the close, the Agent sends this update before the error.
 
@@ -40,16 +40,20 @@ For example, a successful `session/close` or `session/delete` response is enough
 - `params.sessionId` identifies the root session. The Agent **MUST NOT** send `session_closed` for a child or an already inactive session.
 - `params.update` requires only `sessionUpdate`. Omit `_meta` or set it to `null` for no metadata.
 
-The Client **MUST** treat the root and [its descendants](/protocol/v2/subagents#closing-the-parent) as it would after a [successful `session/close` response](/protocol/v2/session-setup#closing-active-sessions). A closed session can still appear in [`session/list`](/protocol/v2/session-list).
+When the Client receives `session_closed`, it **MUST** treat the root as inactive on that connection and stop sending requests that name [its descendants](/protocol/v2/subagents#closing-the-parent). It **SHOULD** dismiss permission and elicitation prompts for the root and its descendants. The session can still appear in [`session/list`](/protocol/v2/session-list).
+
+The Client keeps any reported outcomes. It **MUST NOT** treat the last reported activity as current or infer an outcome for unfinished work from `session_closed` alone. For example, a terminal without an `exitStatus` might still be running. A [successful `session/close` response](/protocol/v2/session-setup#closing-active-sessions) confirms that the Agent stopped the work.
 
 ## Shiny future
 
 > How will things play out once this feature exists?
 
-| Messages for `session/delete`   | Still active on this connection? | Next prompt    |
-| ------------------------------- | -------------------------------- | -------------- |
-| `-32603` alone                  | Yes                              | Send as usual. |
-| `session_closed`, then `-32603` | No                               | Resume first.  |
+Suppose the Client tries to delete a session that is active on its connection.
+
+| Messages for `session/delete`   | Still active? | Next prompt    |
+| ------------------------------- | ------------- | -------------- |
+| `-32603` alone                  | Yes           | Send as usual. |
+| `session_closed`, then `-32603` | No            | Resume first.  |
 
 ## Implementation details and plan
 
@@ -57,19 +61,23 @@ The Client **MUST** treat the root and [its descendants](/protocol/v2/subagents#
 
 Add `session_closed` to the [required `session/update` method](./required-session-methods.mdx) before stabilization. No new capability is needed.
 
+Update [Session lifecycle](/protocol/v2/session-setup#session-lifecycle) to distinguish ending a session's activity on one connection from stopping its work. The rules for when an Agent can close or discard a session stay the same.
+
 ### Message order
 
-Before `session_closed`, the Agent **MUST** send all required `$/cancel_request` notifications and final updates for the root and its descendants. If closing cancels foreground work, this includes the `state_update` that reports `idle` with `stopReason: "cancelled"`.
+Before `session_closed`, the Agent **MUST** cancel pending permission requests and elicitations for the root and its descendants on this connection with [`$/cancel_request`](/protocol/v2/cancellation). It **MUST** also send any required final updates for those sessions.
 
-If a request on the same connection causes the close, the Agent **MUST** send any `session_closed` update before replying. The Agent can send it while deletion is pending. The Client processes the response and handles the close only once.
+If closing stops the root's foreground work, the final `state_update` reports `idle`. The usual [stop reasons](/protocol/v2/prompt-lifecycle#stop-reasons) apply. For example, when `session/delete` cancels foreground work, the Agent reports `idle` with `stopReason: "cancelled"`.
+
+If a request on the same connection causes the close, the Agent **MUST** send any `session_closed` update before replying, except for [`session/resume`](#resuming-a-session). The Agent can send the update while deletion is pending. The Client still processes the response and handles the close only once.
 
 After `session_closed`, the Agent **MUST NOT** send updates or requests for the root or its descendants on that connection until a later resume begins. It still answers pending requests, including [`session/prompt`](/protocol/v2/session-setup#closing-active-sessions).
 
 ### Resuming a session
 
-The Agent **MUST NOT** replay `session_closed`. If closing [interrupts `session/resume`](/protocol/v2/session-setup#closing-during-replay) on the same connection, the Agent **MUST** respond before sending `session_closed`.
+The Agent **MUST NOT** replay `session_closed`. If closing [interrupts `session/resume`](/protocol/v2/session-setup#closing-during-replay) on the same connection, the Agent **MUST** answer the resume request before sending any `session_closed` update.
 
-If [resume fails](/protocol/v2/session-setup#when-resume-fails) for an active session, the Agent sends any held live updates in order before `session_closed`. If it fails for an inactive session, there is nothing to close, even after `replay_complete`.
+A [failed resume](/protocol/v2/session-setup#when-resume-fails) does not itself close a session. If the session was active, the Agent sends held live updates in order after the resume error and before any `session_closed` update. If it was inactive, there is nothing to close, even after `replay_complete`.
 
 The Client applies `session_closed` as soon as it arrives, even if it just sent `session/resume`. A successful resume makes the session active again.
 
@@ -81,10 +89,13 @@ The Client applies `session_closed` as soon as it arrives, even if it just sent 
 
 A session can close without a request from the Client. An idle session can still accept prompts. Clients [apply `session/update` notifications in order](/protocol/v2/transports#message-order), so they handle `session_closed` after any final updates.
 
-### Can two Clients still share a session?
+### Does the Agent need to find other Clients?
 
-Yes, if the [Agent allows sharing](/protocol/v2/session-setup#session-lifecycle). When a second Client resumes a session, the first receives `session_closed` only if the session closes on its connection.
+No. An Agent serving a single [stdio connection](/protocol/v2/transports#stdio) only needs its own session state, even if other processes use the same saved history.
+
+If an Agent [serves multiple connections](/protocol/v2/session-setup#session-lifecycle), a second Client might resume the same session. The first Client receives `session_closed` only if the session becomes inactive on its connection.
 
 ## Revision history
 
+- 2026-12-26: Clarified what `session_closed` means for unfinished work and how to order it with `session/resume`.
 - 2026-12-26: Initial draft.
