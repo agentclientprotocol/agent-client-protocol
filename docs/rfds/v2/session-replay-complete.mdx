@@ -9,14 +9,14 @@ title: "v2 Replay Complete Signal"
 
 > What are you proposing to change?
 
-Add a `replay_complete` session update to ACP v2. When a Client calls `session/resume` with a `replayFrom` cursor, the Agent sends it once, after the last replayed update and before the response. The marker identifies the end of the requested replay, not its start. A child session that the Agent announces during the request gets its own marker on its own `sessionId`.
+Add a `replay_complete` update to ACP v2. When `session/resume` requests history, the Agent sends one marker per session after its last replayed update and before the response. Each child the Agent announces gets a marker on its own `sessionId` when its replay finishes.
 
 With it, a Client can:
 
 - Know when the Agent has finished sending the requested retained history, without waiting for the Agent to finish setup.
 - Tell a complete replay from a truncated one when the resume fails, is cancelled, or the connection drops.
 
-The response keeps its meaning: the session is active and its current state is synchronized. This RFD does not say when or how a Client renders history.
+A successful response confirms that the session is active and its current state is synchronized. This RFD does not say when or how a Client renders history.
 
 ## Status quo
 
@@ -61,26 +61,28 @@ After the Agent sends every update it selected for a replay, it sends one `sessi
 
 The only required field in `params.update` is `sessionUpdate`, set to `"replay_complete"`. The `_meta` field is optional.
 
-Rules:
+Replay starts when the Agent receives the request, or when it begins processing a queued request. See [Replay complete](/protocol/v2/session-setup#replay-complete) for overlapping requests.
 
-- The Agent **MUST** send `replay_complete` exactly once on the session named in each `session/resume` request with a `replayFrom` cursor, after the last replayed update and before the response. Child sessions get their own markers. See [Subagent sessions](#subagent-sessions).
-- The Agent **MUST** send it for an empty replay too. It is then the first `session/update` the Agent sends for that session after it receives the request.
-- The Agent **MUST NOT** send it for a request that does not replay history: `session/resume` with `replayFrom` omitted or `null`, and `session/new`.
-- The Agent **MUST NOT** send it when it cannot finish the replay.
+- When the Agent finishes replaying the requested session, it **MUST** send `replay_complete` exactly once, after the last replayed update and before the response. See [Subagent sessions](#subagent-sessions) for child markers.
+- For an empty replay, the Agent **MUST** send the marker as its first `session/update` for that session after replay starts.
+- The Agent **MUST NOT** send the marker for `session/new` or when `replayFrom` is omitted or `null`.
+- The Agent **MUST NOT** send the marker if it cannot finish the replay.
 
 The marker does not make the session [active](/protocol/v2/session-setup#session-lifecycle). A session that was not active before the request becomes active with the successful response, so `session/prompt` still fails with `-32002` until then.
 
 ### Live updates during replay
 
-Once the Agent receives the replay request, it **MUST** hold live `session/update` notifications for that session until it sends `replay_complete`. This includes notices, changes to configuration options or available commands, and [current-state updates](/protocol/v2/session-setup#current-state-synchronization).
+During replay, the Agent **MUST** hold live `session/update` notifications for that session until it sends `replay_complete` or returns an error. This includes notices, changes to configuration options or available commands, and [current-state updates](/protocol/v2/session-setup#current-state-synchronization).
 
-For example, the Agent **SHOULD NOT** [replay earlier changes to the session title](/protocol/v2/session-setup#replay-contents). If the user renames the session during replay, a `session_info_update` with the new title is a live update. The Agent sends it after `replay_complete`.
+For example, the Agent **SHOULD NOT** [replay earlier title changes](/protocol/v2/session-setup#replay-contents). If the user renames the session during replay, the Agent holds the live `session_info_update` with the new title.
 
-Foreground work can continue during replay. For example, if a message is still streaming, the Agent replays the content so far and sends new chunks after `replay_complete`. The chunks carry the same `messageId` so the Client can append them to the replayed message. A tool call that is still running keeps its live status.
+Foreground work can continue during replay. For a streaming message, the Agent replays the content so far and holds new chunks. It uses the same `messageId` so the Client can append those chunks to the replayed message. A running tool call keeps its live status.
 
-The Client cannot assume that every update it receives while waiting for `replay_complete` belongs to the replay. If the session is already active on the connection, the Agent might have sent a live update before it received `session/resume`. For example, a live `user_message` can arrive just before `replay_complete` even when the replay is empty.
+On an active session, live updates sent before replay started can still arrive while the Client waits for `replay_complete`. For example, the Client can receive a live `user_message` just before the marker even if the replay is empty.
 
-Agent requests such as `session/request_permission` and `elicitation/create` are not history, so they **SHOULD** also wait until after the marker. This includes a pending request that the Agent reestablishes after a connection loss. A Client applies the `toolCall` of a permission request's `tool_call` subject like a `tool_call_update`, so replayed updates that arrive after the request could overwrite that newer state.
+The Agent **SHOULD** delay requests such as `session/request_permission` and `elicitation/create` until it sends the marker or returns an error. This includes requests it reestablishes after a connection loss. The Client applies the `toolCall` of a permission request's [`tool_call` subject](/protocol/v2/tool-calls#requesting-permission) like a `tool_call_update`. Replaying older updates after that request could overwrite the newer state.
+
+If an active session's replay stops before the marker, the session [stays active](/protocol/v2/session-setup#session-lifecycle). The Agent **MUST** send held updates in order after the error response. Any requests that waited for the marker also follow the error.
 
 ### Outcomes
 
@@ -96,6 +98,8 @@ A `session/resume` that the Client cancels with `$/cancel_request` still gets a 
 
 `replay_complete` means that the Agent sent everything it **selected** for this replay. It does not mean that the Agent retained all history. Agents **SHOULD** report known gaps with a mechanism such as a [notice](/protocol/v2/prompt-lifecycle#session-notices), after the marker.
 
+See [When resume fails](/protocol/v2/session-setup#when-resume-fails) for partial updates and failed attempts to attach to an inactive session. [Closing during replay](/protocol/v2/session-setup#closing-during-replay) covers a concurrent `session/close`.
+
 ### Capabilities
 
 The v2 `SessionUpdate` union is open under the [enum variant extension rule](./enum-variant-extension.mdx). A Client that does not know the variant ignores it and waits for the response, as it does today. The marker needs no Client capability.
@@ -106,22 +110,22 @@ A required update has to be in v2 before v2 is stable. After that, it would need
 
 ### Subagent sessions
 
-A replaying resume of a parent session can also replay child sessions, at any depth. See the [Subagent Sessions RFD](../subagents.mdx#reconnection-and-replay). Each session has its own marker on its own `sessionId`, and the rules of this RFD apply to each session separately:
+The Agent can also replay [child sessions](../subagents.mdx#reconnection-and-replay) at any depth. The rules above apply separately to each `sessionId`.
 
-- The Agent **MUST** send `replay_complete` exactly once on each child session that it announces with `subagent_update` between the request and the response. It sends the marker after the announcement and after the last replayed update for that child. An announced child with no replayed history gets a marker too, like the session named in the request. A child that the Agent does not announce gets no marker.
-- After receiving the resume request, the Agent holds live updates and requests for each announced child until that child's marker. They do not wait for the replay of any other session.
+- The Agent **MUST** send `replay_complete` exactly once for each child it announces with `subagent_update` between the start of replay and a successful response. The marker follows the announcement and any replayed updates for that child. A child with no replayed history also gets a marker. Unannounced children get no marker. If the resume fails, only children whose replay finished get a marker.
+- Until the child's marker or the resume error, the Agent **MUST** hold live updates for that child and **SHOULD** delay requests for it. If the resume fails before the marker and the root stays active, the Agent sends held updates and requests after the error response.
 - The markers of different sessions have no required order. A parent's marker says nothing about its children.
 - The [outcome table](#outcomes) applies to each session, with that session's marker and the response to the request.
 
 That RFD already lets live child traffic proceed during a replay when later replay cannot overwrite or duplicate it. A child's marker is the point where that holds for the child.
 
-Each marker covers only its own session. The successful `session/resume` response confirms that the Agent finished the replay for the requested session and all the children it included.
+A successful `session/resume` response confirms that the Agent finished replaying the requested session and all included children.
 
 A `subagent_update` is an update for the parent session, so the parent's marker is the freshness boundary for a child's work state and capabilities. Those in a replayed `subagent_update` are historical. Those in a `subagent_update` after the parent's marker are current. The Client still waits for the successful response before it sends `session/cancel` for a child. In v1 the response stays the boundary, as that RFD defines.
 
 ### Replay cursors
 
-`replay_complete` means that all entries selected by the `replayFrom` cursor were sent. For `{ "type": "start" }`, that is all retained history. If a cursor selects no entries, the marker is the first update the Agent sends for the session after receiving the request.
+`replay_complete` means that all entries selected by the `replayFrom` cursor were sent. For `{ "type": "start" }`, that is all retained history. If a cursor selects no entries, the marker is the first update the Agent sends for the session after the replay starts.
 
 An Agent that rejects the cursor with `-32602` replays nothing and sends no marker.
 
@@ -231,6 +235,8 @@ These were open while the RFD was a draft. They are closed for the v2 Preview.
 
 ## Revision history
 
+- 2026-12-22: Defined what happens when the resume of an already active session fails without the marker. The session stays active, and the updates and requests that the Agent held follow the error response.
+- 2026-12-23: Clarified overlapping replays, partial updates, and closing a session during replay.
 - 2026-11-20: Moved to Preview with the other v2 RFDs.
 - 2026-11-20: Clarified that the marker confirms completion of the requested replay, not retention of every live update. On an already-active session, a live update can cross the resume request without violating the Agent's ordering rule.
 - 2026-11-18: Recorded the status of the implementation plan.

@@ -162,7 +162,7 @@
       "type": "object",
       "properties": {
         "id": {
-          "description": "The request id used to correlate the matching response.",
+          "description": "The ID the receiver returns in its response.",
           "allOf": [
             {
               "$ref": "#/$defs/RequestId"
@@ -227,13 +227,15 @@
       "x-docs-ignore": true
     },
     "RequestId": {
-      "description": "A string or integer that identifies a JSON-RPC request.\n\nThe receiver MUST return the same ID in its response. Each side chooses\nIDs independently, so the same ID can be in use in both directions. A\nsender MUST NOT reuse an ID while a request with that ID is awaiting a response.\n\nA sender MUST NOT use `null` as a request ID. Notifications omit `id`.\nIf a message includes both `method` and `id: null`, the receiver MUST\nrespond with `-32600` (Invalid request) and `id: null`.",
+      "description": "The ID of a JSON-RPC request.\n\nA sender MUST use a string or an integer from `-9007199254740991` to\n`9007199254740991` inclusive. Use a string for values outside this range.\n\nEach side chooses IDs independently. A sender MUST NOT reuse an ID\nwhile waiting for the response. The receiver MUST preserve the value\nand type of a valid ID in its response. The number `1` and the string\n`\"1\"` identify different requests.\n\nNotifications omit `id`. If a message has a `method` and an invalid `id`,\nincluding `null`, the receiver MUST return `-32600` (Invalid request)\nwith `id: null`.",
       "anyOf": [
         {
           "title": "Number",
           "description": "A numeric request ID.",
           "type": "integer",
-          "format": "int64"
+          "format": "int64",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
         },
         {
           "title": "Str",
@@ -709,7 +711,7 @@
       ]
     },
     "ContentBlock": {
-      "description": "Content blocks represent displayable information in the Agent Client Protocol.\n\nContent blocks appear in:\n- User prompts sent via `session/prompt`\n- Language model output reported through `session/update` notifications as\n  message updates or streamed chunks\n- Progress updates and results from tool calls\n\nThis structure is compatible with the Model Context Protocol (MCP), so Agents can\nforward content from MCP tool outputs without transformation.\n\nSee protocol docs: [Content](https://agentclientprotocol.com/protocol/v2/draft/content)",
+      "description": "Content blocks represent displayable information in the Agent Client Protocol.\n\nContent blocks appear in:\n- User prompts sent via `session/prompt`\n- Language model output reported through `session/update` notifications as\n  message updates or streamed chunks\n- Session-directed messages\n- Summaries of compacted context\n- Progress updates and results from tool calls\n- System prompts sent on session setup requests\n\nThis structure is compatible with the Model Context Protocol (MCP), so Agents can\nforward content from MCP tool outputs without transformation.\n\nSee protocol docs: [Content](https://agentclientprotocol.com/protocol/v2/draft/content)",
       "anyOf": [
         {
           "description": "Text content. May be plain text or formatted with Markdown.\n\nAll Agents MUST support text content blocks in prompts.\nClients SHOULD join adjacent text blocks without a separator before rendering.\nClients SHOULD render this text as CommonMark and MAY support GitHub Flavored Markdown\nextensions.",
@@ -2087,11 +2089,11 @@
       }
     },
     "ElicitationRequestScope": {
-      "description": "Request-scoped elicitation, tied to a specific JSON-RPC request outside of a session\n(e.g., during auth/configuration phases before any session is started).",
+      "description": "An elicitation for a pending request outside a session, such as a login request.",
       "type": "object",
       "properties": {
         "requestId": {
-          "description": "The pending Client-to-Agent request this elicitation is tied to.",
+          "description": "The Agent MUST copy the ID of a pending Client-to-Agent request on\nthis connection, including its type.",
           "allOf": [
             {
               "$ref": "#/$defs/RequestId"
@@ -2877,7 +2879,7 @@
           "type": "object",
           "properties": {
             "id": {
-              "description": "The id of the request this response answers.",
+              "description": "The ID of the request this response answers.",
               "allOf": [
                 {
                   "$ref": "#/$defs/RequestId"
@@ -3123,13 +3125,15 @@
           "type": "object",
           "properties": {
             "id": {
-              "description": "The id of the request this response answers.\n\nRequired. `null` only when the request's id could not be determined, such as\nfor a parse error or an invalid request.",
+              "description": "The ID of the request this response answers.\n\nRequired. Use `null` only when the receiver cannot determine a valid\nrequest ID, for example after a parse error.",
               "anyOf": [
                 {
                   "title": "Number",
                   "description": "A numeric request ID.",
                   "type": "integer",
-                  "format": "int64"
+                  "format": "int64",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
                 },
                 {
                   "title": "Str",
@@ -4700,9 +4704,12 @@
             "type": {
               "description": "Custom or future session configuration option type.\n\nValues beginning with `_` are reserved for implementation-specific\nextensions. Unknown values that do not begin with `_` are reserved for\nfuture ACP variants.",
               "type": "string"
+            },
+            "currentValue": {
+              "description": "The current value of the option. The option's `type` determines what kind of JSON value this is."
             }
           },
-          "required": ["type"],
+          "required": ["type", "currentValue"],
           "not": {
             "anyOf": [
               {
@@ -5372,7 +5379,7 @@
       ]
     },
     "StateUpdate": {
-      "description": "A snapshot of the session's aggregate foreground activity.\n\nForeground work is the Agent's active response or workflow in the session,\nincluding model processing, tool execution, and waiting for user action needed\nto continue that work. It can start with a prompt or be Agent-initiated, for\nexample to pursue an ongoing goal or follow up on a completed background task.\nEither way, the Agent MUST report `running` when foreground work starts,\nor `requires_action` if it starts blocked on user action, and `idle` when it\nends. The Agent SHOULD include a stop reason on that idle update.\nAgent-initiated work does not require a prompt request or a synthetic user\nmessage.\n\n`running` may precede user-message insertion, for example during a foreground\nhook. It is not acknowledgment of insertion, and rejecting a prompt does not\nitself end foreground work.\n\nBackground activity can continue and emit other `session/update` notifications\nwhile `idle`. Those notifications, including a detached task's progress or\ncompletion, do not by themselves change this state. A permission request only\nwarrants `requires_action` when foreground work is blocked on user action.\n\nThe Agent SHOULD report `requires_action` when the foreground workflow as a\nwhole cannot progress without user action, including permissions or elicitations.\nOnce reported, it MUST report `running` when progress resumes, or `idle` when\nwork ends without resuming.\nIf other foreground work can progress, the state remains `running`. Resolving\none of several requests does not itself change the state. Agents SHOULD ignore\nresponses for work that has already ended rather than use them to resume it.\n\nA new session defaults to idle until a state update reports otherwise.\nResume MUST send a current-state snapshot after any replay and before its\nresponse. The snapshot reports foreground state after resuming.\nThe response alone does not imply idle.\nRepeated snapshots are idempotent, not additional work or completions.\nA repeated state may carry updated information without another state transition.\nThe Agent MUST report `idle` when no foreground activity remains. Completing\nan individual activity while other foreground work continues does not require\nan idle boundary. Local commands use the same lifecycle even without model work.\n\nSee protocol docs: [Session States](https://agentclientprotocol.com/protocol/v2/draft/prompt-lifecycle#session-states)",
+      "description": "A snapshot of the session's aggregate foreground activity.\n\nForeground work is the Agent's active response or workflow in the session,\nincluding model processing, tool execution, and waiting for user action needed\nto continue that work. It can start with a prompt or be Agent-initiated, for\nexample to pursue an ongoing goal or follow up on a completed background task.\nEither way, the Agent MUST report `running` when foreground work starts,\nor `requires_action` if it starts blocked on user action, and `idle` when it\nends. The Agent SHOULD include a stop reason on that idle update.\nAgent-initiated work does not require a prompt request or a synthetic user\nmessage.\n\n`running` may precede user-message insertion, for example during a foreground\nhook. It is not acknowledgment of insertion, and rejecting a prompt does not\nitself end foreground work.\n\nBackground activity can continue and emit other `session/update` notifications\nwhile `idle`. Those notifications, including a detached task's progress or\ncompletion, do not by themselves change this state. A permission request only\nwarrants `requires_action` when foreground work is blocked on user action.\n\nThe Agent SHOULD report `requires_action` when the foreground workflow as a\nwhole cannot progress without user action, including permissions or elicitations.\nOnce reported, it MUST report `running` when progress resumes, or `idle` when\nwork ends without resuming.\nIf other foreground work can progress, the state remains `running`. Resolving\none of several requests does not itself change the state. Agents SHOULD ignore\nresponses for work that has already ended rather than use them to resume it.\n\nA new session defaults to idle until a state update reports otherwise.\nThe Agent MUST send a snapshot of the current foreground state after any\nreplay and before a successful `session/resume` response. The response\nalone does not imply idle.\nRepeated snapshots are idempotent, not additional work or completions.\nA repeated state may carry updated information without another state transition.\nThe Agent MUST report `idle` when no foreground activity remains. Completing\nan individual activity while other foreground work continues does not require\nan idle boundary. Local commands use the same lifecycle even without model work.\n\nSee protocol docs: [Session States](https://agentclientprotocol.com/protocol/v2/draft/prompt-lifecycle#session-states)",
       "anyOf": [
         {
           "description": "Foreground work is in progress.",
@@ -5738,7 +5745,7 @@
         },
         {
           "title": "Invalid request",
-          "description": "**Invalid request**: The JSON sent is not a valid Request object.",
+          "description": "**Invalid request**: The request object is invalid or the request arrived out of order.",
           "type": "integer",
           "format": "int32",
           "const": -32600
@@ -6366,7 +6373,7 @@
       "type": "object",
       "properties": {
         "messageId": {
-          "description": "Identifies the user message inserted into the ACP conversation.\n\nRequired and non-null. Omission and explicit `null` are both invalid.\n\nThe corresponding user-message session update carries this same identifier and may arrive\nbefore or after this response. Agents MUST echo the message during the live session, but are\nnot required to retain it. If retained and replayed, the message keeps this identifier.",
+          "description": "Required, non-null ID of the inserted user message.\n\nWithin a session, the Agent MUST assign a distinct ID to each insertion, even\nfor identical input. A recognized retry returns the original ID.\n\nThe Agent MUST report the message live with this ID. Updates can arrive before\nor after the response. The Agent need not retain the message. If the Agent\nreplays the message, it MUST use the same ID.",
           "allOf": [
             {
               "$ref": "#/$defs/MessageId"
@@ -7001,7 +7008,7 @@
           ]
         },
         {
-          "description": "Marks the end of this session's history replay.\n\nOnce the Agent receives `session/resume` with a `replayFrom` cursor,\nit MUST hold live updates for this session until it sends `replay_complete`.\n\nIf the session is already active on the connection, the Client can\nstill receive a live update while waiting for the marker. The Agent\nsent that update before it received the request.",
+          "description": "Marks the end of this session's history replay.\n\nThe [marker](https://agentclientprotocol.com/protocol/v2/draft/session-setup#replay-complete)\nconfirms that replay finished even if `session/resume` later fails.",
           "type": "object",
           "properties": {
             "sessionUpdate": {
@@ -8574,7 +8581,7 @@
       "required": ["compactionId", "content"]
     },
     "ReplayComplete": {
-      "description": "Marks the end of the history replay requested by `session/resume`.\n\nThe Agent MUST send this exactly once on a session for each `session/resume` request\nwith a `replayFrom` cursor, after the last replayed update for that session\nand before the response, even for an empty replay. After receiving the\nrequest, the Agent MUST hold live updates for the session during replay.\nIf the session is already active on the connection, a live update the Agent\nsent earlier can still arrive after the Client sends the request. The marker\nsignals the end of the requested replay, not its start. A full replay covers\nall the history the Agent retained for that session.\n\nThe Agent MUST NOT send it when `replayFrom` is omitted or `null`, or when\nit cannot finish the replay. A replay that ends without it and without a\nsuccessful response is truncated.\n\nSee protocol docs: [Replay Complete](https://agentclientprotocol.com/protocol/v2/draft/session-setup#replay-complete)",
+      "description": "Marks the end of the history replay requested by `session/resume`.\n\nThe Agent MUST send this marker exactly once per completed replay, after\nthe last replayed update and before the response, even for an empty replay.\nIt MUST NOT send the marker for `session/new`, when `replayFrom` is omitted\nor `null`, or when it cannot finish the replay.\n\nFrom the [start of replay](https://agentclientprotocol.com/protocol/v2/draft/session-setup#replay-complete),\nthe Agent MUST hold live updates for this session until it sends the marker\nor the error response. Earlier live updates can still be in flight.\n\nIf [resume fails](https://agentclientprotocol.com/protocol/v2/draft/session-setup#when-resume-fails)\nbefore the marker and the session was already active, the Agent MUST send\nheld updates in order after the error response. It MUST restore incomplete\nfields before sending live chunks or patches that depend on them.",
       "type": "object",
       "properties": {
         "_meta": {
@@ -9021,11 +9028,11 @@
       "required": ["cursorId"]
     },
     "SessionRewound": {
-      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nReports a rewind to a previously announced cursor (`session_rewound`).\n\nThe Agent MUST send this update for every rewind on each connection where\nthe session is active and the Client advertised `capabilities.session.rewind`.\nThis includes rewinds the Agent initiates. For `session/rewind`, the Agent\nMUST send the update before the success response.\n\nThe Client removes every entity after the cursor. It discards the named\ncursor and every cursor anchored to a removed entity. The Agent sends no\nseparate `cursor_update` for those cursors. After `session_rewound`, the\nAgent MUST NOT send updates for removed entities.\n\nSee [Applying a rewind](https://agentclientprotocol.com/protocol/v2/draft/session-rewind#applying-a-rewind).",
+      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nReports the position of a rewind (`session_rewound`).\n\nThe Agent MUST send this update for every rewind on each connection where\nthe session is active and the Client advertised `capabilities.session.rewind`.\nThis includes rewinds the Agent initiates. For `session/rewind`, the Agent\nMUST send the update before the success response.\n\nThe Client removes every entity after the cursor. If it can't place the\ncursor, it MUST NOT guess what to remove. It SHOULD request a full replay\nwith `session/resume` and `replayFrom` set to `{ \"type\": \"start\" }`.\n\nThe Client discards the named cursor and every cursor anchored to a removed\nentity. The Agent sends no separate `cursor_update` for those cursors and\nMUST NOT send further updates for removed entities.\n\nSee [Applying a rewind](https://agentclientprotocol.com/protocol/v2/draft/session-rewind#applying-a-rewind).",
       "type": "object",
       "properties": {
         "cursorId": {
-          "description": "The ID of the cursor at the rewind point.\n\nIf the Agent initiated the rewind, the cursor does not need to\nadvertise `capabilities.rewind`.",
+          "description": "The ID of the cursor at the rewind point.\n\nWhen the Agent initiates a rewind, it uses a cursor it announced for\nthis session, even if the cursor lacks `capabilities.rewind`.",
           "allOf": [
             {
               "$ref": "#/$defs/CursorId"
@@ -9310,7 +9317,7 @@
       }
     },
     "AuthStatusUpdateNotification": {
-      "description": "Notification the Agent sends when its authentication status changes.\n\nEach notification has the same fields as an `auth/status` result. It is a\ncomplete snapshot that replaces the status the Client holds for the\nwhole connection.\n\nAgents that advertise `auth.status` MAY send `auth/status_update` at any\ntime after `initialize`.\n\nAfter the first snapshot, the Agent SHOULD send an update only if the new\nsnapshot differs from the previous one. The previous snapshot is the\n`auth/status` result or `auth/status_update` notification the Agent sent\nmost recently on the same connection.\n\nSee protocol docs: [Status updates](https://agentclientprotocol.com/protocol/v2/draft/authentication#status-updates)",
+      "description": "Notification the Agent sends when its authentication status changes.\n\nEach notification has the same fields as an `auth/status` result. It is a\ncomplete snapshot that replaces the status the Client holds for the\nwhole connection.\n\nAgents that advertise `auth.status` MAY send `auth/status_update` at any\ntime after `initialize`. An update can repeat the status the Client already\nholds.\n\nSee protocol docs: [Status updates](https://agentclientprotocol.com/protocol/v2/draft/authentication#status-updates)",
       "type": "object",
       "properties": {
         "state": {
@@ -9351,7 +9358,7 @@
       }
     },
     "QuotaStatusUpdateNotification": {
-      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nNotification the Agent sends when its quota data changes.\n\nEach notification has the same fields as a `quota/status` result. It is a\ncomplete snapshot that replaces the quota data the Client holds for the\nwhole connection.\n\nAgents that advertise `quota` MAY send `quota/status_update` at any time\nafter `initialize`.\n\nThe Agent SHOULD NOT send `quota/status_update` if it would repeat the\nprevious quota snapshot. The previous snapshot is the `quota/status`\nresult or `quota/status_update` notification the Agent sent most recently\non the same connection.",
+      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nNotification the Agent sends when its quota data changes.\n\nEach notification has the same fields as a `quota/status` result. It is a\ncomplete snapshot that replaces the quota data the Client holds for the\nwhole connection.\n\nAgents that advertise `quota` MAY send `quota/status_update` at any time\nafter `initialize`. An update can repeat the data the Client already holds.",
       "type": "object",
       "properties": {
         "pools": {
@@ -9391,7 +9398,7 @@
       "type": "object",
       "properties": {
         "id": {
-          "description": "The request id used to correlate the matching response.",
+          "description": "The ID the receiver returns in its response.",
           "allOf": [
             {
               "$ref": "#/$defs/RequestId"
@@ -9572,7 +9579,7 @@
                 },
                 {
                   "title": "ResumeSessionRequest",
-                  "description": "Resumes an existing session.\n\nThe Agent resumes the session context so that the conversation\ncan continue. If `replayFrom` is set, the Agent replays\nretained conversation history before responding.",
+                  "description": "Resumes an existing session and optionally replays its retained history.",
                   "allOf": [
                     {
                       "$ref": "#/$defs/ResumeSessionRequest"
@@ -10271,9 +10278,13 @@
             "type": {
               "description": "Custom or future MCP server transport type.\n\nValues beginning with `_` are reserved for implementation-specific\nextensions. Unknown values that do not begin with `_` are reserved for\nfuture ACP variants.",
               "type": "string"
+            },
+            "name": {
+              "description": "A human-readable name for this MCP server.\n\nThe Client MUST give each server in `mcpServers` a unique `name`.\nThe Agent MUST reject duplicate names with `-32602` (Invalid params).",
+              "type": "string"
             }
           },
-          "required": ["type"],
+          "required": ["type", "name"],
           "not": {
             "anyOf": [
               {
@@ -10671,7 +10682,7 @@
       "x-method": "session/delete"
     },
     "ForkSessionRequest": {
-      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nParameters for [forking a session](https://agentclientprotocol.com/protocol/v2/draft/session-fork)\nwith an Agent that advertises `session.fork`.\n\nThe Agent MUST copy all of the source session's history before the fork\npoint and nothing after it. The Agent MUST NOT change the source session\nor invalidate its cursors as part of the fork.\n\nFor requests on the new session, the Agent MUST NOT accept a `cursorId`\nit issued only for the source session. If the same `cursorId` appears\nin both sessions, it identifies a separate cursor in each.",
+      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nParameters for [forking a session](https://agentclientprotocol.com/protocol/v2/draft/session-fork)\nwith an Agent that advertises `session.fork`.\n\nThe Agent MUST copy all of the source session's history before the fork\npoint and nothing after it. The Agent MUST NOT change the source session\nor invalidate its cursors as part of the fork.\n\nA fork has its own cursors. Even if both sessions use the same `cursorId`,\nthe Client waits for the fork's `cursor_update` before using that ID there.",
       "type": "object",
       "properties": {
         "sessionId": {
@@ -10683,7 +10694,7 @@
           ]
         },
         "cursorId": {
-          "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nThe ID of the cursor that marks the fork point. If the Agent accepts\na `cursorId`, it MUST fork at the cursor's original position, even if\nthe source session now contains later messages.\n\nOptional. Omitted and `null` are equivalent. The Agent MUST NOT reject\na request solely because it has no `cursorId`.\n\nWithout a `cursorId`, the Agent chooses the fork point and SHOULD use\nthe latest available position. When no work is running, this is the\nend of the history the Agent holds for the source session.\n\nClients SHOULD send a `cursorId` when they have a cursor that advertises\n`capabilities.fork` for the position they want.\nClients MUST only send the ID of a cursor that the Agent announced on the\nsource session and that currently advertises `capabilities.fork`. The Agent\nrejects any other ID with `-32602` (Invalid params).",
+          "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nThe ID of the cursor that marks the fork point. If the Agent accepts\na `cursorId`, it MUST fork at the cursor's original position, even if\nthe source session now contains later messages.\n\nOptional. Omitted and `null` are equivalent. The Agent MUST NOT reject\na request solely because it has no `cursorId`.\n\nWithout a `cursorId`, the Agent chooses the fork point and SHOULD use\nthe latest available position. When no work is running, this is the\nend of the history the Agent holds for the source session.\n\nClients MUST use only cursors announced for the source session that\ncurrently advertise `capabilities.fork`. When they have such a cursor\nat the desired position, they SHOULD send its ID.\n\nThe Agent MUST return `-32602` (Invalid params) for an\n[invalid cursor](https://agentclientprotocol.com/protocol/v2/draft/prompt-lifecycle#session-cursors-unstable).",
           "anyOf": [
             {
               "$ref": "#/$defs/CursorId"
@@ -10748,7 +10759,7 @@
       "x-method": "session/fork"
     },
     "RewindSessionRequest": {
-      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nRequests a rewind to a cursor in the active session (`session/rewind`).\n\nThe Agent removes the history after the cursor and keeps the same session ID.\nA rewind does not restore files or start new work. The Client can send\n`session/prompt` after the response to continue from the remaining history.\n\nBefore rewinding, the Agent MUST cancel any foreground work as if the\nClient had sent `session/cancel`. If a removed tool call or other entity\nstarted background work, the Agent MUST stop that work.\n\nThe Agent MUST send `session_rewound` before the success response.\nThe Client applies the rewind when it receives the update.\n\nThe Client advertises `capabilities.session.rewind` during initialization.\nThe Agent advertises `capabilities.rewind` on each cursor it accepts.\n\nSee [Session rewind](https://agentclientprotocol.com/protocol/v2/draft/session-rewind).",
+      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nRequests a rewind to a cursor in the active session (`session/rewind`).\n\nThe Agent removes the history after the cursor and keeps the same session ID.\nA rewind does not restore files or start new work. The Client can send\n`session/prompt` after the response to continue from the remaining history.\n\nBefore rewinding, the Agent MUST cancel any foreground work as if the\nClient had sent `session/cancel`. If a removed tool call or other entity\nstarted background work, the Agent MUST stop that work.\n\nThe Agent MUST send `session_rewound` before the success response.\nThe Client applies the rewind when it receives the update.\n\nThe Client advertises `capabilities.session.rewind` during initialization.\n\nSee [Session rewind](https://agentclientprotocol.com/protocol/v2/draft/session-rewind).",
       "type": "object",
       "properties": {
         "sessionId": {
@@ -10760,7 +10771,7 @@
           ]
         },
         "cursorId": {
-          "description": "The ID of the cursor at the desired position.\n\nClients MUST use a cursor that the Agent announced for this session\nand that currently advertises `capabilities.rewind`. The Agent MUST\nreject any other cursor with `-32602` (Invalid params).",
+          "description": "The ID of the cursor that marks the rewind point.\n\nClients MUST use only cursors announced for this session that\ncurrently advertise `capabilities.rewind`. The Agent MUST return\n`-32602` (Invalid params) for an [invalid cursor](https://agentclientprotocol.com/protocol/v2/draft/prompt-lifecycle#session-cursors-unstable).",
           "allOf": [
             {
               "$ref": "#/$defs/CursorId"
@@ -10917,7 +10928,7 @@
       "x-method": "session/set_title"
     },
     "ResumeSessionRequest": {
-      "description": "Request parameters for resuming an existing session.\n\nResumes an existing session and optionally replays retained conversation\nhistory according to `replayFrom`.",
+      "description": "Resumes an existing session and optionally replays its retained history.\n\nA [failed resume](https://agentclientprotocol.com/protocol/v2/draft/session-setup#when-resume-fails)\ndoes not change whether the session is active on this connection.",
       "type": "object",
       "properties": {
         "sessionId": {
@@ -10953,7 +10964,7 @@
           "x-deserialize-default-on-null": true
         },
         "replayFrom": {
-          "description": "Inclusive cursor describing where conversation replay begins.\n\nOptional. Omitted and `null` are equivalent, and the Agent MUST NOT replay\nprevious conversation history. Replay cursors are inclusive:\nreplay includes the position identified by the cursor. Supplying\n`{ \"type\": \"start\" }` means the Agent MUST replay all retained\nconversation history before responding.\n\nAgents MUST reject unsupported cursor types or malformed cursor values\nwith `-32602` (Invalid params), rather than substituting another cursor\nor resuming without replay.",
+          "description": "Inclusive cursor for the first history entry to replay.\n\nOptional. If omitted or `null`, the Agent MUST NOT replay history.\nFor `{ \"type\": \"start\" }`, the Agent MUST replay all retained history\nbefore returning a successful response.\n\nThe Agent MUST reject an unsupported or malformed cursor with\n`-32602` (Invalid params). It MUST NOT change the cursor or skip replay.",
           "anyOf": [
             {
               "$ref": "#/$defs/ReplayFrom"
@@ -10975,7 +10986,7 @@
           ]
         },
         "configOptions": {
-          "description": "Initial values for the resumed session's configuration options.\n\nClients MUST NOT send `configOptions` unless the Agent advertises `session.options`.\nIf a Client includes this field, it MUST send an array. Omit the field or\nsend `[]` to keep the session's restored values.\n\nThe Agent MUST reject the request with `-32602` (Invalid params) for a\nmalformed entry, a duplicate `configId`, or a value `type` it does not support.\nThese checks apply even when the `configId` is unknown.\n\nIf the request passes these checks, the Agent applies the entries in order.\nIt MUST ignore an entry if the `configId` is unknown, the option expects a\ndifferent value type, or the option does not accept the value at that point.\n\nThe Agent applies the entries to the restored configuration before it replays\nhistory for `replayFrom` and before it responds.\n\nThe Agent MUST return the session's current option values in `configOptions`.\nIt SHOULD NOT send `config_option_update` notifications for these entries on\nthe requesting connection. If the session is active on other connections,\nthe Agent SHOULD send `config_option_update` on those connections.",
+          "description": "Initial values for the resumed session's configuration options.\n\nClients MUST NOT send `configOptions` unless the Agent advertises `session.options`.\nIf a Client includes this field, it MUST send an array. Omit the field or\nsend `[]` to keep the session's restored values.\n\nThe Agent MUST reject the request with `-32602` (Invalid params) for a\nmalformed entry, a duplicate `configId`, or a value `type` it does not support.\nThese checks apply even when the `configId` is unknown.\n\nIf the request passes these checks, the Agent applies the entries in order.\nIt MUST ignore an entry if the `configId` is unknown, the option expects a\ndifferent value type, or the option does not accept the value at that point.\n\nThe Agent applies the entries to the restored configuration before it replays\nhistory for `replayFrom` and before it responds.\n\nOn success, the Agent MUST return the current values in `configOptions`\nand SHOULD NOT send `config_option_update` for these entries on this connection.\nIf the resume fails and the session stays active, the Agent SHOULD send\na `config_option_update` for any changes that took effect. In either case,\nit SHOULD report changes on other active connections with `config_option_update`.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/InitialSessionConfigOption"
@@ -11266,7 +11277,7 @@
           "minItems": 1
         },
         "idempotencyKey": {
-          "description": "Identifies one prompt submission within this session.\n\nOptional. Omitted and `null` are equivalent and mean no key. The Agent then handles\nthe prompt without duplicate detection.\n\nThe Client generates the key and sends the same key on every attempt for the same\nsubmission. Agents that advertise `capabilities.session` MUST support the key.\nA retry of a recorded insertion returns the original `messageId` without inserting\nanother message.\n\nThe Agent MUST recognize the key for as long as it retains the message, including\nacross connections and Agent restarts. For a live-only message, it MUST recognize\nthe key while the session stays active on a connection. A retry with a forgotten\nkey is a new submission, even immediately after reconnecting. If a duplicate\nwould matter and the Client cannot rule it out, it SHOULD NOT retry automatically.\n\nWhen present, the value is an opaque, case-sensitive string of 1 to 255 characters.\nAgents MUST reject any other value with `-32602` (Invalid params) and MUST NOT treat\nit as omitted.\n\nSee protocol docs: [Retrying a prompt](https://agentclientprotocol.com/protocol/v2/draft/prompt-lifecycle#retrying-a-prompt)",
+          "description": "Identifies one prompt submission within this session.\n\nOptional. Omitted and `null` are equivalent and disable duplicate detection.\nA key is an opaque, case-sensitive string of 1 to 255 characters. Agents MUST\nreject invalid keys with `-32602` (Invalid params) and MUST NOT treat them as omitted.\n\nAgents that advertise `capabilities.session` MUST support the key. The Client\ngenerates one key per submission and reuses it on every retry. A retry of a\nrecorded insertion returns the original `messageId` without inserting another message.\n\nThe Agent MUST recognize the key for as long as it retains the message, even across\nconnections and restarts. For a live-only message, the Agent MUST recognize the key\nwhile the session stays active on the connection.\n\nA retry with a forgotten key counts as a new submission. The Agent MUST assign a\nnew `messageId` if it inserts the prompt again. The Client SHOULD NOT retry\nautomatically if a duplicate would matter and it cannot rule one out.\n\nSee protocol docs: [Retrying a prompt](https://agentclientprotocol.com/protocol/v2/draft/prompt-lifecycle#retrying-a-prompt)",
           "anyOf": [
             {
               "$ref": "#/$defs/IdempotencyKey"
@@ -11302,7 +11313,7 @@
           "type": "object",
           "properties": {
             "id": {
-              "description": "The id of the request this response answers.",
+              "description": "The ID of the request this response answers.",
               "allOf": [
                 {
                   "$ref": "#/$defs/RequestId"
@@ -11359,13 +11370,15 @@
           "type": "object",
           "properties": {
             "id": {
-              "description": "The id of the request this response answers.\n\nRequired. `null` only when the request's id could not be determined, such as\nfor a parse error or an invalid request.",
+              "description": "The ID of the request this response answers.\n\nRequired. Use `null` only when the receiver cannot determine a valid\nrequest ID, for example after a parse error.",
               "anyOf": [
                 {
                   "title": "Number",
                   "description": "A numeric request ID.",
                   "type": "integer",
-                  "format": "int64"
+                  "format": "int64",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
                 },
                 {
                   "title": "Str",
@@ -11860,7 +11873,7 @@
       "type": "object",
       "properties": {
         "requestId": {
-          "description": "The ID of the request to cancel: a request that the sender of this notification issued.\nReceivers match it only against requests they received from that sender.",
+          "description": "The ID of the request to cancel, with its original value and type.\nThe receiver matches it only against requests from the sender.",
           "allOf": [
             {
               "$ref": "#/$defs/RequestId"
@@ -11883,7 +11896,7 @@
       "type": "object",
       "properties": {
         "id": {
-          "description": "The request id used to correlate the matching response.",
+          "description": "The ID the receiver returns in its response.",
           "allOf": [
             {
               "$ref": "#/$defs/RequestId"
@@ -11970,7 +11983,7 @@
           "type": "object",
           "properties": {
             "id": {
-              "description": "The id of the request this response answers.",
+              "description": "The ID of the request this response answers.",
               "allOf": [
                 {
                   "$ref": "#/$defs/RequestId"
@@ -12009,13 +12022,15 @@
           "type": "object",
           "properties": {
             "id": {
-              "description": "The id of the request this response answers.\n\nRequired. `null` only when the request's id could not be determined, such as\nfor a parse error or an invalid request.",
+              "description": "The ID of the request this response answers.\n\nRequired. Use `null` only when the receiver cannot determine a valid\nrequest ID, for example after a parse error.",
               "anyOf": [
                 {
                   "title": "Number",
                   "description": "A numeric request ID.",
                   "type": "integer",
-                  "format": "int64"
+                  "format": "int64",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
                 },
                 {
                   "title": "Str",

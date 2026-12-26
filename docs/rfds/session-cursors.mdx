@@ -159,10 +159,14 @@ Clients show actions on entities, and an anchor stays correct when the session c
 
 These rules apply to every method that accepts a cursor:
 
-- Clients **MUST** only pass a cursor that the Agent announced on that session and that currently advertises the capability for the method.
+- Clients **MUST** use only cursors that the Agent announced for the requested session and that currently advertise the method's capability.
 - Clients **MUST** pass the `cursorId`. They **MUST NOT** pass the anchor's entity ID in its place.
-- The Agent **MUST** reject the request with `-32602` (Invalid params) when it did not issue the `cursorId` for that session, when it no longer accepts the cursor, or when the cursor does not support that method. It **MUST NOT** act at a different position, and it **MUST NOT** handle the request as if the `cursorId` had been omitted.
+- The Agent **MUST** reject the request with `-32602` (Invalid params) if the cursor does not identify a position in that session, is no longer valid, or does not support the method. It **MUST NOT** use a different position. It **MUST NOT** treat an invalid `cursorId` as omitted.
 - Proxies and conductors forward `cursorId` values unchanged in `cursor_update` notifications and in requests.
+
+An Agent can validate a `cursorId` against the session's stored history without tracking which cursors it announced.
+
+For example, a fork copies messages A and B but leaves out C. The Agent can recognize the same `cursorId` before B in both sessions. The Client still needs the fork's own `cursor_update` before using that ID there. The cursor after C is invalid in the fork.
 
 ### What each method defines
 
@@ -359,7 +363,8 @@ A fork-specific `forkPoint` update was considered in [PR #629](https://github.co
 
 ## Revision history
 
-- 2026-12-22: Moved to Preview together with [session fork](./session-fork.mdx). `cursor_update` and the v1 `session.cursors` Client capability remain unstable. Replaced the plan with the implementations. Closed two open questions. v1 keeps the anchoring described in [Differences in v1](#differences-in-v1), and an invalid `cursorId` gets `-32602` with no error code or `data` of its own.
+- 2026-12-26: Moved to Preview together with [session fork](./session-fork.mdx). `cursor_update` and the v1 `session.cursors` Client capability remain unstable. Replaced the plan with the implementations. Closed two open questions. v1 keeps the anchoring described in [Differences in v1](#differences-in-v1), and an invalid `cursorId` gets `-32602` with no error code or `data` of its own.
+- 2026-12-23: Clarified how Agents can validate cursors from stored history.
 - 2026-12-16: Kept `session/fork` at a cursor in both versions. [Session rewind](./session-rewind.mdx#why-only-v2) is v2-only because several live prompts can share an anchor.
 - 2026-12-11: Linked the [session rewind RFD](./session-rewind.mdx), which proposes `session/rewind` at a cursor. It leaves file restore as an open question.
 - 2026-11-20: The v1 `session_message` anchor no longer needs `unstable_subagents`. Subagent Sessions moved to Completed and the feature flag was removed.

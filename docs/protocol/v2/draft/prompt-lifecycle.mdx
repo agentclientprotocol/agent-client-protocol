@@ -229,7 +229,7 @@ A `state_update` can include a `background` list when the state is `running`, `r
 - **The Agent re-sends the state when the list changes.** When background work starts or ends, the Agent **SHOULD** send a repeated `state_update` with the current state and the updated list. A repeated snapshot is not a [state transition](#state-transitions), and a repeated `idle` is not a new completion.
 - **First appearance.** Before the first snapshot that lists an item, the Agent **MUST** send a `terminal_update` for a terminal, a `tool_call_update` for a tool call, or a `subagent_update` for a child session.
 - **Ongoing work.** The Agent **MUST** keep a listed terminal or tool call in each new `background` list until the work ends or moves to the foreground. This includes `pending` and `paused` tool calls.
-- **Moving to the foreground.** While foreground work waits for a terminal, tool call, or child session, the Agent leaves that item out of `background`. If the work continues independently after the wait, the Agent lists it again.
+- **Moving to the foreground.** While foreground work waits for a terminal, tool call, or child session, the Agent leaves that item out of `background`. This applies to a child session even if it has background work of its own. If the work continues independently after the wait, the Agent lists it again.
 - **Completion.** When a listed terminal exits or a listed tool call ends, the Agent **MUST** report the outcome before the snapshot that removes the item. For a terminal, the Agent sends a `terminal_update` with `exitStatus`. For a tool call, the Agent sends a `tool_call_update` with the [final status](/protocol/v2/draft/tool-calls#status).
 - **Known follow-up work is reported with the removal.** When finished background work starts new foreground work and the Agent knows this when it removes the item, the Agent **SHOULD** report `running` in the same snapshot that removes the item, or earlier. If the previous foreground work is being [cancelled](#cancellation), the follow-up waits for `idle` with `stopReason: "cancelled"`. An Agent that only learns of the follow-up later, for example because the underlying agent decides after the work ends, reports `running` when that work starts. Clients cover that gap with the grace period described below.
 - **Each piece of work is listed once.** The Agent lists a background process as a terminal. If that process is the only remaining work for a tool call, the Agent **MUST NOT** also list the call.
@@ -485,20 +485,21 @@ The Agent looks the key up in the session:
 | A prompt with this key that is not inserted yet, such as a [held prompt](#prompts-during-active-work) | Doesn't hold a second prompt. Answers this request when it answers the first one, with the same outcome. |
 
 - **A recognized insertion.** The Agent returns the original `messageId` without inserting another message or starting a second round of work. Whether it continues work that stopped before it finished is up to the Agent. The Client learns the session's current activity from live updates or from the [`session/resume` snapshot](/protocol/v2/draft/session-setup#current-state-synchronization).
-- **Errors leave the key unused.** An error response to `session/prompt` means the message was not inserted. The Agent records nothing, and the Client can send the same prompt with the same key again.
+- **Failed insertions.** If the Agent rejects a new submission before insertion, the key stays unused. The Client can retry with the same prompt and key.
 - **A reused key.** The Agent **MUST NOT** insert a second message for a key it has recorded. If a request carries a recorded key with a different prompt, the Agent either answers as for a retry or, if it notices the difference, rejects the request with `-32602`. Agents are not required to compare prompts. After such a `-32602`, the key stays recorded for the first prompt.
 - **Cancelling.** An Agent that honors [`$/cancel_request`](/protocol/v2/draft/cancellation) for any pending request with the key withdraws the prompt if it is not inserted yet. It then answers every pending request for that key with `-32800`. `session/cancel` and `session/close` answer held prompts as described in [Prompts during active work](#prompts-during-active-work).
 - **Keys stay private.** The Agent doesn't echo keys in session updates, `session/list` results, or replayed history. A key is not a credential. It only has meaning in a session the caller can already prompt.
 
 A key is scoped to the session named by `sessionId`. The same key string in another session names an unrelated submission. This includes a session that `session/fork` creates from this one.
 
-Key retention depends on whether the Agent keeps the inserted message:
+How long the Agent recognizes a key depends on whether it keeps the message.
 
-- For a prompt whose inserted message the Agent retains, the Agent **MUST** recognize the key for as long as it retains the message. This holds across connections and Agent restarts.
-- For a prompt whose message the Agent doesn't retain, such as a [locally handled command](/protocol/v2/draft/slash-commands#running-commands), the Agent **MUST** recognize the key while the session stays active on a connection. After that it **MAY** forget it.
-- Once these retention requirements end, the Agent **MAY** forget the key. A prompt with a forgotten key is a new submission.
+- The Agent **MUST** recognize the key for as long as it retains the message, even across connections and Agent restarts.
+- If the Agent does not retain the message, as with some [locally handled commands](/protocol/v2/draft/slash-commands#running-commands), it **MUST** recognize the key while the session stays active on the connection.
 
-Agents **SHOULD** store the key in the same step as the message, for example by deriving the message's ID from the key with a one-way function such as UUIDv5. If a restart loses a message that was never written to the stored session, the key is lost with it, and the retry inserts the message.
+After that period, the Agent **MAY** forget the key. A retry with a forgotten key counts as a new submission. The Agent **MUST** assign a new `messageId` if it inserts the prompt again.
+
+Agents **SHOULD** store the key and message in the same step. For example, an Agent can store a hash of `sessionId` and `idempotencyKey` alongside the message to look up its `messageId` on retry. Using the hash alone as the ID would reuse it after the Agent forgets the key.
 
 On a new connection, the Client calls `initialize` and `session/resume` before retrying. A successful resume, with or without replay, does not tell the Client which keys survived a close or disconnect. For example, the Agent can run a live-only command and lose the connection before its response arrives. If it forgets the key, even an immediate retry can run that command again.
 
@@ -1031,9 +1032,11 @@ The Client **MUST NOT** guess a place for such a cursor. A
 
 A method that accepts a cursor takes its `cursorId`:
 
-- Clients **MUST** only pass a cursor that the Agent announced on that session and that currently advertises the capability for the method.
+- Clients **MUST** use only cursors that the Agent announced for the requested session and that currently advertise the method's capability.
 - Clients **MUST** pass the `cursorId`. They **MUST NOT** pass the anchor's entity ID in its place.
-- The Agent **MUST** reject the request with `-32602` (Invalid params) when it did not issue the `cursorId` for that session, when it no longer accepts the cursor, or when the cursor does not support that method. It **MUST NOT** act at a different position, and it **MUST NOT** handle the request as if the `cursorId` had been omitted.
+- The Agent **MUST** reject the request with `-32602` (Invalid params) if the cursor does not identify a position in that session, is no longer valid, or does not support the method. It **MUST NOT** use a different position. It **MUST NOT** treat an invalid `cursorId` as omitted.
+
+An Agent can validate a `cursorId` against the session's stored history without tracking which cursors it announced.
 
 A cursor belongs to its session, not to a connection or a Client. It stays valid
 until the Agent invalidates it. The end of a connection, `session/close`, and `session/resume` do not
@@ -1433,7 +1436,7 @@ model call, permission request, or elicitation.
 For exposed [subagents](/protocol/v2/draft/subagents#work-state), Agents **SHOULD** also mirror the same snapshot in the
 immediate parent's `subagent_update.state`. This keeps the parent's roster and
 the child's own stream informed about one logical state. Duplicate snapshots
-do not represent additional work or usage.
+do not represent additional work.
 
 <ResponseField name="running">Foreground work is in progress.</ResponseField>
 
@@ -1502,7 +1505,7 @@ alone does not justify it, but foreground work that starts blocked **MAY** repor
 it directly without an artificial `running` first.
 
 Agents **MAY** repeat current-state snapshots. Clients **MUST** apply them
-idempotently: repeats do not start new work, end additional work, or add usage
+idempotently: repeats do not start new work or end additional work
 again. Repeated or resume idle snapshots may carry the last stop reason for
 context, without creating a new completion or cancellation.
 

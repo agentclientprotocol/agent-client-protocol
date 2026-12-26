@@ -172,12 +172,8 @@ pub enum SessionUpdate {
     CompactionSummaryChunk(CompactionSummaryChunk),
     /// Marks the end of this session's history replay.
     ///
-    /// Once the Agent receives `session/resume` with a `replayFrom` cursor,
-    /// it MUST hold live updates for this session until it sends `replay_complete`.
-    ///
-    /// If the session is already active on the connection, the Client can
-    /// still receive a live update while waiting for the marker. The Agent
-    /// sent that update before it received the request.
+    /// The [marker](https://agentclientprotocol.com/protocol/v2/session-setup#replay-complete)
+    /// confirms that replay finished even if `session/resume` later fails.
     #[cfg_attr(feature = "schemars", schemars(extend("x-state" = {})))]
     ReplayComplete(ReplayComplete),
     /// **UNSTABLE**
@@ -1594,17 +1590,20 @@ fn other_cursor_anchor_schema(schema: &mut Schema) {
 ///
 /// This capability is not part of the spec yet, and may be removed or changed at any point.
 ///
-/// Reports a rewind to a previously announced cursor (`session_rewound`).
+/// Reports the position of a rewind (`session_rewound`).
 ///
 /// The Agent MUST send this update for every rewind on each connection where
 /// the session is active and the Client advertised `capabilities.session.rewind`.
 /// This includes rewinds the Agent initiates. For `session/rewind`, the Agent
 /// MUST send the update before the success response.
 ///
-/// The Client removes every entity after the cursor. It discards the named
-/// cursor and every cursor anchored to a removed entity. The Agent sends no
-/// separate `cursor_update` for those cursors. After `session_rewound`, the
-/// Agent MUST NOT send updates for removed entities.
+/// The Client removes every entity after the cursor. If it can't place the
+/// cursor, it MUST NOT guess what to remove. It SHOULD request a full replay
+/// with `session/resume` and `replayFrom` set to `{ "type": "start" }`.
+///
+/// The Client discards the named cursor and every cursor anchored to a removed
+/// entity. The Agent sends no separate `cursor_update` for those cursors and
+/// MUST NOT send further updates for removed entities.
 ///
 /// See [Applying a rewind](https://agentclientprotocol.com/protocol/v2/draft/session-rewind#applying-a-rewind).
 #[cfg(feature = "unstable_session_rewind")]
@@ -1617,8 +1616,8 @@ fn other_cursor_anchor_schema(schema: &mut Schema) {
 pub struct SessionRewound {
     /// The ID of the cursor at the rewind point.
     ///
-    /// If the Agent initiated the rewind, the cursor does not need to
-    /// advertise `capabilities.rewind`.
+    /// When the Agent initiates a rewind, it uses a cursor it announced for
+    /// this session, even if the cursor lacks `capabilities.rewind`.
     pub cursor_id: CursorId,
     /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
     /// metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
@@ -1657,20 +1656,19 @@ impl SessionRewound {
 
 /// Marks the end of the history replay requested by `session/resume`.
 ///
-/// The Agent MUST send this exactly once on a session for each `session/resume` request
-/// with a `replayFrom` cursor, after the last replayed update for that session
-/// and before the response, even for an empty replay. After receiving the
-/// request, the Agent MUST hold live updates for the session during replay.
-/// If the session is already active on the connection, a live update the Agent
-/// sent earlier can still arrive after the Client sends the request. The marker
-/// signals the end of the requested replay, not its start. A full replay covers
-/// all the history the Agent retained for that session.
+/// The Agent MUST send this marker exactly once per completed replay, after
+/// the last replayed update and before the response, even for an empty replay.
+/// It MUST NOT send the marker for `session/new`, when `replayFrom` is omitted
+/// or `null`, or when it cannot finish the replay.
 ///
-/// The Agent MUST NOT send it when `replayFrom` is omitted or `null`, or when
-/// it cannot finish the replay. A replay that ends without it and without a
-/// successful response is truncated.
+/// From the [start of replay](https://agentclientprotocol.com/protocol/v2/session-setup#replay-complete),
+/// the Agent MUST hold live updates for this session until it sends the marker
+/// or the error response. Earlier live updates can still be in flight.
 ///
-/// See protocol docs: [Replay Complete](https://agentclientprotocol.com/protocol/v2/session-setup#replay-complete)
+/// If [resume fails](https://agentclientprotocol.com/protocol/v2/session-setup#when-resume-fails)
+/// before the marker and the session was already active, the Agent MUST send
+/// held updates in order after the error response. It MUST restore incomplete
+/// fields before sending live chunks or patches that depend on them.
 #[serde_as]
 #[skip_serializing_none]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -2417,9 +2415,9 @@ impl UsageUpdate {
 /// responses for work that has already ended rather than use them to resume it.
 ///
 /// A new session defaults to idle until a state update reports otherwise.
-/// Resume MUST send a current-state snapshot after any replay and before its
-/// response. The snapshot reports foreground state after resuming.
-/// The response alone does not imply idle.
+/// The Agent MUST send a snapshot of the current foreground state after any
+/// replay and before a successful `session/resume` response. The response
+/// alone does not imply idle.
 /// Repeated snapshots are idempotent, not additional work or completions.
 /// A repeated state may carry updated information without another state transition.
 /// The Agent MUST report `idle` when no foreground activity remains. Completing

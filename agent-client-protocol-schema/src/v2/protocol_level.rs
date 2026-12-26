@@ -15,8 +15,8 @@ use crate::IntoOption;
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
 pub struct CancelRequestNotification {
-    /// The ID of the request to cancel: a request that the sender of this notification issued.
-    /// Receivers match it only against requests they received from that sender.
+    /// The ID of the request to cancel, with its original value and type.
+    /// The receiver matches it only against requests from the sender.
     pub request_id: RequestId,
     /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
     /// metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
@@ -31,7 +31,7 @@ pub struct CancelRequestNotification {
 }
 
 impl CancelRequestNotification {
-    /// Builds [`CancelRequestNotification`] with the required notification fields set. Optional fields start unset or empty.
+    /// Creates a cancellation notification for a request you sent.
     #[must_use]
     pub fn new(request_id: impl Into<RequestId>) -> Self {
         Self {

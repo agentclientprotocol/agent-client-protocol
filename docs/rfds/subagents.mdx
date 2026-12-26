@@ -792,7 +792,7 @@ roster and the child's own stream carry the information.
 
 These are two reports of one logical child state, not independent lifecycles.
 Mirrored reports use the same `StateUpdate` snapshot and are idempotent: a
-second copy does not represent additional work, completion, or token usage.
+second copy does not represent additional work or completion.
 Copies of a transition precede later transitions on either path, so a delayed
 mirror cannot overwrite newer state.
 
@@ -1210,7 +1210,7 @@ cost is the Agent's total for the whole tree. A descendant's cost can reach its
 ancestors later, for example once the descendant's work stops. A session
 without children reports its own cost as before, so this changes nothing for
 v1 Agents that do not announce children. See
-[Why does a session's cost include its descendants?](#why-does-a-sessions-cost-include-its-descendants)
+[Why does a session's cost include its descendants?](#why-does-a-session%E2%80%99s-cost-include-its-descendants)
 
 Cost reporting remains optional for parents and children. A child without a
 reported cost has an unknown cost, not zero.
@@ -1246,12 +1246,12 @@ these differences:
   stream and mirrors the same state in the parent association. V1 uses only
   the parent-carried snapshot. Both describe the child's ordinary foreground
   work, not a separate subagent lifecycle.
-- **Resume with replay.** Available child history is replayed best-effort
-  through `session/resume` with `replayFrom: { "type": "start" }`, not
-  `session/load`. Each child that the Agent announces during that request
-  gets its own `replay_complete` update on its own `sessionId`, after its last
-  replayed update. Live updates and requests for the child follow it. See the
-  [v2 Replay Complete Signal RFD](./v2/session-replay-complete.mdx#subagent-sessions).
+- **Resume with replay.** The Agent replays available child history on a
+  best-effort basis through `session/resume` with `replayFrom: { "type": "start" }`.
+  When it finishes replaying an announced child, it sends `replay_complete` on
+  that child's `sessionId`. For live updates and requests, see the
+  [v2 Replay Complete Signal RFD](./v2/session-replay-complete.mdx#subagent-sessions)
+  and [When resume fails](/protocol/v2/session-setup#when-resume-fails).
 - **Freshness boundary.** In v2, the parent's `replay_complete` is the
   freshness boundary for a child's work state and capabilities, not the
   response. A `subagent_update` belongs to the parent session. During a
@@ -1403,7 +1403,7 @@ implementation of child routing or the replay freshness boundary.
   ID, use distinct message IDs, and allow `running → idle → running`.
 - Mirror v2 child work state to the parent association. Verify that both
   streams converge on the same state and duplicate snapshots do not count
-  work completion or usage twice.
+  work completion twice.
 - Report child configuration after announcement, then change its model or
   reasoning level between assignments. Verify that complete snapshots replace
   the displayed configuration, missing values are not inherited from the parent,

@@ -80,7 +80,7 @@ In ACP v1, `plan_update` and `plan_removed` require the Client's `plan` capabili
 
 In ACP v2, the [v2 Plan Variants RFD](/rfds/v2/plan-variants) replaced the legacy `plan` update with `plan_update` and removed the `plan` capability. This RFD adds `markdown` alongside `items` and adds `plan_removed` to the v2 baseline. None of these operations require a Client capability in v2.
 
-V2 Clients that don't know a plan type accept it through the unknown plan-content fallback. It still replaces the plan with that `planId`, so the Client stops showing the previous content. Older v2 Clients accept `plan_removed` through the unknown session-update fallback but may not act on it. To clear the plan for them too, Agents can first send an `items` update with the same `planId` and `entries: []`.
+V2 Clients that don't know a plan type accept it through the unknown plan-content fallback. It still replaces the plan with that `planId`, so the Client stops showing the previous content.
 
 ## Shiny future
 
@@ -209,3 +209,4 @@ When the plan is cancelled, for example when the user rejects it or the Agent ab
 - 2026-11-13: Removed the `file` plan type. `markdown` plans carry an optional absolute `path` to the plan file instead
 - 2026-11-17: Moved to Preview. Updated implementation references, added Delta, and clarified v1 capability gating and v2 fallback behavior. Plan operations remain unstable
 - 2026-11-20: Moved to Completed. Stabilized plan operations for opt-in v1 Clients and in the v2 baseline. Updated the Codex adapter's checklist removal behavior for v2.8.0.
+- 2026-12-23: Removed the advice to empty a plan before removing it. `plan_removed` is in the v2 baseline, so every v2 Client accepts it.

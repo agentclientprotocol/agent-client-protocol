@@ -850,9 +850,8 @@ The Agent MUST copy all of the source session's history before the fork
 point and nothing after it. The Agent MUST NOT change the source session
 or invalidate its cursors as part of the fork.
 
-For requests on the new session, the Agent MUST NOT accept a `cursorId`
-it issued only for the source session. If the same `cursorId` appears
-in both sessions, it identifies a separate cursor in each.
+A fork has its own cursors. Even if both sessions use the same `cursorId`,
+the Client waits for the fork's `cursor_update` before using that ID there.
 
 **Type:** Object
 
@@ -912,11 +911,12 @@ Without a `cursorId`, the Agent chooses the fork point and SHOULD use
 the latest available position. When no work is running, this is the
 end of the history the Agent holds for the source session.
 
-Clients SHOULD send a `cursorId` when they have a cursor that advertises
-`capabilities.fork` for the position they want.
-Clients MUST only send the ID of a cursor that the Agent announced on the
-source session and that currently advertises `capabilities.fork`. The Agent
-rejects any other ID with `-32602` (Invalid params).
+Clients MUST use only cursors announced for the source session that
+currently advertise `capabilities.fork`. When they have such a cursor
+at the desired position, they SHOULD send its ID.
+
+The Agent MUST return `-32602` (Invalid params) for an
+[invalid cursor](https://agentclientprotocol.com/protocol/v2/draft/prompt-lifecycle#session-cursors-unstable).
 
 </ResponseField>
 <ResponseField name="cwd" type={<a href="#absolutepath">AbsolutePath</a>} required>
@@ -1347,23 +1347,21 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/d
 <ResponseField name="idempotencyKey" type={<><span><a href="#idempotencykey">IdempotencyKey</a></span><span> | null</span></>} >
   Identifies one prompt submission within this session.
 
-Optional. Omitted and `null` are equivalent and mean no key. The Agent then handles
-the prompt without duplicate detection.
+Optional. Omitted and `null` are equivalent and disable duplicate detection.
+A key is an opaque, case-sensitive string of 1 to 255 characters. Agents MUST
+reject invalid keys with `-32602` (Invalid params) and MUST NOT treat them as omitted.
 
-The Client generates the key and sends the same key on every attempt for the same
-submission. Agents that advertise `capabilities.session` MUST support the key.
-A retry of a recorded insertion returns the original `messageId` without inserting
-another message.
+Agents that advertise `capabilities.session` MUST support the key. The Client
+generates one key per submission and reuses it on every retry. A retry of a
+recorded insertion returns the original `messageId` without inserting another message.
 
-The Agent MUST recognize the key for as long as it retains the message, including
-across connections and Agent restarts. For a live-only message, it MUST recognize
-the key while the session stays active on a connection. A retry with a forgotten
-key is a new submission, even immediately after reconnecting. If a duplicate
-would matter and the Client cannot rule it out, it SHOULD NOT retry automatically.
+The Agent MUST recognize the key for as long as it retains the message, even across
+connections and restarts. For a live-only message, the Agent MUST recognize the key
+while the session stays active on the connection.
 
-When present, the value is an opaque, case-sensitive string of 1 to 255 characters.
-Agents MUST reject any other value with `-32602` (Invalid params) and MUST NOT treat
-it as omitted.
+A retry with a forgotten key counts as a new submission. The Agent MUST assign a
+new `messageId` if it inserts the prompt again. The Client SHOULD NOT retry
+automatically if a duplicate would matter and it cannot rule one out.
 
 See protocol docs: [Retrying a prompt](https://agentclientprotocol.com/protocol/v2/draft/prompt-lifecycle#retrying-a-prompt)
 
@@ -1417,31 +1415,28 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/d
 
 </ResponseField>
 <ResponseField name="messageId" type={<a href="#messageid">MessageId</a>} required>
-  Identifies the user message inserted into the ACP conversation.
+  Required, non-null ID of the inserted user message.
 
-Required and non-null. Omission and explicit `null` are both invalid.
+Within a session, the Agent MUST assign a distinct ID to each insertion, even
+for identical input. A recognized retry returns the original ID.
 
-The corresponding user-message session update carries this same identifier and may arrive
-before or after this response. Agents MUST echo the message during the live session, but are
-not required to retain it. If retained and replayed, the message keeps this identifier.
+The Agent MUST report the message live with this ID. Updates can arrive before
+or after the response. The Agent need not retain the message. If the Agent
+replays the message, it MUST use the same ID.
 
 </ResponseField>
 
 <a id="session-resume"></a>
 ### <span class="font-mono">session/resume</span>
 
-Resumes an existing session.
-
-The Agent resumes the session context so that the conversation
-can continue. If `replayFrom` is set, the Agent replays
-retained conversation history before responding.
+Resumes an existing session and optionally replays its retained history.
 
 #### <span class="font-mono">ResumeSessionRequest</span>
 
-Request parameters for resuming an existing session.
+Resumes an existing session and optionally replays its retained history.
 
-Resumes an existing session and optionally replays retained conversation
-history according to `replayFrom`.
+A [failed resume](https://agentclientprotocol.com/protocol/v2/draft/session-setup#when-resume-fails)
+does not change whether the session is active on this connection.
 
 **Type:** Object
 
@@ -1482,10 +1477,11 @@ different value type, or the option does not accept the value at that point.
 The Agent applies the entries to the restored configuration before it replays
 history for `replayFrom` and before it responds.
 
-The Agent MUST return the session's current option values in `configOptions`.
-It SHOULD NOT send `config_option_update` notifications for these entries on
-the requesting connection. If the session is active on other connections,
-the Agent SHOULD send `config_option_update` on those connections.
+On success, the Agent MUST return the current values in `configOptions`
+and SHOULD NOT send `config_option_update` for these entries on this connection.
+If the resume fails and the session stays active, the Agent SHOULD send
+a `config_option_update` for any changes that took effect. In either case,
+it SHOULD report changes on other active connections with `config_option_update`.
 
 </ResponseField>
 <ResponseField name="cwd" type={<a href="#absolutepath">AbsolutePath</a>} required>
@@ -1504,17 +1500,14 @@ NOT restore servers from earlier requests.
 
 </ResponseField>
 <ResponseField name="replayFrom" type={<><span><a href="#replayfrom">ReplayFrom</a></span><span> | null</span></>} >
-  Inclusive cursor describing where conversation replay begins.
+  Inclusive cursor for the first history entry to replay.
 
-Optional. Omitted and `null` are equivalent, and the Agent MUST NOT replay
-previous conversation history. Replay cursors are inclusive:
-replay includes the position identified by the cursor. Supplying
-`{ "type": "start" }` means the Agent MUST replay all retained
-conversation history before responding.
+Optional. If omitted or `null`, the Agent MUST NOT replay history.
+For `{ "type": "start" }`, the Agent MUST replay all retained history
+before returning a successful response.
 
-Agents MUST reject unsupported cursor types or malformed cursor values
-with `-32602` (Invalid params), rather than substituting another cursor
-or resuming without replay.
+The Agent MUST reject an unsupported or malformed cursor with
+`-32602` (Invalid params). It MUST NOT change the cursor or skip replay.
 
 </ResponseField>
 <ResponseField name="sessionId" type={<a href="#sessionid">SessionId</a>} required>
@@ -1603,7 +1596,6 @@ The Agent MUST send `session_rewound` before the success response.
 The Client applies the rewind when it receives the update.
 
 The Client advertises `capabilities.session.rewind` during initialization.
-The Agent advertises `capabilities.rewind` on each cursor it accepts.
 
 See [Session rewind](https://agentclientprotocol.com/protocol/v2/draft/session-rewind).
 
@@ -1620,11 +1612,11 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/d
 
 </ResponseField>
 <ResponseField name="cursorId" type={<a href="#cursorid">CursorId</a>} required>
-  The ID of the cursor at the desired position.
+  The ID of the cursor that marks the rewind point.
 
-Clients MUST use a cursor that the Agent announced for this session
-and that currently advertises `capabilities.rewind`. The Agent MUST
-reject any other cursor with `-32602` (Invalid params).
+Clients MUST use only cursors announced for this session that
+currently advertise `capabilities.rewind`. The Agent MUST return
+`-32602` (Invalid params) for an [invalid cursor](https://agentclientprotocol.com/protocol/v2/draft/prompt-lifecycle#session-cursors-unstable).
 
 </ResponseField>
 <ResponseField name="sessionId" type={<a href="#sessionid">SessionId</a>} required>
@@ -2154,12 +2146,8 @@ complete snapshot that replaces the status the Client holds for the
 whole connection.
 
 Agents that advertise `auth.status` MAY send `auth/status_update` at any
-time after `initialize`.
-
-After the first snapshot, the Agent SHOULD send an update only if the new
-snapshot differs from the previous one. The previous snapshot is the
-`auth/status` result or `auth/status_update` notification the Agent sent
-most recently on the same connection.
+time after `initialize`. An update can repeat the status the Client already
+holds.
 
 See protocol docs: [Status updates](https://agentclientprotocol.com/protocol/v2/draft/authentication#status-updates)
 
@@ -2316,7 +2304,8 @@ Tied to a specific JSON-RPC request outside of a session
   type={<a href="#requestid">RequestId</a>}
   required
 >
-  The pending Client-to-Agent request this elicitation is tied to.
+  The Agent MUST copy the ID of a pending Client-to-Agent request on this
+  connection, including its type.
 </ResponseField>
 
 </Expandable>
@@ -2376,7 +2365,8 @@ Tied to a specific JSON-RPC request outside of a session
   type={<a href="#requestid">RequestId</a>}
   required
 >
-  The pending Client-to-Agent request this elicitation is tied to.
+  The Agent MUST copy the ID of a pending Client-to-Agent request on this
+  connection, including its type.
 </ResponseField>
 
 </Expandable>
@@ -2440,7 +2430,8 @@ Tied to a specific JSON-RPC request outside of a session
   type={<a href="#requestid">RequestId</a>}
   required
 >
-  The pending Client-to-Agent request this elicitation is tied to.
+  The Agent MUST copy the ID of a pending Client-to-Agent request on this
+  connection, including its type.
 </ResponseField>
 
 </Expandable>
@@ -2685,12 +2676,7 @@ complete snapshot that replaces the quota data the Client holds for the
 whole connection.
 
 Agents that advertise `quota` MAY send `quota/status_update` at any time
-after `initialize`.
-
-The Agent SHOULD NOT send `quota/status_update` if it would repeat the
-previous quota snapshot. The previous snapshot is the `quota/status`
-result or `quota/status_update` notification the Agent sent most recently
-on the same connection.
+after `initialize`. An update can repeat the data the Client already holds.
 
 **Type:** Object
 
@@ -3047,8 +3033,8 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/d
 
 </ResponseField>
 <ResponseField name="requestId" type={<a href="#requestid">RequestId</a>} required>
-  The ID of the request to cancel: a request that the sender of this notification issued.
-Receivers match it only against requests they received from that sender.
+  The ID of the request to cancel, with its original value and type.
+The receiver matches it only against requests from the sender.
 </ResponseField>
 
 ## <span class="font-mono">AbsolutePath</span>
@@ -4493,7 +4479,10 @@ Content blocks appear in:
 - User prompts sent via `session/prompt`
 - Language model output reported through `session/update` notifications as
   message updates or streamed chunks
+- Session-directed messages
+- Summaries of compacted context
 - Progress updates and results from tool calls
+- System prompts sent on session setup requests
 
 This structure is compatible with the Model Context Protocol (MCP), so Agents can
 forward content from MCP tool outputs without transformation.
@@ -5861,7 +5850,8 @@ Tied to a specific JSON-RPC request outside of a session
   type={<a href="#requestid">RequestId</a>}
   required
 >
-  The pending Client-to-Agent request this elicitation is tied to.
+  The Agent MUST copy the ID of a pending Client-to-Agent request on this
+  connection, including its type.
 </ResponseField>
 
 </Expandable>
@@ -6177,8 +6167,7 @@ future ACP variants.
 
 ## <span class="font-mono">ElicitationRequestScope</span>
 
-Request-scoped elicitation, tied to a specific JSON-RPC request outside of a session
-(e.g., during auth/configuration phases before any session is started).
+An elicitation for a pending request outside a session, such as a login request.
 
 **Type:** Object
 
@@ -6189,7 +6178,8 @@ Request-scoped elicitation, tied to a specific JSON-RPC request outside of a ses
   type={<a href="#requestid">RequestId</a>}
   required
 >
-  The pending Client-to-Agent request this elicitation is tied to.
+  The Agent MUST copy the ID of a pending Client-to-Agent request on this
+  connection, including its type.
 </ResponseField>
 
 ## <span class="font-mono">ElicitationSchema</span>
@@ -6338,7 +6328,8 @@ Tied to a specific JSON-RPC request outside of a session
   type={<a href="#requestid">RequestId</a>}
   required
 >
-  The pending Client-to-Agent request this elicitation is tied to.
+  The Agent MUST copy the ID of a pending Client-to-Agent request on this
+  connection, including its type.
 </ResponseField>
 
 </Expandable>
@@ -6542,7 +6533,8 @@ range LSP reserves (-32899 to -32800).
 </ResponseField>
 
 <ResponseField name="-32600" type="int32">
-  **Invalid request**: The JSON sent is not a valid Request object.
+  **Invalid request**: The request object is invalid or the request arrived out
+  of order.
 </ResponseField>
 
 <ResponseField name="-32601" type="int32">
@@ -7524,6 +7516,13 @@ with `-32602`.
 
 <Expandable title="Properties">
 
+<ResponseField name="name" type={"string"} required>
+  A human-readable name for this MCP server.
+
+The Client MUST give each server in `mcpServers` a unique `name`.
+The Agent MUST reject duplicate names with `-32602` (Invalid params).
+
+</ResponseField>
 <ResponseField name="type" type={"string"} required>
   Custom or future MCP server transport type.
 
@@ -9123,20 +9122,19 @@ future ACP variants.
 
 Marks the end of the history replay requested by `session/resume`.
 
-The Agent MUST send this exactly once on a session for each `session/resume` request
-with a `replayFrom` cursor, after the last replayed update for that session
-and before the response, even for an empty replay. After receiving the
-request, the Agent MUST hold live updates for the session during replay.
-If the session is already active on the connection, a live update the Agent
-sent earlier can still arrive after the Client sends the request. The marker
-signals the end of the requested replay, not its start. A full replay covers
-all the history the Agent retained for that session.
+The Agent MUST send this marker exactly once per completed replay, after
+the last replayed update and before the response, even for an empty replay.
+It MUST NOT send the marker for `session/new`, when `replayFrom` is omitted
+or `null`, or when it cannot finish the replay.
 
-The Agent MUST NOT send it when `replayFrom` is omitted or `null`, or when
-it cannot finish the replay. A replay that ends without it and without a
-successful response is truncated.
+From the [start of replay](https://agentclientprotocol.com/protocol/v2/draft/session-setup#replay-complete),
+the Agent MUST hold live updates for this session until it sends the marker
+or the error response. Earlier live updates can still be in flight.
 
-See protocol docs: [Replay Complete](https://agentclientprotocol.com/protocol/v2/draft/session-setup#replay-complete)
+If [resume fails](https://agentclientprotocol.com/protocol/v2/draft/session-setup#when-resume-fails)
+before the marker and the session was already active, the Agent MUST send
+held updates in order after the error response. It MUST restore incomplete
+fields before sending live chunks or patches that depend on them.
 
 **Type:** Object
 
@@ -9224,15 +9222,19 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/d
 
 ## <span class="font-mono">RequestId</span>
 
-A string or integer that identifies a JSON-RPC request.
+The ID of a JSON-RPC request.
 
-The receiver MUST return the same ID in its response. Each side chooses
-IDs independently, so the same ID can be in use in both directions. A
-sender MUST NOT reuse an ID while a request with that ID is awaiting a response.
+A sender MUST use a string or an integer from `-9007199254740991` to
+`9007199254740991` inclusive. Use a string for values outside this range.
 
-A sender MUST NOT use `null` as a request ID. Notifications omit `id`.
-If a message includes both `method` and `id: null`, the receiver MUST
-respond with `-32600` (Invalid request) and `id: null`.
+Each side chooses IDs independently. A sender MUST NOT reuse an ID
+while waiting for the response. The receiver MUST preserve the value
+and type of a valid ID in its response. The number `1` and the string
+`"1"` identify different requests.
+
+Notifications omit `id`. If a message has a `method` and an invalid `id`,
+including `null`, the receiver MUST return `-32600` (Invalid request)
+with `id: null`.
 
 **Type:** Union
 
@@ -9931,6 +9933,9 @@ data, and otherwise ignore the option. The Agent keeps using its `currentValue`.
 
 <Expandable title="Properties">
 
+<ResponseField name="currentValue" type={"any"} required>
+  The current value of the option. The option's `type` determines what kind of JSON value this is.
+</ResponseField>
 <ResponseField name="type" type={"string"} required>
   Custom or future session configuration option type.
 
@@ -10431,17 +10436,20 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/d
 
 This capability is not part of the spec yet, and may be removed or changed at any point.
 
-Reports a rewind to a previously announced cursor (`session_rewound`).
+Reports the position of a rewind (`session_rewound`).
 
 The Agent MUST send this update for every rewind on each connection where
 the session is active and the Client advertised `capabilities.session.rewind`.
 This includes rewinds the Agent initiates. For `session/rewind`, the Agent
 MUST send the update before the success response.
 
-The Client removes every entity after the cursor. It discards the named
-cursor and every cursor anchored to a removed entity. The Agent sends no
-separate `cursor_update` for those cursors. After `session_rewound`, the
-Agent MUST NOT send updates for removed entities.
+The Client removes every entity after the cursor. If it can't place the
+cursor, it MUST NOT guess what to remove. It SHOULD request a full replay
+with `session/resume` and `replayFrom` set to `{ "type": "start" }`.
+
+The Client discards the named cursor and every cursor anchored to a removed
+entity. The Agent sends no separate `cursor_update` for those cursors and
+MUST NOT send further updates for removed entities.
 
 See [Applying a rewind](https://agentclientprotocol.com/protocol/v2/draft/session-rewind#applying-a-rewind).
 
@@ -10460,8 +10468,8 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/d
 <ResponseField name="cursorId" type={<a href="#cursorid">CursorId</a>} required>
   The ID of the cursor at the rewind point.
 
-If the Agent initiated the rewind, the cursor does not need to
-advertise `capabilities.rewind`.
+When the Agent initiates a rewind, it uses a cursor it announced for
+this session, even if the cursor lacks `capabilities.rewind`.
 
 </ResponseField>
 
@@ -11601,12 +11609,8 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/d
 <ResponseField name="replay_complete" type="object">
 Marks the end of this session's history replay.
 
-Once the Agent receives `session/resume` with a `replayFrom` cursor,
-it MUST hold live updates for this session until it sends `replay_complete`.
-
-If the session is already active on the connection, the Client can
-still receive a live update while waiting for the marker. The Agent
-sent that update before it received the request.
+The [marker](https://agentclientprotocol.com/protocol/v2/draft/session-setup#replay-complete)
+confirms that replay finished even if `session/resume` later fails.
 
 <Expandable title="Properties">
 
@@ -11731,8 +11735,8 @@ See protocol docs: [Extensibility](https://agentclientprotocol.com/protocol/v2/d
 <ResponseField name="cursorId" type={<a href="#cursorid">CursorId</a>} required>
   The ID of the cursor at the rewind point.
 
-If the Agent initiated the rewind, the cursor does not need to
-advertise `capabilities.rewind`.
+When the Agent initiates a rewind, it uses a cursor it announced for
+this session, even if the cursor lacks `capabilities.rewind`.
 
 </ResponseField>
 <ResponseField name="sessionUpdate" type={"string"} required>
@@ -12092,9 +12096,9 @@ one of several requests does not itself change the state. Agents SHOULD ignore
 responses for work that has already ended rather than use them to resume it.
 
 A new session defaults to idle until a state update reports otherwise.
-Resume MUST send a current-state snapshot after any replay and before its
-response. The snapshot reports foreground state after resuming.
-The response alone does not imply idle.
+The Agent MUST send a snapshot of the current foreground state after any
+replay and before a successful `session/resume` response. The response
+alone does not imply idle.
 Repeated snapshots are idempotent, not additional work or completions.
 A repeated state may carry updated information without another state transition.
 The Agent MUST report `idle` when no foreground activity remains. Completing

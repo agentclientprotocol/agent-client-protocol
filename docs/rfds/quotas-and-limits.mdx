@@ -259,8 +259,7 @@ The Agent sends `quota/status_update` to the Client when the quota changes. The 
   missing from the new snapshot no longer applies. There is no way to send only what changed.
 - The Agent SHOULD send `quota/status_update` when the quota data it holds changes. Examples are an API response with
   new rate-limit data, a poll, and an account change through `auth/login` or `auth/logout`.
-- The Agent SHOULD NOT send `quota/status_update` if it would repeat the previous quota snapshot. The previous snapshot
-  is the `quota/status` result or `quota/status_update` notification the Agent sent most recently on the same connection.
+- A `quota/status_update` can repeat the data the Client already holds.
 - The notification belongs to the connection, not to a session. The snapshot lists every pool the Agent knows about for
   the accounts it uses. See [Can quota differ per session?](#can-quota-differ-per-session).
 - `quota/status_update` is not a session update. It is not part of any session's history, and the Agent never replays

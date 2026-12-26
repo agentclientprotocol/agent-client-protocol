@@ -154,9 +154,8 @@ When loading or resuming a session, the Agent applies the entries to the restore
 
 In the setup response, the Agent **MUST** return the session's current option values in `configOptions`. Clients can match options by `configId` and compare each `currentValue` with the `value` they requested.
 
-- The Agent **SHOULD NOT** send `config_option_update` notifications for these entries.
+- The Agent **SHOULD NOT** send `config_option_update` notifications for these entries. See [Version differences](#version-differences) for exceptions in v2.
 - The Client learns the session ID from the `session/new` or `session/fork` response. The Agent **SHOULD NOT** send other `session/update` notifications caused by these entries before that response.
-- In v2, a resumed session can also be active on other connections. See [Version differences](#version-differences).
 
 ### Version differences
 
@@ -175,7 +174,8 @@ In the setup response, the Agent **MUST** return the session's current option va
 - The capability is `capabilities.session.options`. Supplying `{}` means supported. Omission or `null` means unsupported.
 - Clients can send `configOptions` on `session/new`, `session/resume`, and, when supported, `session/fork`. Clients **MUST** include `type` in each entry, as on `session/set_config_option`.
 - For `session/resume`, the Agent applies the entries before it replays history for `replayFrom` and before it responds.
-- A `session/resume` can reach a session that is active on other connections. The entries change its configuration, so the Agent **SHOULD** send `config_option_update` on those connections, as for any other configuration change. The requesting connection gets the values in the response.
+- If [the resume fails](/protocol/v2/session-setup#when-resume-fails) and the session stays active, the Agent **SHOULD** send `config_option_update` on the requesting connection for any changes that took effect.
+- Whether or not the resume succeeds, the Agent **SHOULD** send `config_option_update` on other connections where the session is active if the options changed.
 
 The response includes optional `availableCommands`, with the same type and rules as on `NewSessionResponse`:
 
@@ -249,7 +249,7 @@ Such an Agent pays the start cost on every call, and anything the runtime does a
 
 ### Why no notifications for initial values?
 
-The setup response carries the resulting values, so a `config_option_update` for them repeats it.
+A successful setup response already carries the resulting values. If a v2 resume fails on an active session, the Client learns of any changes through `config_option_update`.
 
 For `session/new` and `session/fork`, the Client also learns the session ID from the response. A `session/update` sent before it names a session the Client cannot place, and v2 lets Clients drop such notifications. Anything else the Agent wants to report can follow the response.
 

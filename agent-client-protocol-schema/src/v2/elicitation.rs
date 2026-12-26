@@ -1548,20 +1548,20 @@ impl ElicitationSessionScope {
     }
 }
 
-/// Request-scoped elicitation, tied to a specific JSON-RPC request outside of a session
-/// (e.g., during auth/configuration phases before any session is started).
+/// An elicitation for a pending request outside a session, such as a login request.
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[cfg_attr(feature = "schemars", schemars(extend("propertyNames" = {"not": {"enum": ["sessionId", "toolCallId"]}})))]
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
 pub struct ElicitationRequestScope {
-    /// The pending Client-to-Agent request this elicitation is tied to.
+    /// The Agent MUST copy the ID of a pending Client-to-Agent request on
+    /// this connection, including its type.
     pub request_id: RequestId,
 }
 
 impl ElicitationRequestScope {
-    /// Builds [`ElicitationRequestScope`] with the required fields set. Optional fields start unset or empty.
+    /// Links the elicitation to a pending request using its original ID.
     #[must_use]
     pub fn new(request_id: impl Into<RequestId>) -> Self {
         Self {

@@ -117,7 +117,8 @@ An Agent whose session has configuration options **MUST** include them, with the
 
 <ResponseField name="currentValue" type="string | boolean" required>
   The current value for this option. For `select` options this is a string value
-  ID. For `boolean` options this is a boolean.
+  ID. For `boolean` options this is a boolean. Custom or future option types can
+  use other JSON values.
 </ResponseField>
 
 <ResponseField
@@ -633,8 +634,9 @@ On `session/fork`, the Agent applies the entries to the new session's starting c
 
 #### Setup response and notifications
 
-In the setup response, the Agent **MUST** return the session's current option values in `configOptions`. Clients can match options by `configId` and compare each `currentValue` with the `value` they requested.
+In a successful setup response, the Agent **MUST** return the session's current option values in `configOptions`. Clients can match options by `configId` and compare each `currentValue` with the `value` they requested.
 
-- The Agent **SHOULD NOT** send `config_option_update` notifications for these entries on the requesting connection.
+- On success, the Agent **SHOULD NOT** send `config_option_update` for these entries on the requesting connection.
+- If [the resume fails](/protocol/v2/draft/session-setup#when-resume-fails) and the session stays active, the Agent **SHOULD** send `config_option_update` on that connection for any changes that took effect.
 - The Client learns the session ID from the `session/new` or `session/fork` response. The Agent **SHOULD NOT** send other `session/update` notifications caused by applying the entries before that response, such as a message that the Agent used a different value. It sends them after the response. See [Initial session state](/protocol/v2/draft/session-setup#initial-session-state).
-- A `session/resume` can reach a session that is active on other connections. The entries change its configuration, so the Agent **SHOULD** send `config_option_update` on those connections, as for any other change. See [From the Agent](#from-the-agent).
+- Whether or not the resume succeeds, the Agent **SHOULD** [report changes](#from-the-agent) with `config_option_update` on other connections where the session is active.
