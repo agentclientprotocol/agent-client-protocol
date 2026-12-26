@@ -1,0 +1,90 @@
+---
+title: "v2 Session closure"
+---
+
+Author(s): [@benbrandt](https://github.com/benbrandt)
+
+## Elevator pitch
+
+> What are you proposing to change?
+
+Add `session_closed` to `session/update` so the Client knows when a session is [no longer active on its connection](/protocol/v2/session-setup#session-lifecycle).
+
+## Status quo
+
+> How do things work today and what problems does this cause? Why would we change things?
+
+When a Client calls [`session/delete`](/protocol/v2/session-delete#semantics) for an active session, the Agent closes it before removing it from history. Either step can fail with `-32603` (Internal error). The Client can't tell whether it needs to resume the session before the next prompt.
+
+## What we propose to do about it
+
+> What are you proposing to improve the situation?
+
+When an active root session closes and the connection stays open, the Agent **MUST** send exactly one `session_closed` update unless a successful response on that connection confirms the close.
+
+For example, a successful `session/close` or `session/delete` response is enough. If deletion fails after the close, the Agent sends this update before the error.
+
+```json
+{
+  "jsonrpc": "2.0",
+  "method": "session/update",
+  "params": {
+    "sessionId": "sess_123",
+    "update": {
+      "sessionUpdate": "session_closed"
+    }
+  }
+}
+```
+
+- `params.sessionId` identifies the root session. The Agent **MUST NOT** send `session_closed` for a child or an already inactive session.
+- `params.update` requires only `sessionUpdate`. Omit `_meta` or set it to `null` for no metadata.
+
+The Client **MUST** treat the root and [its descendants](/protocol/v2/subagents#closing-the-parent) as it would after a [successful `session/close` response](/protocol/v2/session-setup#closing-active-sessions). A closed session can still appear in [`session/list`](/protocol/v2/session-list).
+
+## Shiny future
+
+> How will things play out once this feature exists?
+
+| Messages for `session/delete`   | Still active on this connection? | Next prompt    |
+| ------------------------------- | -------------------------------- | -------------- |
+| `-32603` alone                  | Yes                              | Send as usual. |
+| `session_closed`, then `-32603` | No                               | Resume first.  |
+
+## Implementation details and plan
+
+> Tell me more about your implementation. What is your detailed implementation plan?
+
+Add `session_closed` to the [required `session/update` method](./required-session-methods.mdx) before stabilization. No new capability is needed.
+
+### Message order
+
+Before `session_closed`, the Agent **MUST** send all required `$/cancel_request` notifications and final updates for the root and its descendants. If closing cancels foreground work, this includes the `state_update` that reports `idle` with `stopReason: "cancelled"`.
+
+If a request on the same connection causes the close, the Agent **MUST** send any `session_closed` update before replying. The Agent can send it while deletion is pending. The Client processes the response and handles the close only once.
+
+After `session_closed`, the Agent **MUST NOT** send updates or requests for the root or its descendants on that connection until a later resume begins. It still answers pending requests, including [`session/prompt`](/protocol/v2/session-setup#closing-active-sessions).
+
+### Resuming a session
+
+The Agent **MUST NOT** replay `session_closed`. If closing [interrupts `session/resume`](/protocol/v2/session-setup#closing-during-replay) on the same connection, the Agent **MUST** respond before sending `session_closed`.
+
+If [resume fails](/protocol/v2/session-setup#when-resume-fails) for an active session, the Agent sends any held live updates in order before `session_closed`. If it fails for an inactive session, there is nothing to close, even after `replay_complete`.
+
+The Client applies `session_closed` as soon as it arrives, even if it just sent `session/resume`. A successful resume makes the session active again.
+
+## Frequently asked questions
+
+> What questions have arisen over the course of authoring this document or during subsequent discussions?
+
+### Why use a separate update?
+
+A session can close without a request from the Client. An idle session can still accept prompts. Clients [apply `session/update` notifications in order](/protocol/v2/transports#message-order), so they handle `session_closed` after any final updates.
+
+### Can two Clients still share a session?
+
+Yes, if the [Agent allows sharing](/protocol/v2/session-setup#session-lifecycle). When a second Client resumes a session, the first receives `session_closed` only if the session closes on its connection.
+
+## Revision history
+
+- 2026-12-26: Initial draft.
