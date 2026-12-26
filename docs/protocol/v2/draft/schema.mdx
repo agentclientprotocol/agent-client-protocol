@@ -10443,13 +10443,15 @@ the session is active and the Client advertised `capabilities.session.rewind`.
 This includes rewinds the Agent initiates. For `session/rewind`, the Agent
 MUST send the update before the success response.
 
-The Client removes every entity after the cursor. If it can't place the
-cursor, it MUST NOT guess what to remove. It SHOULD request a full replay
-with `session/resume` and `replayFrom` set to `{ "type": "start" }`.
+The Client removes every entity after the cursor. It also removes each child
+session whose first `subagent_update` follows the cursor, together with that
+child's own children. If the Client can't place the cursor, it MUST NOT guess
+what to remove. It SHOULD request a full replay with `session/resume` and
+`replayFrom` set to `{ "type": "start" }`.
 
 The Client discards the named cursor and every cursor anchored to a removed
 entity. The Agent sends no separate `cursor_update` for those cursors and
-MUST NOT send further updates for removed entities.
+MUST NOT send further updates for removed entities or child sessions.
 
 See [Applying a rewind](https://agentclientprotocol.com/protocol/v2/draft/session-rewind#applying-a-rewind).
 

@@ -115,9 +115,10 @@ The Agent reports the rewind with a `session_rewound` session update.
 
 - The Agent **MUST** send the update for every rewind on each connection where the session is active and the Client [advertised support](#client-and-agent-capabilities). For `session/rewind`, the Agent **MUST** send the update before the success response.
 - When the update arrives, the Client removes all messages, thoughts, tool calls, and compactions after the cursor. It also removes anything it shows only as part of a removed item, such as a tool call's terminal.
+- The Client also removes each [child session](/protocol/v2/draft/subagents) whose first `subagent_update` arrived after the cursor, together with that child's own children. A child announced before the cursor stays, and its own history does not change, even if a removed message gave it more work. See [Why does a rewind remove child sessions?](#why-does-a-rewind-remove-child-sessions)
 - If the Client can't place the cursor, it **MUST NOT** guess which history to remove. It **SHOULD** [request a full replay](#replay).
 - The rewind invalidates the named cursor and every cursor anchored to a removed entity. The Client discards them immediately. The Agent sends no separate `cursor_update` for those cursors.
-- After `session_rewound`, the Agent **MUST NOT** send updates for removed entities.
+- After `session_rewound`, the Agent **MUST NOT** send updates for removed entities or child sessions.
 
 The response confirms that the rewind is complete. The result is an empty object unless the Agent includes `_meta`.
 
@@ -140,6 +141,8 @@ A Client does not need to stop a session's work before it sends `session/rewind`
   - If a removed tool call or other entity started background work, the Agent **MUST** stop that work. It **MAY** also stop other background work if it cannot keep that work running across the rewind.
   - The Agent **MUST** report the end of any work it stops before sending `session_rewound`. If the Agent stops work in a child session, that session goes `idle` with `stopReason: "cancelled"`.
   - The Agent **SHOULD** wait for the work to stop before responding.
+
+The session's [`background` list](/protocol/v2/draft/prompt-lifecycle#background-work) shows the Client which background work is running, so it can warn the user before it sends the request.
 
 The Agent can cancel work before it checks the cursor. Even if the request fails, the Client can receive updates reporting that work has stopped.
 
@@ -315,7 +318,19 @@ One rule for every cursor is simpler than an exception for those anchored `after
 
 Foreground work adds to the history a rewind can remove. A separate `session/cancel` would leave time for the Agent to start new work before `session/rewind` arrives. Like `session/close`, a rewind cancels foreground work as part of the operation. It also stops background work started by the removed entries.
 
+An Agent does not refuse a rewind to protect background work that the remaining history started. Both runtimes end all background work on a rewind, so both adapters would refuse whenever any is running. The user would then have to stop the same work before trying again.
+
 If the runtime still starts new work between cancellation and the rewind, both adapters return `-32603` (Internal error) and the Client can retry. Air's private `_session/rewind` extension refuses the request while work is running, so its Client stops the turn first.
+
+### Why does a rewind remove child sessions?
+
+A child session belongs to the message or tool call that started it. If the child stayed, the Client would show a session that nothing in the remaining history explains, and a replay would not include it.
+
+The child's first `subagent_update` already has a position in the parent's history, so the Client needs no list of removed children.
+
+### Does `session/resume` report a rewind that the Client missed?
+
+No. A rewind is one of many updates that a disconnected Client can miss. A Client can keep the history it holds only if it missed no updates. Otherwise it [requests a replay](/protocol/v2/draft/session-setup#resuming-sessions), which includes only the remaining history. A cursor from the removed history fails with `-32602`.
 
 ### Why does a rewind leave files unchanged?
 
@@ -323,7 +338,7 @@ Neither adapter restores files in its rewind, and the runtimes differ. Codex's `
 
 Restoring files also needs more than a flag. A user wants to see which files would change before agreeing, and a restore can fail for some files. The protocol of [Mistral Vibe](https://github.com/mistralai/mistral-vibe/blob/HEAD/vibe/app_server/protocol.py), which is not ACP, has a request that previews the affected paths and a response that lists the restored paths and the errors. [genie.el](https://github.com/bes-dev/genie.el/blob/HEAD/genie-chat.el) asks the user whether to restore the conversation, the files, or both.
 
-Clients that track file changes themselves, such as an editor with its own checkpoints, can restore files next to a rewind today. `capabilities.rewind` is an object so that a later RFD can add a file restore option to it. See [Open questions](#open-questions).
+Clients that track file changes themselves, such as an editor with its own checkpoints, can restore files next to a rewind today. `capabilities.rewind` is an object so that a later RFD can add a file restore option to it.
 
 ### Can a rewind be undone?
 
@@ -336,13 +351,6 @@ No. The protocol has no way to recover removed history, even if the Agent retain
 - **Failing while work is running.** See [Why does a rewind cancel running work, and not fail?](#why-does-a-rewind-cancel-running-work-and-not-fail)
 - **Forking only.** See [Why rewind when a Client can fork at a cursor?](#why-rewind-when-a-client-can-fork-at-a-cursor)
 
-### Open questions
-
-- **File restore.** Should a cursor's `rewind` capability advertise that the Agent can also restore files, with a request parameter to ask for it? That needs a preview of the affected paths and a way to report partial failure.
-- **Child sessions.** A rewind can remove the tool call that started a child session. Should the Client drop that child session from what it holds for the parent?
-- **Resume without replay.** A Client that resumes without a replay can't tell that the session was rewound while it was disconnected. Does `session/resume` need to say so?
-- **Other background work.** Both runtimes end all background work on a rewind, including work that the remaining history started. Should an Agent be able to refuse the rewind and leave that work running? That needs an error that a Client can tell from `-32602`.
-
 ## Revision history
 
 - 2026-12-11: Initial draft
@@ -352,3 +360,4 @@ No. The protocol has no way to recover removed history, even if the Agent retain
 - 2026-12-15: Rules from the adapter implementation. The Agent **MUST** report the end of the background work it stops before the `session_rewound` update, and a stopped child session goes `idle` with `stopReason: "cancelled"`. The Agent **SHOULD** respond only once that work has stopped. A request that fails can still have stopped work.
 - 2026-12-16: Limited standard rewind to [v2](#why-only-v2). Removed the method, update and both capabilities from the v1 draft. Session cursors, cursor-based forks and the private `_session/rewind` extension are unchanged.
 - 2026-12-23: Clarified cursor validation and recovery when the Client can't place a rewind.
+- 2026-12-26: Settled the open questions. A rewind also removes the child sessions announced after the cursor. File restore is left to a later RFD. `session/resume` does not report a missed rewind, and an Agent does not refuse a rewind because of other background work.

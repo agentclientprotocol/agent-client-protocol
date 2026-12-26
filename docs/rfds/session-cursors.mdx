@@ -281,7 +281,7 @@ What follows from that:
 - **The update has to be separate.** Both adapters learn most positions after they sent the anchored entity, and neither reports the user's prompt in v1.
 - **`before` a user message is the position both runtimes share.** It is the position a Client needs to edit a message. Claude Code can also act after a tool call's result, so anchors can't be limited to messages.
 - **Both adapters can derive a `cursorId` from an ID the runtime stores.** Neither needs storage of its own, and the `cursorId` is the same in every replay and after a restart. The exceptions are older Codex threads and Claude compaction anchors. They are why a full replay rebuilds cursors, and why the rules for a stable `cursorId` are **SHOULD** and not **MUST**.
-- **File restore differs between runtimes.** A rewind that also restores files needs a field for it on the capability. The [session rewind RFD](./session-rewind.mdx#open-questions) leaves that open.
+- **File restore differs between runtimes.** A rewind that also restores files needs a field for it on the capability. The [session rewind RFD](./session-rewind.mdx#why-does-a-rewind-leave-files-unchanged) leaves that to a later RFD.
 
 Not determined: whether Claude Code accepts a fork that ends on a tool use without its result, and whether Codex keeps turn IDs when it restores an older thread.
 

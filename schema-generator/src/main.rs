@@ -1738,7 +1738,8 @@ mod schema_annotation_tests {
     /// A `rewind` rule names a cursor as its target. It removes that cursor and
     /// everything the session holds after the cursor's position. That is every
     /// entity a cursor can be anchored to, what the Client holds only through
-    /// such an entity, and the cursors anchored to one.
+    /// such an entity, the cursors anchored to one, and each child session whose
+    /// first `subagent_update` follows the cursor.
     ///
     /// No `session` rule names the session, because it is always in
     /// `sessionId`. A rule on a `session/update` variant writes to the session

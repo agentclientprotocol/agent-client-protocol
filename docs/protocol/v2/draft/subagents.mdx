@@ -443,6 +443,10 @@ If forking a parent copies child history, the Agent **MUST** remap the copied se
 - Sessions outside the copied tree do not become part of the copy. A participant that is not available follows the rules for [replayed child history](#replayed-child-history).
 - Copying history does not start child runtimes. The fork starts with no [background work](/protocol/v2/draft/prompt-lifecycle#background-work).
 
+## Rewinding the parent (unstable)
+
+The unstable [`session/rewind`](/protocol/v2/draft/session-rewind) method removes the end of a parent's history. The Client also removes the children announced in that part. See [Applying a rewind](/protocol/v2/draft/session-rewind#applying-a-rewind).
+
 ## Connection loss
 
 After the connection ends, the Client **MUST NOT** keep presenting a child's last `running` or `requires_action` state as confirmed activity, and **MUST NOT** infer that unfinished work succeeded, failed, or was cancelled. It can show the child as disconnected, or its activity as unknown, and keep the outcomes it recorded.
