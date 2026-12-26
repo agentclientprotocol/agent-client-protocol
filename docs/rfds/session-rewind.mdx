@@ -115,10 +115,10 @@ The Agent reports the rewind with a `session_rewound` session update.
 
 - The Agent **MUST** send the update for every rewind on each connection where the session is active and the Client [advertised support](#client-and-agent-capabilities). For `session/rewind`, the Agent **MUST** send the update before the success response.
 - When the update arrives, the Client removes all messages, thoughts, tool calls, and compactions after the cursor. It also removes anything it shows only as part of a removed item, such as a tool call's terminal.
-- The Client also removes each [child session](/protocol/v2/draft/subagents) whose first `subagent_update` arrived after the cursor, together with that child's own children. A child announced before the cursor stays, and its own history does not change, even if a removed message gave it more work. See [Why does a rewind remove child sessions?](#why-does-a-rewind-remove-child-sessions)
+- The Client also removes each [child session](/protocol/v2/draft/subagents) whose first `subagent_update` arrived after the cursor, together with its descendants. A child announced before the cursor stays, and its own history does not change, even if a removed message gave it more work. See [Why does a rewind remove child sessions?](#why-does-a-rewind-remove-child-sessions)
 - If the Client can't place the cursor, it **MUST NOT** guess which history to remove. It **SHOULD** [request a full replay](#replay).
 - The rewind invalidates the named cursor and every cursor anchored to a removed entity. The Client discards them immediately. The Agent sends no separate `cursor_update` for those cursors.
-- After `session_rewound`, the Agent **MUST NOT** send updates for removed entities or child sessions.
+- After `session_rewound`, the Agent **MUST NOT** send updates for removed entities. It can use a removed child session again, for example when the model gives that child more work. The [announcement rule](/protocol/v2/draft/subagents#announcing-a-child-session) then applies again.
 
 The response confirms that the rewind is complete. The result is an empty object unless the Agent includes `_meta`.
 
@@ -328,6 +328,8 @@ A child session belongs to the message or tool call that started it. If the chil
 
 The child's first `subagent_update` already has a position in the parent's history, so the Client needs no list of removed children.
 
+The runtime can keep a removed child. In Codex, the model can still find it after the rewind and send it more work. The Agent then announces the child again.
+
 ### Does `session/resume` report a rewind that the Client missed?
 
 No. A rewind is one of many updates that a disconnected Client can miss. A Client can keep the history it holds only if it missed no updates. Otherwise it [requests a replay](/protocol/v2/draft/session-setup#resuming-sessions), which includes only the remaining history. A cursor from the removed history fails with `-32602`.
@@ -360,4 +362,4 @@ No. The protocol has no way to recover removed history, even if the Agent retain
 - 2026-12-15: Rules from the adapter implementation. The Agent **MUST** report the end of the background work it stops before the `session_rewound` update, and a stopped child session goes `idle` with `stopReason: "cancelled"`. The Agent **SHOULD** respond only once that work has stopped. A request that fails can still have stopped work.
 - 2026-12-16: Limited standard rewind to [v2](#why-only-v2). Removed the method, update and both capabilities from the v1 draft. Session cursors, cursor-based forks and the private `_session/rewind` extension are unchanged.
 - 2026-12-23: Clarified cursor validation and recovery when the Client can't place a rewind.
-- 2026-12-26: Settled the open questions. A rewind also removes the child sessions announced after the cursor. File restore is left to a later RFD. `session/resume` does not report a missed rewind, and an Agent does not refuse a rewind because of other background work.
+- 2026-12-26: Settled the open questions. A rewind also removes the child sessions announced after the cursor, and the Agent can announce one of them again. File restore is left to a later RFD. `session/resume` does not report a missed rewind, and an Agent does not refuse a rewind because of other background work.

@@ -1598,14 +1598,14 @@ fn other_cursor_anchor_schema(schema: &mut Schema) {
 /// MUST send the update before the success response.
 ///
 /// The Client removes every entity after the cursor. It also removes each child
-/// session whose first `subagent_update` follows the cursor, together with that
-/// child's own children. If the Client can't place the cursor, it MUST NOT guess
-/// what to remove. It SHOULD request a full replay with `session/resume` and
+/// session whose first `subagent_update` follows the cursor, together with its
+/// descendants. If the Client can't place the cursor, it MUST NOT guess what to
+/// remove. It SHOULD request a full replay with `session/resume` and
 /// `replayFrom` set to `{ "type": "start" }`.
 ///
 /// The Client discards the named cursor and every cursor anchored to a removed
 /// entity. The Agent sends no separate `cursor_update` for those cursors and
-/// MUST NOT send further updates for removed entities or child sessions.
+/// MUST NOT send further updates for removed entities.
 ///
 /// See [Applying a rewind](https://agentclientprotocol.com/protocol/v2/draft/session-rewind#applying-a-rewind).
 #[cfg(feature = "unstable_session_rewind")]

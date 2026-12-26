@@ -117,9 +117,9 @@ The `session_rewound` update requires a non-null `cursorId`. The Client looks up
 
 The Client also removes anything it shows only as part of a removed item, such as a tool call's terminal.
 
-The first `subagent_update` for a [child session](/protocol/v2/draft/subagents) gives that child a position in the parent's history. The Client removes each child whose position follows the cursor, together with that child's own children. A child announced before the cursor stays, and its own history does not change, even if a removed message gave it more work.
+The first `subagent_update` for a [child session](/protocol/v2/draft/subagents) gives that child a position in the parent's history. The Client removes each child whose position follows the cursor, together with its descendants. A child announced before the cursor stays, and its own history does not change, even if a removed message gave it more work.
 
-After `session_rewound`, the Agent **MUST NOT** send updates for removed entities or child sessions.
+After `session_rewound`, the Agent **MUST NOT** send updates for removed entities. It can use a removed child again, for example when the model gives that child more work. The [announcement rule](/protocol/v2/draft/subagents#announcing-a-child-session) then applies again.
 
 If the Client can't place the cursor, it **MUST NOT** guess which history to remove. It **SHOULD** [request a full replay](/protocol/v2/draft/session-setup#resuming-sessions) with `session/resume` and `replayFrom` set to `{ "type": "start" }`.
 
