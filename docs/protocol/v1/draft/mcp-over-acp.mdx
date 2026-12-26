@@ -1,0 +1,298 @@
+---
+title: "MCP over ACP"
+description: "Serving MCP tools over the ACP connection"
+---
+
+A Client can provide its own tools to the Agent as an [MCP](https://modelcontextprotocol.io) server. With the `acp` transport, the Agent reaches that server over the ACP connection they already share. The Client doesn't need to start a process or open a network port.
+
+The Client declares the server when it sets up a session. The Agent sends each MCP request to the Client in an `mcp/message` request, and the Client answers with the MCP result. The transport carries MCP version `2026-07-28` only.
+
+MCP over ACP is unstable. See the [RFD](/rfds/mcp-over-acp), which also covers proxies and connecting an Agent that only supports MCP over HTTP.
+
+<br />
+
+```mermaid
+sequenceDiagram
+    participant Client
+    participant Agent
+
+    Client->>Agent: session/new (acp server)
+    Agent->>Client: mcp/message (tools/list)
+    Client-->>Agent: mcp/message response (tools)
+    Agent-->>Client: session/new response (sessionId)
+
+    Client->>Agent: session/prompt
+    Agent-)Client: session/update (tool call in progress)
+    Agent->>Client: mcp/message (tools/call)
+    Client-)Agent: mcp/message (notifications/progress)
+    Client-->>Agent: mcp/message response (result)
+    Agent-)Client: session/update (tool call completed)
+    Agent-->>Client: session/prompt response (stopReason)
+```
+
+<br />
+
+## Checking support
+
+The Agent sets `agentCapabilities.mcpCapabilities.acp` to `true` during [initialization](/protocol/v1/draft/initialization#mcp-capabilities) to advertise support for the `acp` transport:
+
+```json highlight={6-10}
+{
+  "jsonrpc": "2.0",
+  "id": 0,
+  "result": {
+    "protocolVersion": 1,
+    "agentCapabilities": {
+      "mcpCapabilities": {
+        "acp": true
+      }
+    }
+  }
+}
+```
+
+If the Agent omits `agentCapabilities.mcpCapabilities.acp` or sets it to `false`, the Client **MUST NOT** declare a server with this transport. No Client capability is required.
+
+## Declaring a server
+
+The Client adds the server to the [`mcpServers`](/protocol/v1/draft/session-setup#mcp-servers) of a session setup request: `session/new`, `session/load`, `session/resume`, or `session/fork`.
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "session/new",
+  "params": {
+    "cwd": "/home/user/project",
+    "mcpServers": [
+      {
+        "type": "acp",
+        "name": "project-tools",
+        "serverId": "project-tools:7a72"
+      }
+    ]
+  }
+}
+```
+
+<ParamField path="type" type="string" required>
+  Must be `"acp"` to indicate the ACP transport
+</ParamField>
+
+<ParamField path="name" type="string" required>
+  A human-readable identifier for the server
+</ParamField>
+
+<ParamField path="serverId" type="string" required>
+  An ID that the Client generates for the server. The Agent sends it with every
+  request for this server.
+</ParamField>
+
+The Agent can use the server before it responds to the setup request, for example to list its tools. The Client **MUST** be ready to answer `mcp/message` for the server when it sends the setup request.
+
+The Client can stop serving a server at any time, without telling the Agent. It stops the requests that are still running for the server and answers new ones with `-32002` (Resource not found).
+
+### Choosing server IDs
+
+A `serverId` identifies one server on the ACP connection. The Client **MUST NOT** use it for a different server on the same connection, even after it stops serving the first one.
+
+A server that works the same way in every session can use one `serverId` for all of them. If its tools depend on the session, for example on the working directory, the Client **SHOULD** declare a separate `serverId` for each session. This has two effects:
+
+- The Client can tell which session a request is for, even if the request arrives before the Client knows the session's ID.
+- Each session gets its own tool list. MCP clients can [cache](https://modelcontextprotocol.io/specification/2026-07-28/server/utilities/caching) the tool list of a server, so sessions that share a `serverId` can also share the list.
+
+The Client can use the same `serverId` again when it loads or resumes the session.
+
+## Sending a request
+
+The Agent calls `mcp/message` to send an MCP request to the server. The MCP request's own method and parameters go in `method` and `params`:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 20,
+  "method": "mcp/message",
+  "params": {
+    "serverId": "project-tools:7a72",
+    "requestId": "mcp-request:a11f",
+    "sessionId": "sess_abc123def456",
+    "toolCallId": "call_001",
+    "method": "tools/call",
+    "params": {
+      "name": "search_workspace",
+      "arguments": {
+        "query": "TODO"
+      },
+      "_meta": {
+        "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+        "io.modelcontextprotocol/clientCapabilities": {},
+        "io.modelcontextprotocol/clientInfo": {
+          "name": "my-agent",
+          "version": "1.0.0"
+        },
+        "progressToken": "progress-1"
+      }
+    }
+  }
+}
+```
+
+<ParamField path="serverId" type="string" required>
+  The `serverId` from the server's declaration
+</ParamField>
+
+<ParamField path="requestId" type="string" required>
+  An ID that the Agent generates for the MCP request. It takes the place of the
+  JSON-RPC `id` that the request has on other MCP transports. The Agent **MUST
+  NOT** use the ID of another active request to the same server.
+</ParamField>
+
+<ParamField path="method" type="string" required>
+  The MCP method, such as `tools/call`
+</ParamField>
+
+<ParamField path="params" type="object">
+  The parameters of the MCP method
+</ParamField>
+
+<ParamField path="sessionId" type="SessionId">
+  The session that the request is for. It is the ID that the Agent uses on
+  `session/update` for the same work.
+</ParamField>
+
+<ParamField path="toolCallId" type="ToolCallId">
+  The tool call that the request is part of. It is the ID that the Agent uses to
+  report the [tool call](/protocol/v1/draft/tool-calls) in that session.
+</ParamField>
+
+For the optional fields, omitted and `null` are equivalent. See [Sessions and tool calls](#sessions-and-tool-calls) for when to send `sessionId` and `toolCallId`.
+
+There is no MCP connection to open first. MCP `2026-07-28` has no `initialize` request, and each request carries its MCP version and client capabilities in `params._meta`. The Agent can call a tool without sending `server/discover` or `tools/list` before it.
+
+### Results
+
+The Client puts the MCP result in the `result` field of its response:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 20,
+  "result": {
+    "result": {
+      "resultType": "complete",
+      "content": [
+        {
+          "type": "text",
+          "text": "src/main.rs:12: // TODO: handle errors"
+        }
+      ],
+      "isError": false
+    }
+  }
+}
+```
+
+If the MCP request fails with an MCP error, the ACP request still succeeds. The Client puts the MCP error in the `error` field:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 20,
+  "result": {
+    "error": {
+      "code": -32602,
+      "message": "Unknown tool: search_workspace"
+    }
+  }
+}
+```
+
+The Client **MUST** send exactly one of the two fields. A tool that runs and fails returns a result with `isError: true`, not an MCP error.
+
+An MCP error has a `code`, a `message`, and optional `data`. Its `code` is an MCP error code, and the Agent **MUST NOT** treat it as an [ACP error code](#errors), even if ACP uses the same number.
+
+### Requests that need input
+
+An MCP server can [ask for input](https://modelcontextprotocol.io/specification/2026-07-28/basic/patterns/mrtr) by returning a result with `resultType: "input_required"`. This result completes the `mcp/message` request.
+
+The Agent collects the input, for example with an [elicitation](/protocol/v1/draft/elicitation). It then sends the MCP request again, with the input, in a new `mcp/message` request. The new request has a new `requestId` and names the same session and tool call.
+
+## Sessions and tool calls
+
+`sessionId` and `toolCallId` tell the Client which work a request belongs to. The Client can use `sessionId` to run a tool in the right working directory, and `toolCallId` to show the tool's output where the Agent reports the call. More than one request can name the same tool call.
+
+A session can use a server when the session is active on the connection and its latest setup request declared the server. A [child session](/protocol/v1/draft/subagents) can use the servers of its ancestors once the Agent has [announced](/protocol/v1/draft/subagents#announcing-a-child-session) it.
+
+### What the Agent sends
+
+- The Agent **SHOULD** send each ID that it knows. If it can't tell which session or tool call a request is for, it omits the ID. It **MUST NOT** send a guess, such as the ID of the root session or of the latest tool call.
+- The Agent **MUST NOT** send `toolCallId` without `sessionId`.
+- The Agent **MUST NOT** send a `sessionId` unless that session can use the server. A request that the Agent sends before it responds to the setup request has no `sessionId`, because the session isn't active yet.
+- The Agent **SHOULD** report the tool call before it sends a request that names it.
+
+### What the Client does
+
+- The Client **MAY** ignore both fields.
+- Before the Client uses `sessionId` to choose where a request runs or where its output is shown, it **MUST** check that the session can use the server. If it can't, the Client **MUST** reject the request with `-32602` (Invalid params). It **MUST NOT** run the request for another session instead.
+- If the Client needs the session to run a request and `sessionId` is missing, it **MAY** reject the request with `-32602`. Requests such as `tools/list` often have no `sessionId`. A Client that needs the session for those too declares a [separate `serverId` for each session](#choosing-server-ids).
+- The Client **MUST NOT** reject or delay a request because `toolCallId` is missing or names a tool call that it doesn't know. The report of the tool call can arrive after the request.
+- The Client **MUST NOT** treat either field as permission to run the request, as a way to detect duplicate requests, or as a sign that a tool call started or finished. The Agent reports the status of a tool call in `session/update`.
+
+### Child sessions
+
+Requests for a child session carry the same `serverId` as requests for its parent, so only `sessionId` tells them apart. It is the child's ID, not the parent's.
+
+A Client that gives a child fewer tools, or runs them in another directory, checks the `sessionId` of each `tools/call` request. It **SHOULD NOT** rely on the tool list to limit what a child can do, because the Agent can give the child the list that the parent already has.
+
+## Notifications
+
+While a request is active, the Client can send MCP notifications for it. It sends them as `mcp/message` notifications with the `serverId` and `requestId` of the request:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "method": "mcp/message",
+  "params": {
+    "serverId": "project-tools:7a72",
+    "requestId": "mcp-request:a11f",
+    "method": "notifications/progress",
+    "params": {
+      "progressToken": "progress-1",
+      "progress": 1,
+      "total": 2
+    }
+  }
+}
+```
+
+The Client **MUST NOT** send notifications for a request after it has sent the response.
+
+To receive notifications that don't belong to another request, such as changes to the tool list, the Agent sends an MCP [`subscriptions/listen`](https://modelcontextprotocol.io/specification/2026-07-28/basic/patterns/subscriptions) request. The request stays active until the subscription ends. The `io.modelcontextprotocol/subscriptionId` in the `_meta` of each notification is the `requestId` of that request.
+
+## Cancelling a request
+
+The Agent cancels an `mcp/message` request with [`$/cancel_request`](/protocol/v1/draft/cancellation), like any other ACP request. The `requestId` in `$/cancel_request` is the JSON-RPC `id` of the `mcp/message` request, not the `requestId` inside it:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "method": "$/cancel_request",
+  "params": {
+    "requestId": 20
+  }
+}
+```
+
+Cancelling a tool call or a session's work does not cancel the `mcp/message` requests that name it. The Agent cancels each request that it no longer needs.
+
+## Errors
+
+The Client returns an ACP error only when it can't deliver the MCP request or get an outcome for it:
+
+- `-32602` (Invalid params) means that the `mcp/message` parameters are invalid, that another active request to the server has the same `requestId`, or that the Client [rejects the `sessionId` or needs one](#sessions-and-tool-calls).
+- `-32002` (Resource not found) means that the Client doesn't serve the `serverId`.
+- `-32004` (Overloaded) means that the Client can't handle the request now because it is at a capacity limit, such as its number of active requests. A later attempt can succeed.
+- `-32603` (Internal error) means that the server failed without an MCP result or error.
+- `-32800` (Request cancelled) means that the request was cancelled.
+
+The Client reports any other failure in the [MCP result or error](#results) of a successful response.
