@@ -163,11 +163,9 @@ In this example, the plan has a single 5-hour limit, and the user is close to re
 }
 ```
 
-Each notification has the same fields as a `quota/status` result. Both are complete snapshots for the whole connection, and the Client keeps the one it received last. A pool or meter that is missing from it no longer applies.
+Each notification has the same fields as a `quota/status` result. Both are complete snapshots for the whole connection, and the Client keeps the one it received last. A pool or meter that is missing from it no longer applies. An update can repeat the data the Client already holds.
 
 The Agent **MUST** answer `quota/status` with data at least as recent as the last snapshot it sent on the connection. Otherwise, the result could replace a newer `quota/status_update`.
-
-The Agent **SHOULD NOT** send an update that would repeat the previous snapshot. The previous snapshot is the `quota/status` result or `quota/status_update` notification the Agent sent most recently on the same connection.
 
 The Agent does not replay `quota/status_update`. On a new connection, the Client calls `quota/status` to get a snapshot.
 
