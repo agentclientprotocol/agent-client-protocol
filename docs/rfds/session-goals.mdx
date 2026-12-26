@@ -1,0 +1,129 @@
+---
+title: "Session goals"
+---
+
+Author(s): [ag-chirag](https://github.com/ag-chirag)
+
+## Elevator pitch
+
+> What are you proposing to change?
+
+Allow the Client to establish a goal to be achieved during the course of a session, and to see the current status of that goal.
+
+A goal will typically be some state to be achieved, for example "all tests in test/auth pass". The Agent may take an arbitrary number of turns trying to achieve this, until either it succeeds, or some other event intervenes to prevent further progress. This facility is currently provided, using the `/goal` command, by both Claude Code and Codex. There is no equivalent in base ACP, so the adapters implement a private extension.
+
+## Status quo
+
+> How do things work today and what problems does this cause? Why would we change things?
+
+Under ACP v2, as part of the general [prompt lifecycle](https://agentclientprotocol.com/protocol/v2/prompt-lifecycle), an Agent may start foreground work on its own, "for example to pursue an ongoing goal". There is no indication of how a goal may be established by the Client, nor how the Client may determine progress towards, and ultimate achievement of, that goal.
+
+Each of [codex-acp](https://github.com/agentclientprotocol/codex-acp/blob/main/docs/air-extensions.md#goal) and [claude-agent-acp](https://github.com/agentclientprotocol/claude-agent-acp/blob/main/docs/air-extensions.md#goal) provides a `_session/goal` extension, started by [nikita-ashihmin](https://github.com/nikita-ashihmin) as a candidate for a first-class ACP API. This seems a suitable basis on which to build this proposal, but there are at least three deficiencies:
+
+- Only JetBrains AIR currently receives the goal state. Other Clients may issue a `/goal` prompt, but receive no goal state in return. See [codex-acp 582](https://github.com/agentclientprotocol/codex-acp/issues/582) and [claude-agent-acp 1236](https://github.com/agentclientprotocol/claude-agent-acp/issues/1236).
+- The Client does not always have an indication as to why a particular goal is no longer current. claude-agent-acp returns the current goal, or `null`. So the Client cannot distinguish between a goal which has been achieved, one explicitly removed by the user, and one abandoned following, say, an error.
+- There is no indication, in `idle`, of the status of any goal. So the session may be `idle` either with an outstanding goal, or because that goal has been achieved.
+
+## What we propose to do about it
+
+> What are you proposing to improve the situation?
+
+An Agent which supports goals will advertise this. There is a distinct marker for `pause`, as not all Agents will be able to pause goals:
+
+```json
+{
+  "capabilities": {
+    "session": {
+      "goal": { "pause": {} }
+    }
+  }
+}
+```
+
+There may be at most one goal associated with any given session. This is set by the Client using `session/set_goal`:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 4,
+  "method": "session/set_goal",
+  "params": {
+    "sessionId": "sess_123",
+    "objective": "All tests in test/auth pass"
+  }
+}
+```
+
+Setting a new goal will overwrite any current one. `session/clear_goal` terminates the current goal. If the `pause` marker is advertised, the Client may also issue `session/pause_goal` and `session/resume_goal`.
+
+The current state of the goal is sent to the Client in `goal_update` messages. All state is included in each message:
+
+```json
+{
+  "sessionUpdate": "goal_update",
+  "goal": {
+    "objective": "All tests in test/auth pass",
+    "status": "active",
+    "reason": "2 of 14 tests in test/auth still fail"
+  }
+}
+```
+
+`reason`, if present, gives free text from the most recent assessment of the goal. `status` will be one of:
+
+| Status    | Meaning                                                   |
+| --------- | --------------------------------------------------------- |
+| `active`  | The Agent can start more work for the goal                |
+| `paused`  | The Agent starts no work for the goal until it is resumed |
+| `blocked` | The Agent cannot continue without help                    |
+| `limited` | A usage limit or a budget stopped the work                |
+| `ended`   | The Agent does no more work for the goal                  |
+
+If `status` is `ended`, then `outcome` may be present, with one of the values `met`, `impossible`, `cleared` or `failed`. `failed` indicates termination due to error. If the Agent does not know the reason for termination, `outcome` is omitted.
+
+The rules:
+
+- Goal and foreground state are orthogonal. Being `active` does not imply that the Agent is currently doing anything to further the goal, nor does being `idle` imply that the goal has ended.
+- An Agent MUST send `ended` when a goal ends. That goal remains associated with the session until superseded by another goal.
+- `session/cancel` causes any foreground activity to cease, but does not end the goal. An Agent with an `active` goal will report it as `paused` following a `session/cancel`. It will become `active` again on `session/resume_goal`, receipt of another goal, or the next user prompt.
+- There are no additional permissions granted to an Agent as a result of having a goal. It requests any permissions it requires, as usual.
+- On `session/resume`, an Agent MUST send the current goal, along with the current `state_update`, following any replay, and prior to its response. If there is no current goal, it sends `"goal": null`, so that the Client does not continue to display a stale goal.
+- Goals set by the user via `/goal` in a prompt are subject to the same requirements to send updates.
+
+## Shiny future
+
+> How will things play out once this feature exists?
+
+The user sets a goal. The editor may disconnect and reconnect, and on reconnecting the user can see whether the goal has been achieved, or stopped by some limit. This applies identically to all goal-supporting Agents.
+
+A task runner will set a goal, and wait for notification of `ended`. There is no requirement on it to inspect the final message from the Agent to determine if the task was completed.
+
+## Frequently asked questions
+
+> What questions have arisen over the course of authoring this document or during subsequent discussions?
+
+### Who determines whether a particular goal has been met?
+
+The Agent. With Claude Code, another model makes this determination at the end of each turn. With Codex, the working model itself determines when a goal is complete. A Client might want to distinguish these two situations. Nothing is provided here to do so, and I would be interested in suggestions.
+
+### Can current implementations of the two adapters provide this information?
+
+No, not fully. Codex currently indicates active, paused, blocked, limited and complete as states of goals, so codex-acp could return much of the above table. claude-agent-acp is notified when a goal becomes active, and when it ceases to exist, but not of the reason for cessation. So for now it would return `ended` only, with no `outcome`. Each adapter would require modification to implement the behaviour on `session/cancel`.
+
+### Why no token or time limits?
+
+These are proposed in [Client-set limits for a prompt turn](https://github.com/agentclientprotocol/agent-client-protocol/pull/3113) as maximum values applicable to a single turn. They may well be applicable later, with the same fields, to a whole goal.
+
+### Would this work with v1?
+
+This was written with v2 in mind, and in particular with the possibility of an Agent performing work towards a goal, none of which was initiated by a prompt. The goal code in claude-agent-acp is currently under v1, so equivalent methods would presumably be required under v1.
+
+### What alternative approaches did you consider, and why did you settle on this one?
+
+- `/goal` only, as a slash command. This allows a goal to be established today, but returns only text to the Client.
+- A single `session/goal` method, with an `action` field, as implemented in the extension. This is perfectly feasible. However, it seems preferable to have individual methods, analogous to current ACP methods such as `session/set_title`, each with its own capability.
+- Adding a goal field to `session_info_update`. This is done in the extension. A separate update can indicate the outcome on completion or abandonment of the goal, i.e. it shouldn't simply cease to exist.
+
+## Revision history
+
+- Initial draft.
