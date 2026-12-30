@@ -1,0 +1,204 @@
+---
+title: "Session Built-in Tool Policy"
+---
+
+Author(s): [@GShenLin](https://github.com/GShenLin) ([AgentPark](https://github.com/GShenLin/AgentPark))
+
+## Elevator pitch
+
+> What are you proposing to change?
+
+Allow ACP Clients to restrict an Agent's built-in capability surface (such as built-in filesystem reads, filesystem writes, terminal execution, network access, or subagent spawning) on a per-session basis in ACP v1 and v2, while keeping Client-provided MCP servers available.
+
+Today, ACP lets a Client inject specialized MCP servers into a session and advertise Client-hosted capabilities, but provides no standard way to turn off an Agent's own built-in tools. As a result, a Client cannot reliably spin up a read-only reviewer or an MCP-only domain specialist (for example, a game-engine UI or VFX specialist, database operator, or design-system agent) using a general-purpose coding Agent.
+
+We propose:
+
+- A `toolPolicy` session capability advertised by Agents at `initialize`, declaring which built-in capability categories the Agent can restrict.
+- An optional `toolPolicy` object on `session/new` (and re-sent on session lifecycle requests) where Clients declare `"allow"` or `"deny"` rules over standardized built-in capability categories (`fs.read`, `fs.write`, `terminal`, `web`, `subagents`).
+- Explicit failure semantics: when an Agent advertises `toolPolicy` and receives a restriction it cannot enforce, it **MUST** reject the session request with `invalid_params` rather than silently ignoring the restriction.
+
+## Status quo
+
+> How do things work today and what problems does this cause? Why would we change things?
+
+In ACP today, a Client configuring a session can specify `cwd`, `mcpServers`, `additionalDirectories`, and (via [Client-Provided System Prompt](./client-system-prompt.mdx)) `systemPrompt`. None of these control which built-in tools the Agent exposes to its underlying model:
+
+- **Omitting Client capabilities does not disable Agent built-in tools.** In v1, omitting `clientCapabilities.fs` or `clientCapabilities.terminal` only tells the Agent that the Client will not host those operations — the Agent simply falls back to its own local filesystem and shell tools. In v2, [Client Filesystem and Terminal Execution Surface](./v2/client-filesystem-terminal-capabilities.mdx) removes Client-hosted `fs` and `terminal` methods altogether and explicitly encourages Clients to expose specialized tooling via MCP servers instead. Yet an Agent still exposes its full suite of built-in local file and shell tools alongside those MCP servers.
+- **System prompts and permission presets solve different problems.**
+  - [Client-Provided System Prompt](./client-system-prompt.mdx) explicitly states that it _"does not change tool availability, MCP servers, permissions, or session configuration."_ Asking a model in prose not to edit files or run shell commands is non-deterministic and still wastes context on irrelevant tool schemas.
+  - Permission requests (`session/request_permission`) and the proposed `permission` config option category (PR #3003) govern _runtime approval_ — deciding when the Agent asks before executing an action. They operate after the model has already seen and chosen a built-in tool, and they cannot express "expose only my MCP tools and hide built-in filesystem writes and shell execution."
+  - Process-level sandboxing (discussed in issue #1063) focuses on OS-level isolation guarantees (containers, chroot, seccomp) and was closed as heavier than what belongs in every Agent's ACP surface. Many Clients do not need an Agent to implement OS sandboxing; they need the Agent to omit specific built-in tools from the session's tool surface.
+- **Multi-agent orchestrators and IDEs are forced into fragile, vendor-specific CLI flags.** In [AgentPark](https://github.com/GShenLin/AgentPark) — an open-source multi-agent orchestration platform connecting 11 native ACP targets — we routinely split complex workflows (such as Unreal Engine development) into specialized roles: a UI specialist connected to a UI-scoped MCP view, a VFX specialist connected to a Niagara/material MCP view, a read-only code reviewer, and a full-access programmer. Today, every ACP Agent receives the same unconstrained built-in file and shell tools. Preventing a specialist Agent from editing unrelated source files or invoking shell scripts requires brittle, agent-specific launch flags (`--disallowedTools`, `--sandbox`, custom TOML profiles) that vary per harness, cannot be negotiated per session, and give the Client no protocol-level guarantee that a restriction took effect.
+
+## What we propose to do about it
+
+> What are you proposing to improve the situation?
+
+Introduce capability-gated, session-scoped built-in tool restrictions across ACP v1 and v2, following the same opt-in pattern established by [Client-Provided System Prompt](./client-system-prompt.mdx).
+
+### Capability advertisement
+
+Agents that support restricting their built-in tool surface advertise a `toolPolicy` session capability in the `initialize` response. Omitted or `null` means unsupported.
+
+In v1, it lives under `agentCapabilities.sessionCapabilities`:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 0,
+  "result": {
+    "protocolVersion": 1,
+    "agentCapabilities": {
+      "sessionCapabilities": {
+        "toolPolicy": {
+          "builtinCapabilities": [
+            "fs.read",
+            "fs.write",
+            "terminal",
+            "web",
+            "subagents"
+          ]
+        }
+      }
+    }
+  }
+}
+```
+
+In v2, it lives under `capabilities.session.toolPolicy`.
+
+`builtinCapabilities` lists the standardized built-in capability categories that the Agent knows how to disable for a session. An empty list means the Agent cannot restrict any built-in categories.
+
+Clients **MUST NOT** send `toolPolicy` on session requests unless the Agent advertised the capability.
+
+### Standardized built-in capability categories
+
+Rather than binding the protocol to agent-specific tool names (such as `bash`, `run_command`, `edit_file`, or `apply_patch`), restrictions target coarse semantic categories representing an Agent's built-in tool surface:
+
+| Category    | Built-in surface covered                                                |
+| ----------- | ----------------------------------------------------------------------- |
+| `fs.read`   | Built-in file reading, directory listing, and content/file search tools |
+| `fs.write`  | Built-in file creation, editing, patching, moving, and deletion tools   |
+| `terminal`  | Built-in shell, command execution, and script runner tools              |
+| `web`       | Built-in web search, HTTP fetch, and browser automation tools           |
+| `subagents` | Built-in delegation or child-agent spawning tools                       |
+
+MCP servers provided by the Client in `mcpServers` are **not** disabled by `builtin` rules — they are controlled directly by the Client through `mcpServers`. (An Agent's own preconfigured/implicit MCP servers, if any, could be addressed in a follow-up or mapped as an additional category if needed; see FAQ.)
+
+### Setting a session tool policy
+
+Clients pass an optional `toolPolicy` object on `session/new`:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "session/new",
+  "params": {
+    "cwd": "/home/user/project",
+    "mcpServers": [
+      {
+        "name": "unreal-vfx",
+        "command": "/usr/local/bin/unreal-mcp-bridge",
+        "args": ["--profile", "vfx"]
+      }
+    ],
+    "toolPolicy": {
+      "builtin": {
+        "fs.read": "allow",
+        "fs.write": "deny",
+        "terminal": "deny",
+        "web": "deny",
+        "subagents": "deny"
+      }
+    }
+  }
+}
+```
+
+Semantics of `toolPolicy.builtin`:
+
+- Each key is a capability category and its value is `"allow"` or `"deny"`.
+- Omitted categories default to the Agent's normal behavior (no additional restriction imposed by this policy).
+- When a category is set to `"deny"`:
+  - The Agent **MUST NOT** execute built-in tools belonging to that category for the duration of the session.
+  - The Agent **SHOULD** omit those built-in tools from the tool definitions sent to the model (rather than exposing them and rejecting calls later), avoiding wasted tokens and spurious retries.
+  - If the Agent spawns internal subagents (when `subagents` is not denied), denied categories **MUST** be inherited by those subagents so restrictions cannot be bypassed via delegation.
+- When a category is set to `"allow"`, it indicates that the Client does not restrict that category via `toolPolicy`; it **MUST NOT** relax the Agent's own approval or safety rules.
+
+### Session lifecycle
+
+Following `cwd`, `mcpServers`, `additionalDirectories`, and `systemPrompt`, `toolPolicy` is accepted on session lifecycle requests (`session/load`, `session/resume`, and `session/fork` in v1; `session/resume` and `session/fork` in v2).
+
+- Clients **SHOULD** re-send the intended `toolPolicy` on lifecycle requests.
+- If a lifecycle request omits `toolPolicy`, the behavior is implementation-defined (the Agent **MAY** retain a previously persisted policy or fall back to its default).
+
+### Errors (no silent downgrade)
+
+If an Agent that advertises `toolPolicy` receives a `toolPolicy` it cannot enforce — for example, a `"deny"` rule for a category not listed in `builtinCapabilities`, an unrecognized category, or a policy incompatible with the Agent's current runtime configuration — the Agent **MUST** return an error (`invalid_params` is RECOMMENDED) and **MUST NOT** create, load, resume, or fork the session.
+
+Silent degradation is explicitly disallowed: Clients rely on this guarantee to decide whether a role can safely run on a given ACP target or needs fallback handling (such as worktree isolation or routing to a different Agent).
+
+### Non-goals
+
+- **OS/container sandboxing.** This RFD does not define kernel, container, seccomp, or network-namespace isolation. It controls the _tool surface_ an Agent exposes to the model, complementing (not replacing) process-level sandboxing when running untrusted code.
+- **Fine-grained path ACLs or per-command regexes.** Path-level write allowlists and command filtering are intentionally left out of the initial baseline to keep adoption simple across diverse Agent runtimes.
+- **Modifying `mcpServers` tool lists.** Clients already control which MCP servers (or filtered MCP views) they pass into `mcpServers`.
+
+## Shiny future
+
+> How will things play out once this feature exists?
+
+A single general-purpose ACP Agent can cleanly serve multiple specialized roles without vendor-specific CLI glue:
+
+- **Read-only code review & exploration:** An IDE or orchestrator starts a session with `fs.write: "deny"` and `terminal: "deny"`. The model never sees edit or shell tools, cannot accidentally mutate the workspace, and needs no repeated approval rejections.
+- **MCP-only domain specialists:** A multi-agent workspace like AgentPark can run a UI specialist, a VFX specialist, and a level designer on top of the same ACP backend — each with built-in `fs.write` and `terminal` denied and only its domain-scoped MCP server attached — alongside [Client-Provided System Prompt](./client-system-prompt.mdx) for role instructions.
+- **Honest capability detection:** When an ACP Agent cannot disable its built-in tools, it simply omits `toolPolicy` (or the unsupported categories) at `initialize`, allowing Clients to surface accurate status to users or apply external safeguards instead of guessing.
+
+## Implementation details and plan
+
+> Tell me more about your implementation. What is your detailed implementation plan?
+
+If this RFD is accepted into Draft, we plan to iterate on the exact v1/v2 schema definitions and provide an early reference implementation in [AgentPark](https://github.com/GShenLin/AgentPark) on both sides:
+
+- **Server side (`agentpark acp`):** Advertise `toolPolicy` in `initialize` and omit denied built-in tool categories from the native tool registry before constructing model tool schemas.
+- **Client side (`acp_agent_node`):** Inspect advertised `toolPolicy` capabilities and pass role-scoped policies from Expert Presets on session setup requests.
+
+## Frequently asked questions
+
+> What questions have arisen over the course of authoring this document or during subsequent discussions?
+
+### Why not use `session/request_permission` or a `permission` config option instead?
+
+Permission mechanisms control _when to ask for approval_ at invocation time, not _which built-in capabilities exist in the session_. Even if a Client auto-rejects every `fs.write` or `terminal` permission request:
+
+1. The model still receives the full schema of disabled tools and wastes turns attempting to call them.
+2. Not all Agents route read-only built-in tools (such as `fs.read` or `web`) through `session/request_permission`.
+3. A Client cannot distinguish "ask the user before editing" from "this session is an MCP-only specialist that should not have built-in file editing at all."
+
+`toolPolicy` and `session/request_permission` complement each other: `toolPolicy` shapes the available built-in tool surface up front, while permission requests govern approval for allowed tools.
+
+### How does this relate to issue #1063 (Sandbox Capability and Policy)?
+
+Issue #1063 proposed OS-level sandbox posture negotiation (containers, chroot, seccomp, network namespaces), which was closed because OS sandboxing sits closer to a process orchestrator layer and imposes a heavy implementation burden on individual Agents.
+
+This RFD is intentionally much narrower and strictly inside the Agent's own control: every Agent already constructs the list of built-in tools it passes to its LLM. Filtering out denied built-in categories before invoking the model requires no OS-level sandboxing primitives from the Agent.
+
+### Why not model this as a Session Config Option?
+
+Session Config Options represent Agent-defined choices (such as model selection or reasoning speed) that vary per Agent and are typically surfaced in a UI picker. Built-in capability restrictions are _Client-expressed structural constraints_ required before the first turn — much like `cwd`, `mcpServers`, and `systemPrompt` — where a Client needs a standardized, cross-Agent contract with explicit error semantics if a constraint cannot be met.
+
+### What about an Agent's own preconfigured MCP servers or custom built-in tools?
+
+Many coding Agents automatically load user-global MCP servers (from `~/.claude.json`, `~/.codex/config.toml`, etc.) in addition to the Client-supplied `mcpServers`. An open question for dialog is whether we should also include a category such as `agent_mcp` (or `default_mcp`) so a Client can request a clean-room session with only its explicitly supplied `mcpServers`.
+
+### What alternative approaches did you consider, and why did you settle on this one?
+
+1. **Tool-name allowlists/denylists (`denyTools: ["bash", "edit_file"]`):** Rejected as the baseline because built-in tool names differ across every Agent runtime and change across versions, breaking cross-Agent portability.
+2. **Relying on Client-hosted `fs`/`terminal` omission:** Rejected because omitting Client capabilities does not disable an Agent's own built-in tools, and ACP v2 removes Client-hosted `fs`/`terminal` altogether.
+3. **Vendor-specific CLI launch flags or `_meta` keys:** Rejected because they fragment the ecosystem, cannot be discovered via capability negotiation, and frequently fail silently when an adapter upgrades or ignores an unknown key.
+
+## Revision history
+
+- 2026-12-30: Initial proposal authored by AgentPark.
