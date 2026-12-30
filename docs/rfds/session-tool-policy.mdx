@@ -14,9 +14,9 @@ Today, ACP lets a Client inject specialized MCP servers into a session and adver
 
 We propose:
 
-- A `toolPolicy` session capability advertised by Agents at `initialize`, declaring which built-in capability categories the Agent can restrict.
+- A `toolPolicy` session capability advertised by Agents at `initialize`, declaring which built-in capability categories the Agent can remove from the model's tool surface.
 - An optional `toolPolicy` object on `session/new` (and re-sent on session lifecycle requests) where Clients declare `"allow"` or `"deny"` rules over standardized built-in capability categories (`fs.read`, `fs.write`, `terminal`, `web`, `subagents`).
-- Explicit failure semantics: when an Agent advertises `toolPolicy` and receives a restriction it cannot enforce, it **MUST** reject the session request with `invalid_params` rather than silently ignoring the restriction.
+- Strict tool-surface omission and no silent downgrade: denied built-in tools **MUST** be omitted from the tool list exposed to the model (not merely rejected at call time), and an Agent **MUST NOT** advertise a category it cannot actually omit. If an Agent receives a restriction it cannot enforce, it **MUST** reject the session request with `invalid_params`.
 
 ## Status quo
 
@@ -68,7 +68,7 @@ In v1, it lives under `agentCapabilities.sessionCapabilities`:
 
 In v2, it lives under `capabilities.session.toolPolicy`.
 
-`builtinCapabilities` lists the standardized built-in capability categories that the Agent knows how to disable for a session. An empty list means the Agent cannot restrict any built-in categories.
+`builtinCapabilities` lists the standardized built-in capability categories that the Agent can remove from the model-visible tool list for a session. An Agent **MUST NOT** advertise a category unless it can exclude the corresponding built-in tools from the tool definitions sent to the model (merely rejecting tool calls after the model invokes them does not satisfy this capability). An empty list means the Agent cannot omit any built-in categories.
 
 Clients **MUST NOT** send `toolPolicy` on session requests unless the Agent advertised the capability.
 
@@ -122,9 +122,10 @@ Semantics of `toolPolicy.builtin`:
 - Each key is a capability category and its value is `"allow"` or `"deny"`.
 - Omitted categories default to the Agent's normal behavior (no additional restriction imposed by this policy).
 - When a category is set to `"deny"`:
-  - The Agent **MUST NOT** execute built-in tools belonging to that category for the duration of the session.
-  - The Agent **SHOULD** omit those built-in tools from the tool definitions sent to the model (rather than exposing them and rejecting calls later), avoiding wasted tokens and spurious retries.
-  - If the Agent spawns internal subagents (when `subagents` is not denied), denied categories **MUST** be inherited by those subagents so restrictions cannot be bypassed via delegation.
+  - The Agent **MUST** omit all built-in tools belonging to that category from the tool definitions/list exposed to the underlying model for the duration of the session. Leaving those tools in the model's tool list and rejecting invocations at execution time is **NOT** compliant.
+  - The Agent **MUST NOT** execute built-in tools belonging to that category (including if the model hallucinates an omitted tool name).
+  - Where the Agent's built-in system prompt explicitly lists or instructs the model to use those tools, the Agent **SHOULD** also omit or suppress those tool references so the model is not prompted to call nonexistent tools.
+  - If the Agent spawns internal subagents (when `subagents` is not denied), denied categories **MUST** be inherited by those subagents so omitted capabilities cannot reappear via delegation.
 - When a category is set to `"allow"`, it indicates that the Client does not restrict that category via `toolPolicy`; it **MUST NOT** relax the Agent's own approval or safety rules.
 
 ### Session lifecycle
@@ -168,6 +169,14 @@ If this RFD is accepted into Draft, we plan to iterate on the exact v1/v2 schema
 ## Frequently asked questions
 
 > What questions have arisen over the course of authoring this document or during subsequent discussions?
+
+### Why require omitting tools from the model's tool list instead of allowing runtime rejection?
+
+Runtime rejection alone is already possible via `session/request_permission` auto-denial, and it fails in practice for specialized multi-agent roles:
+
+1. **Context and token bloat:** Built-in coding tool schemas (shell, file edit, patch, search) consume significant prompt tokens on every turn even when a specialist Agent is never allowed to use them.
+2. **Model confusion and wasted turns:** When a model sees `edit_file` or `bash` in its tool list, it frequently attempts to use them instead of the Client's domain-specific MCP tools, triggering pointless rejection loops.
+3. **Clear semantic boundary:** Requiring `MUST` omission from the model-visible tool list gives `toolPolicy` a crisp, verifiable contract distinct from runtime permission policies. Agents whose upstream harness cannot actually hide a built-in tool simply omit that category from `builtinCapabilities` rather than pretending to support it.
 
 ### Why not use `session/request_permission` or a `permission` config option instead?
 
