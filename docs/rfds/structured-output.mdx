@@ -1,0 +1,197 @@
+---
+title: "Structured output for a prompt turn"
+---
+
+Author(s): [alex09x](https://github.com/alex09x)
+
+## Elevator pitch
+
+> What are you proposing to change?
+
+Let a Client ask for the result of a prompt turn as JSON that matches a JSON Schema, and get that JSON back in a field of its own:
+
+- an optional `responseFormat` on `session/prompt` with the schema,
+- a `responseFormat` capability, so the Client knows the Agent can do it,
+- an `output` field with the validated JSON when the turn ends with `end_turn`,
+- an error that ends the turn when the Agent could not produce valid output.
+
+The model can still read files, call tools and write messages during the turn. Only the final result has to match the schema.
+
+The same idea was raised in the discussion [Add structured agent output support (#2147)](https://github.com/orgs/agentclientprotocol/discussions/2147). This RFD gives it a concrete shape and checks what Agents support today.
+
+## Status quo
+
+> How do things work today and what problems does this cause? Why would we change things?
+
+A Client gets the result of a turn as the text of the agent's messages. When a program, not a person, reads the result, it has to find the answer in free text.
+
+Most Agents can already return output that matches a schema when they run from the command line, and some can do it for each turn of a session. ACP has no field for the schema and no place for the result, so a Client cannot use it.
+
+### What Agents have today
+
+From each project's source and docs. Cursor and GitHub Copilot are not open source and are not in the table.
+
+| Agent                          | Structured output                                                                                                                                                                                                                                                 | Through ACP                                                                                                                                                                         |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Claude Code (claude-agent-acp) | `--json-schema` in print mode; Claude Agent SDK option `outputFormat: { type: "json_schema", schema }`. The turn ends with a `structured_output` attachment. The SDK retries when the output does not match, and ends with `error_max_structured_output_retries`. | `outputFormat` can be passed in `_meta.claudeCode.options` on `session/new`, for the whole session. We found no code in the adapter that sends the structured result to the Client. |
+| Codex (codex-acp)              | `codex exec --output-schema FILE`; `outputSchema` on the app-server's `turn/start`, "used to constrain the final assistant message for this turn".                                                                                                                | codex-acp uses `outputSchema` only to generate session titles. It starts prompt turns without one, so a Client cannot ask for it.                                                   |
+| Gemini CLI                     | `--output-format json` wraps the answer in JSON; there is no schema for the answer itself.                                                                                                                                                                        | none                                                                                                                                                                                |
+| Qwen Code                      | `--json-schema` in headless mode. It registers a `structured_output` tool, and the session ends on the first valid call.                                                                                                                                          | none                                                                                                                                                                                |
+| OpenCode                       | not found in the current source                                                                                                                                                                                                                                   | none                                                                                                                                                                                |
+| Goose                          | `response.json_schema` in a recipe. Goose validates the final output against the schema.                                                                                                                                                                          | through Goose's own `recipe` request, for the whole session                                                                                                                         |
+| Kimi CLI                       | none; `--output-format` is `text` or `stream-json`                                                                                                                                                                                                                | none                                                                                                                                                                                |
+
+So three Agents (Claude Code, Codex, Qwen Code) already constrain the final output to a schema, two of them per turn, and one more (Goose) does it per recipe. None of them gives the result to an ACP Client in a defined place.
+
+### Problems this causes
+
+- A Client that runs Agents without a person watching needs a result its program can read: a review verdict, a list of changed files, a pass or fail with reasons. Today it asks for JSON in the prompt and parses the last message, or tells the Agent to write the result to a file and reads the file. Both break when the model adds a sentence around the JSON, forgets a field or stops before it writes the file.
+- The Agents that can enforce a schema cannot do it through ACP. A Client uses one Agent's `_meta` field, and gets nothing from the others.
+- Even where the schema reaches the Agent, as with `_meta.claudeCode.options`, the result has no defined place in the protocol.
+
+## What we propose to do about it
+
+> What are you proposing to improve the situation?
+
+The Agent lists the formats it supports in its prompt capabilities:
+
+```json
+{
+  "capabilities": {
+    "session": {
+      "prompt": {
+        "responseFormat": {
+          "jsonSchema": {}
+        }
+      }
+    }
+  }
+}
+```
+
+The Client sends the schema with the prompt:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 7,
+  "method": "session/prompt",
+  "params": {
+    "sessionId": "sess_123",
+    "prompt": [{ "type": "text", "text": "Review the change on this branch." }],
+    "responseFormat": {
+      "type": "jsonSchema",
+      "name": "review",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "verdict": { "type": "string", "enum": ["accept", "reject"] },
+          "reasons": { "type": "array", "items": { "type": "string" } }
+        },
+        "required": ["verdict", "reasons"],
+        "additionalProperties": false
+      }
+    }
+  }
+}
+```
+
+The turn ends with the result in `output`:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "method": "session/update",
+  "params": {
+    "sessionId": "sess_123",
+    "update": {
+      "sessionUpdate": "state_update",
+      "state": "idle",
+      "stopReason": "end_turn",
+      "output": {
+        "verdict": "reject",
+        "reasons": ["The new test does not run in CI."]
+      }
+    }
+  }
+}
+```
+
+The rules:
+
+- A Client **MUST** only send `responseFormat` when the Agent lists that format type in its capabilities. An Agent **MUST** reject a prompt with a format type it does not list, or a schema it cannot enforce, with an `Invalid params` error.
+- The format applies to the final result of the turn only. The Agent may read, call tools and send messages before it.
+- When the turn ends with `end_turn`, the Agent **MUST** include `output`, and `output` **MUST** be valid against the schema. The Agent validates it before it ends the turn.
+- When the Agent cannot produce valid output, it **MUST** end the turn with the `error` stop reason and an error that says so. It **MUST NOT** end with `end_turn` and no `output`.
+- When the turn ends with another stop reason (`cancelled`, `refusal`, `max_tokens`, `max_turn_requests`), there is no `output`.
+- The Agent **SHOULD** also show the result as an agent message, so that a person reading the session sees it.
+
+## Shiny future
+
+> How will things play out once this feature exists?
+
+A code review runner sends each review with a schema for the verdict. It works the same way with every Agent that lists `jsonSchema`: it reads `output` from the end of the turn, and it never parses text or reads a file that the Agent was asked to write. When an Agent cannot produce a valid verdict, the runner gets an error and can send the review again or give it to a person.
+
+## Implementation details and plan
+
+> Tell me more about your implementation. What is your detailed implementation plan?
+
+### Schema
+
+- `PromptRequest` gets an optional `responseFormat` field of a new type `ResponseFormat`, a union tagged by `type`. The first variant is `jsonSchema`, with a required `schema` (a JSON Schema object) and an optional `name`. More variants can be added later.
+- `PromptCapabilities` gets an optional `responseFormat` object with one optional empty object per supported type. Supplying `{}` for `jsonSchema` means the Agent supports it.
+- The `end_turn` stop reason gets an optional `output` field with any JSON value.
+
+### JSON Schema dialect
+
+The schema is JSON Schema 2020-12. Providers accept different subsets of it, so an Agent rejects a schema with keywords it cannot enforce. A Client that wants to work with many Agents should keep to objects, arrays, strings, numbers, booleans, `enum`, `required` and `additionalProperties: false`.
+
+### Differences in v1
+
+The request field and the capability are the same: `responseFormat` on the `session/prompt` request and `agentCapabilities.promptCapabilities.responseFormat`. The Agent returns `output` in the `session/prompt` response, next to `stopReason`. A Client that does not send `responseFormat` never receives `output`.
+
+### Mapping to Agents
+
+- **Claude Code.** The adapter passes the schema as `outputFormat` for the turn and returns the turn's `structured_output` as `output`. `error_max_structured_output_retries` becomes the error that ends the turn.
+- **Codex.** The adapter passes the schema as `outputSchema` on `turn/start` and parses the final assistant message as `output`.
+- **Qwen Code.** The `structured_output` tool its headless mode already uses can serve ACP turns too.
+
+### Plan
+
+1. Add the types to the unstable schema for v1 and v2, behind a feature named after this RFD.
+2. Implement it in claude-agent-acp and codex-acp, where the Agents already support a schema per turn.
+3. Add the field to the prompt turn docs.
+
+## Frequently asked questions
+
+> What questions have arisen over the course of authoring this document or during subsequent discussions?
+
+### Why per prompt, and not per session?
+
+Codex takes the schema per turn, and a Client often needs a different result from each turn of one session: a plan first, then a review. A session-level default can be added later if Agents ask for it.
+
+### Why a separate `output` field, and not a JSON agent message?
+
+An agent message is for a person, and an Agent may send several of them in a turn. A Client would have to guess which one holds the result and parse its text. `output` is one validated value with a defined place, and the agent message can still show it to the person.
+
+### What happens when a turn uses the format and the session continues?
+
+The format applies to one turn. The next prompt has no format unless it sends one again.
+
+### How does this work with the turn limits RFD?
+
+When a turn ends because of a limit, it has no `output`, the same as for any stop reason other than `end_turn`. See [Client-set limits for a prompt turn](https://github.com/agentclientprotocol/agent-client-protocol/pull/3113).
+
+### Should ACP also negotiate text formats, such as Markdown or Org?
+
+A comment on #2147 suggested it. The `type` tag of `ResponseFormat` leaves room for such variants, but this RFD covers only JSON Schema.
+
+### What alternative approaches did you consider, and why did you settle on this one?
+
+- **Agent-specific `_meta` fields.** They work for one Agent at a time, and they define no place for the result.
+- **A new content block type for structured output in agent messages.** It would put the result in the message stream, where a Client has to find it among other messages and where replay must keep it. A field on the end of the turn is simpler for the Client that asked for it.
+- **Asking for JSON in the prompt text.** This is what Clients do today. Nothing checks the result, and the Agent's own schema support is not used.
+
+## Revision history
+
+- Initial draft.
