@@ -4,15 +4,15 @@ version = 4
 
 [[package]]
 name = "agent-client-protocol-json-schema-v1"
-version = "1.39.1"
+version = "1.39.2"
 
 [[package]]
 name = "agent-client-protocol-json-schema-v2"
-version = "2.0.0-beta.9"
+version = "2.0.0-beta.10"
 
 [[package]]
 name = "agent-client-protocol-schema"
-version = "1.26.1"
+version = "1.26.2"
 dependencies = [
  "anyhow",
  "derive_more",
