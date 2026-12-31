@@ -187,6 +187,8 @@ Two methods accept a `cursorId`. A cursor can support either method or both.
 | [`session/fork`](./session-fork.mdx#forking-at-a-cursor)       | v1 and v2 | `fork`            | Copy the history before the position into a new session.     |
 | [`session/rewind`](./session-rewind.mdx#rewinding-at-a-cursor) | v2 only   | `rewind`          | Remove the history after the position from the same session. |
 
+The rewind parts stabilize with the [session rewind RFD](./session-rewind.mdx#validation-and-stabilization), not with this one. They are `session/rewind`, the `session_rewound` update, and the `rewind` capabilities of cursors and Clients.
+
 Partial replay may need something different: a point in what the Client has received. Entities before that point can still change after it, for example when a tool call finishes. Whether a cursor can name such a point is an [open question](#open-questions) for the RFD that adds partial replay.
 
 ### Lifetime
@@ -237,7 +239,7 @@ Suppose the Agent never echoes live prompts. The user cancels a prompt before th
 
 The Agent still knows which position each `cursorId` identifies. A [fork at that cursor](./session-fork.mdx#forking-at-a-cursor) leaves the source session intact. If the Agent supports `session/load`, the Client can load the new session to see exactly what the Agent copied.
 
-The v1 and v2 parts of this RFD can stabilize separately, as the [Message ID RFD](./message-id.mdx) did. The v1 part stays unstable until Clients and Agents have tried the anchoring in item 2.
+The v1 and v2 parts of this RFD can stabilize separately, as the [Message ID RFD](./message-id.mdx) did.
 
 ## Shiny future
 
@@ -260,7 +262,7 @@ Each of these defines what its method does at the position. None of them needs a
 
 ### Adapter validation
 
-The table shows what claude-agent-acp and codex-acp could offer. It comes from reading the two adapters and the runtime APIs they call, not from an implementation.
+The table shows what claude-agent-acp and codex-acp could offer before either adapter announced cursors. It comes from reading the two adapters and the runtime APIs they call. See [Implementations](#implementations) for what has shipped.
 
 |                                        | claude-agent-acp on Claude Code                                                                                                                | codex-acp on Codex                                                                                                               |
 | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
@@ -285,18 +287,13 @@ What follows from that:
 
 Not determined: whether Claude Code accepts a fork that ends on a tool use without its result, and whether Codex keeps turn IDs when it restores an older thread.
 
-### Plan
+### Implementations
 
-1. **Schema.** Add the following to v1 and v2, behind an `unstable_session_cursors` feature:
-   - A `CursorId` string type, like `MessageId`.
-   - `CursorUpdate` with `cursorId`, `capabilities`, `anchor`, and `_meta`, and a `cursor_update` variant in `SessionUpdate`. `capabilities` is a three-state patch field. `anchor` is optional in the schema, because later updates can omit it, and omitted and `null` are equivalent.
-   - `CursorCapabilities` with `_meta`, mirroring `ToolCallCapabilities`. It starts with no capabilities, and each RFD that adopts cursors adds its own.
-   - `CursorAnchor`, a union tagged by `type` with the message, tool call, and compaction variants and a fallback that preserves unknown types. A known `type` with a malformed payload still fails.
-   - `ClientSessionCapabilities.cursors` in v1.
-2. **Docs.** Describe cursors in the draft prompt lifecycle and session setup pages for both versions: the `cursor_update` update, the rules for passing a `cursorId`, and cursors in replay contents. Add `cursor_update` to the session update tables. Next to the v2 entity ID table, say that a cursor is updated by ID but takes its place from its anchor, not from receive order.
-3. **SDKs.** Expose the types. A Client SDK can track the cursors of a session and drop them on a full replay.
-4. **Validation.** Before Preview, test the first method that uses cursors with at least one Agent adapter and one Client. Cover a cursor announced after its entity, a replayed cursor, and a cursor whose capabilities were cleared. Check that the Agent rejects cursors invalid for the session or method and that the Client waits for the fork's own `cursor_update` even when the IDs match. In v1, test a live prompt's cursor anchored `after` the preceding entity and the same position after `session/load`.
-5. **Stabilization.** Decide on the v1 part separately from the v2 part, after that validation.
+During Preview, the v1 and v2 schemas keep cursors behind `unstable_session_cursors`. The draft guides for [v1](/protocol/v1/draft/prompt-turn#session-cursors-unstable) and [v2](/protocol/v2/draft/prompt-lifecycle#session-cursors-unstable) describe them.
+
+- The [Rust SDK 5.4.0](https://github.com/agentclientprotocol/rust-sdk/releases/tag/v5.4.0) and [TypeScript SDK 2.8.0](https://github.com/agentclientprotocol/typescript-sdk/releases/tag/v2.8.0) expose `cursor_update` in their unstable APIs for ACP v1 and v2.
+- [`claude-agent-acp` 0.116.0](https://github.com/agentclientprotocol/claude-agent-acp/releases/tag/v0.116.0) and [`codex-acp` 2.14.0](https://github.com/agentclientprotocol/codex-acp/releases/tag/v2.14.0) announce cursors before user messages and for the end of the session, live and in replay, on ACP v1 and v2. Both accept them on `session/fork`.
+- [Zed](https://github.com/zed-industries/zed/pull/68078) uses the cursor for the end of a thread to fork it on ACP v1 and v2, behind its `acp-beta` flag. [Delta](https://delta.dev) uses cursors to fork sessions on ACP v2. Both also use cursors for [session rewind](./session-rewind.mdx).
 
 ## Frequently asked questions
 
@@ -363,11 +360,10 @@ A fork-specific `forkPoint` update was considered in [PR #629](https://github.co
 ### Open questions
 
 - **Partial replay.** Can a cursor name the point a replay starts from? That point is a place in what the Client received, not in the history, and neither claude-agent-acp nor codex-acp can replay from a position today. The RFD that adds partial replay has to say what the Agent replays after the cursor, how changes to earlier entities reach the Client, and what the Client does with entities it already holds after the cursor.
-- **v1 anchoring for live prompts.** How can Clients best present fork points when several cursors are anchored [after the same entity](#differences-in-v1)?
-- **Error detail.** Should an invalid `cursorId` get its own error code or a `data` field, so a Client can tell it from other `-32602` errors?
 
 ## Revision history
 
+- 2026-12-26: Moved to Preview together with [session fork](./session-fork.mdx). `cursor_update` and the v1 `session.cursors` Client capability remain unstable. Replaced the plan with the implementations. Closed two open questions. v1 keeps the anchoring described in [Differences in v1](#differences-in-v1), and an invalid `cursorId` gets `-32602` with no error code or `data` of its own.
 - 2026-12-23: Clarified how Agents can validate cursors from stored history.
 - 2026-12-16: Kept `session/fork` at a cursor in both versions. [Session rewind](./session-rewind.mdx#why-only-v2) is v2-only because several live prompts can share an anchor.
 - 2026-12-11: Linked the [session rewind RFD](./session-rewind.mdx), which proposes `session/rewind` at a cursor. It leaves file restore as an open question.

@@ -137,6 +137,14 @@ While the source session has a [prompt turn](/protocol/v1/draft/session-fork#for
 
 The response does not report the fork point. If the Agent supports replay, the Client can replay the new session to see what the Agent copied.
 
+### Implementations
+
+During Preview, the v1 and v2 schemas keep `session/fork` behind `unstable_session_fork`, and `cursorId` also needs `unstable_session_cursors`.
+
+- The [Rust SDK 5.4.0](https://github.com/agentclientprotocol/rust-sdk/releases/tag/v5.4.0) and [TypeScript SDK 2.8.0](https://github.com/agentclientprotocol/typescript-sdk/releases/tag/v2.8.0) expose `session/fork` with `cursorId` in their unstable APIs for ACP v1 and v2.
+- [`claude-agent-acp` 0.116.0](https://github.com/agentclientprotocol/claude-agent-acp/releases/tag/v0.116.0) and [`codex-acp` 2.14.0](https://github.com/agentclientprotocol/codex-acp/releases/tag/v2.14.0) serve `session/fork` with and without a `cursorId` on ACP v1 and v2. Both announce fork cursors before user messages and for the end of the session.
+- [Zed](https://github.com/zed-industries/zed/pull/68078) forks a thread at the cursor for its end, or without a `cursorId` when it holds no such cursor, behind its `acp-beta` flag. [Delta](https://delta.dev) forks the Agent's session at a cursor when a user forks a thread.
+
 ### What has shipped
 
 A survey of public repositories on 2026-12-07 found:
@@ -147,7 +155,7 @@ A survey of public repositories on 2026-12-07 found:
 - **Positions.** Clients already fork at a position through `_meta` extensions that differ by agent: `jetbrains.air.fork` in claude-agent-acp and codex-acp, `conversationBefore` in Goose, and `lody.forkAtTurn`, which DeepChat sends.
 - **Cursors.** claude-agent-acp and codex-acp accept a `cursorId`. Each announces one kind of cursor, before a user message. Neither announces a cursor for the end of the session.
 
-Since the survey, both adapters announce a cursor for the end of the session: claude-agent-acp since 0.116.0 ([#1792](https://github.com/agentclientprotocol/claude-agent-acp/pull/1792)), and codex-acp since 2.13.1-preview.9 ([#856](https://github.com/agentclientprotocol/codex-acp/pull/856)). Zed forks at that cursor behind its `acp-beta` feature flag ([zed#68078](https://github.com/zed-industries/zed/pull/68078)).
+Both adapters have since added a cursor for the end of the session. See [Implementations](#implementations).
 
 ### Schema and stabilization
 
@@ -203,7 +211,7 @@ Both adapters now announce one ([claude-agent-acp#1792](https://github.com/agent
 
 Only after the Agent announces the ID in the fork. The Client uses the anchor and capabilities from the fork's own `cursor_update`. Even for copied history, message IDs can differ between sessions.
 
-How to retrieve the new IDs and cursors without replaying the history is still an open question.
+The Client gets the new IDs and cursors by replaying the new session.
 
 ### What alternative approaches did you consider, and why did you settle on this one?
 
@@ -223,3 +231,4 @@ The questions above cover the alternatives for the fork point.
 - 2026-12-09: Stated that the `session/fork` response carries none of the copied history, and how a client replays it. Updated the survey: claude-agent-acp and codex-acp announce a cursor for the end of the session. The draft protocol pages describe `session/fork` on its own Session Fork page.
 - 2026-12-10: Recommended that a v1 agent that advertises `sessionCapabilities.fork` also advertises `loadSession`, so a client can replay a fork's history. Brought the method description and the FAQ up to date with the request and response in the schema, and linked the draft Session Fork pages.
 - 2026-12-23: Clarified when a Client can reuse a cursor ID in a fork.
+- 2026-12-26: Moved to Preview together with [session cursors](./session-cursors.mdx). `session/fork` and `cursorId` remain unstable. Listed the implementations.
