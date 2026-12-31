@@ -47,6 +47,8 @@ today.
 | Cline                           | A credit balance, and a daily or monthly spend limit.                                                                                                                                                                                              | The balance is polled. The limit is only visible in the error returned when it is reached.                                           | Nothing. Errors are plain text.                                                                                                             |
 | OpenCode, Amp, Goose, Qwen Code | No structured quota.                                                                                                                                                                                                                               | Provider errors only.                                                                                                                | Errors as plain text. Goose has a structured "credits exhausted" error.                                                                     |
 
+claude-agent-acp and codex-acp have since implemented this RFD. See [Implementations](#implementations).
+
 The agents have these things in common:
 
 1. **Most agents have a percentage and a reset time.** Every agent with structured data reports how much of a limit is
@@ -762,19 +764,22 @@ The data comes from the usage endpoint, which a slash command calls.
 }
 ```
 
-### Plan
+### Implementations
 
-1. Add the capability, `quota/status`, `quota/status_update`, the types and the `Quota exceeded` error code to both
-   schema versions as unstable. They sit behind a new `unstable_quota` Cargo feature of the Rust schema crate, which the
-   `unstable` feature includes.
-2. Give the v2 schema the hints that `auth/status` and `auth/status_update` have. `QuotaStatusResponse` and
-   `QuotaStatusUpdateNotification` get the `x-state` rule
-   `{ "agent": [{ "action": "replace", "target": "quotaStatus" }] }`. `QuotaStatusUpdateNotification` also gets the
-   `x-scope` value `{}`, which means the Agent as a whole.
-3. Update the example Agents and Clients in the SDKs.
-4. Map the provider data in the adapters for Claude Code, Codex and Gemini CLI. The adapters keep their existing vendor
-   `_meta` keys for a transition period, so that Clients that read them keep working.
-5. Stabilize after at least two Agents and one Client have shipped it.
+During Preview, the v1 and v2 schemas keep `quota/status`, `quota/status_update`, the `quota` capability and `-32003`
+(Quota exceeded) behind `unstable_quota`. The draft Quotas pages for [v1](/protocol/v1/draft/quotas) and
+[v2](/protocol/v2/draft/quotas) describe them.
+
+- The [Rust SDK 5.7.0](https://github.com/agentclientprotocol/rust-sdk/releases/tag/v5.7.0) and
+  [TypeScript SDK 2.13.0](https://github.com/agentclientprotocol/typescript-sdk/releases/tag/v2.13.0) expose them in
+  their unstable APIs for ACP v1 and v2. Both SDKs have an example Agent and Client
+  ([Rust](https://github.com/agentclientprotocol/rust-sdk/blob/main/src/agent-client-protocol/examples/quota.rs),
+  [TypeScript](https://github.com/agentclientprotocol/typescript-sdk/blob/main/src/examples/quota.ts)).
+- [`claude-agent-acp` 0.117.0](https://github.com/agentclientprotocol/claude-agent-acp/releases/tag/v0.117.0) and
+  [`codex-acp` 2.14.0](https://github.com/agentclientprotocol/codex-acp/releases/tag/v2.14.0) report quota and the
+  `Quota exceeded` error on ACP v1 and v2.
+- [Delta](https://delta.dev) shows the quota of the selected Agent on ACP v2. When a prompt fails with
+  `Quota exceeded`, it shows which limit was reached and when it resets.
 
 ## Frequently asked questions
 
@@ -889,6 +894,8 @@ duration also goes with the RFC 3339 timestamps that ACP uses.
 
 ## Revision history
 
+- 2026-12-26: Moved to Preview. `quota/status`, `quota/status_update`, the `quota` capability and `-32003` (Quota
+  exceeded) remain unstable. Replaced the plan with the implementations.
 - 2026-12-26: Closed the open question about which model a pool applies to. A Client can only tell from the pool's
   `label`. Added draft Quotas pages for [v1](/protocol/v1/draft/quotas) and [v2](/protocol/v2/draft/quotas).
 - 2026-12-09: Say which meter the `Quota exceeded` error reports when more than one meter has reached its limit.
