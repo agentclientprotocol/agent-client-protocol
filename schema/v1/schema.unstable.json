@@ -2245,7 +2245,7 @@
       "required": ["elicitationId", "url"]
     },
     "MessageMcpRequest": {
-      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nRequest parameters for `mcp/message`.\n\n`sessionId` and `toolCallId` name the session and tool call the request was\nsent for. Both are optional. The provider can use `sessionId` to choose\nwhich session the request runs for, and `toolCallId` to show the request\nwith the tool call that the Agent reports. Neither field grants\npermission to run the request.\n\nSee RFD: [MCP-over-ACP](https://agentclientprotocol.com/rfds/mcp-over-acp#session-and-tool-call-attribution)",
+      "description": "**UNSTABLE**\n\nThis capability is not part of the spec yet, and may be removed or changed at any point.\n\nRequest parameters for `mcp/message`.\n\n`sessionId` and `toolCallId` name the session and tool call the request was\nsent for. Both are optional. The provider can use `sessionId` to choose\nwhich session the request runs for, and `toolCallId` to show the request\nwith the tool call that the Agent reports. Neither field grants\npermission to run the request.\n\nSee protocol docs: [Sessions and tool calls](https://agentclientprotocol.com/protocol/v1/draft/mcp-over-acp#sessions-and-tool-calls)",
       "type": "object",
       "properties": {
         "serverId": {

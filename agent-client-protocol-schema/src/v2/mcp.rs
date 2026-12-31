@@ -162,7 +162,7 @@ impl McpRequestId {
 /// with the tool call that the Agent reports. Neither field grants
 /// permission to run the request.
 ///
-/// See RFD: [MCP-over-ACP](https://agentclientprotocol.com/rfds/mcp-over-acp#session-and-tool-call-attribution)
+/// See protocol docs: [Sessions and tool calls](https://agentclientprotocol.com/protocol/v2/draft/mcp-over-acp#sessions-and-tool-calls)
 #[serde_as]
 #[skip_serializing_none]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]

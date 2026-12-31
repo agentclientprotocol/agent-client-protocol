@@ -639,6 +639,10 @@ Example SSE transport configuration:
 }
 ```
 
+#### ACP transport (unstable)
+
+When the Agent supports `mcpCapabilities.acp`, Clients can serve an MCP server themselves, over the ACP connection. See [MCP over ACP](/protocol/v1/draft/mcp-over-acp).
+
 ### Checking transport support
 
 Before using HTTP or SSE transports, Clients **MUST** verify the Agent's capabilities during initialization:
